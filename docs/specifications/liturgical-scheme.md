@@ -393,21 +393,21 @@ Chaque `CompilationTarget` = `rite × scope` produit un artefact autonome. La CL
 
 Valeurs YAML : **1 à 13** (Tabella dierum, rangs I–XIII). La Forge normalise `precedence_yaml − 1 → interne [0–12]` au point Serde. Valeur plus faible = priorité plus haute.
 
-| YAML | Interne | Niveau canonique                                              |
-|------|---------|---------------------------------------------------------------|
-| 1    | 0       | Triduum Sacrum                                                |
-| 2    | 1       | Nativitas, Epiphania, Ascensio, Pentecostes                   |
-| 3    | 2       | Dominicae Adventus, Quadragesimae, Paschales                  |
-| 4    | 3       | Feria IV Cinerum ; Hebdomada Sancta                           |
-| 5    | 4       | Sollemnitates Domini, BMV, Sanctorum (Cal. Generali)          |
-| 6    | 5       | Sollemnitates propriae                                        |
-| 7    | 6       | Festa Domini in Calendario Generali                           |
-| 8    | 7       | Dominicae per annum                                           |
-| 9    | 8       | Festa BMV et Sanctorum in Calendario Generali                 |
-| 10   | 9       | Festa propria                                                 |
-| 11   | 10      | Feriae Adventus (17–24 Dec) ; Octava Nativitatis              |
-| 12   | 11      | Memoriae obligatoriae                                         |
-| 13   | 12      | Feriae per annum ; Memoriae ad libitum                        |
+| YAML | Interne | Niveau canonique                                                                                                                                                                                           |
+|------|---------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1    | 0       | Triduum Sacrum                                                                                                                                                                                             |
+| 2    | 1       | Nativitas, Epiphania, Ascensio, Pentecostes, Dominicae Adventus, Quadragesimae, Paschales, Octava Paschae, Dominicae Adventus, Quadragesimae, Paschales, Feria IV Cinerum, Hebdomada Sancta                |
+| 3    | 2       | Sollemnitates Domini, BMV, Commemoratio omnium fidelium defunctorum, Sanctorum (Cal. Generali)                                                                                                             |
+| 4    | 3       | Sollemnitates propriae                                                                                                                                                                                     |
+| 5    | 4       | Festa Domini in Calendario Generali                                                                                                                                                                        |
+| 6    | 5       | Dominicae Temporis Nativitatis et per annum                                                                                                                                                                |
+| 7    | 6       | Festa BMV et Sanctorum in Calendario Generali                                                                                                                                                              |
+| 8    | 7       | Festa propria                                                                                                                                                                                              |
+| 9    | 8       | Feriae Adventus (17–24 Dec), Octava Nativitatis, Feriae Quadragesimae                                                                                                                                      |
+| 10   | 9       | Memoriae obligatoriae in Calendario Generali                                                                                                                                                               |
+| 11   | 10      | Memoriae obligatoriae propriae                                                                                                                                                                             |
+| 12   | 11      | Memoriae ad libitum                                                                                                                                                                                        |
+| 13   | 12      | Feriae Adventus (usque ad 16 Dec) ; Feriae Temporis Nativitatis (2 Ian – Sabbatum post Epiphaniam) ; Feriae Temporis Paschalis (Lunae post Octavam Paschae – Sabbatum ante Pentecosten) ; Feriae per annum |
 
 ### 6.2 `nature` — Type Liturgique (bits flags [13:11])
 
@@ -424,14 +424,14 @@ Valeurs YAML : **1 à 13** (Tabella dierum, rangs I–XIII). La Forge normalise 
 
 ### 6.3 `color` — Couleur Liturgique (bits flags [7:4])
 
-| Valeur YAML | `Color` Rust       | Valeur numérique | Usage canonique                      |
-|-------------|--------------------|------------------|--------------------------------------|
-| `albus`     | `Color::Albus`     | 0                | Fêtes du Seigneur, Vierge, Confesseurs |
-| `rubeus`    | `Color::Rubeus`    | 1                | Passion, Apôtres, Martyrs, Pentecôte |
-| `viridis`   | `Color::Viridis`   | 2                | Temps ordinaire                      |
-| `violaceus` | `Color::Violaceus` | 3                | Avent, Carême                        |
+| Valeur YAML | `Color` Rust       | Valeur numérique | Usage canonique                          |
+|-------------|--------------------|------------------|------------------------------------------|
+| `albus`     | `Color::Albus`     | 0                | Fêtes du Seigneur, Vierge, Confesseurs   |
+| `rubeus`    | `Color::Rubeus`    | 1                | Passion, Apôtres, Martyrs, Pentecôte     |
+| `viridis`   | `Color::Viridis`   | 2                | Temps ordinaire                          |
+| `violaceus` | `Color::Violaceus` | 3                | Avent, Carême                            |
 | `rosaceus`  | `Color::Rosaceus`  | 4                | Gaudete (Avent III), Laetare (Carême IV) |
-| `niger`     | `Color::Niger`     | 5                | Messes des défunts                   |
+| `niger`     | `Color::Niger`     | 5                | Messes des défunts                       |
 
 ### 6.4 `period` — Saison Liturgique (bits flags [10:8], optionnel)
 
@@ -625,15 +625,15 @@ history:
 ### 9.5 Dimanche du Temps Ordinaire
 
 ```yaml
-# universale/temporale/dominica_x_temporis_ordinarii.yaml
+# universale/temporale/dominica_x_per_annum.yaml
 version: 1
 category: 0
+class: lord
 mobile:
   anchor: tempus_ordinarium
   ordinal: 10
 history:
-  - from: 1969
-    precedence: 8
+  - precedence: 6
     nature: dominica
     color: viridis
 ```

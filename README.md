@@ -125,14 +125,15 @@ cargo run -q -p liturgical-calendar-forge --bin kal-read -- \
 
 ```
 year=2026  doy=354
-  registry_index : 245
-  feast_id       : 0x3006
-  flags          : 0x1131
+  registry_index : 244
+  feast_id       : 0x3005
+  flags          : 0x1031
   precedence     : SollemnitatesMaiores (1)
   color          : Violaceus (3)
   period         : TempusAdventus (1)
   nature         : Dominica (2)
   has_vigil_mass : false
+  liturgical_week: 4
   secondary      : 0 entrée(s) (offset=0)
   vesperae_i     : false
   vigilia        : false
@@ -187,8 +188,8 @@ liturgical-calendar/
 
 ## Documentation
 
-- [`docs/liturgical-scheme.md`](docs/specifications/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
-- [`docs/kal-forge-guide.md`](docs/cmd/kal-forge-guide.md) — Mode d'emploi `kal-forge` et `kal-read`
+- [`liturgical-scheme.md`](docs/specifications/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
+- [`kal-forge-guide.md`](docscmd/kal-forge-guide.md) — Mode d'emploi `kal-forge` et `kal-read`
 - [`docs/adr/`](docs/adr/) — Architecture Decision Records
 
 ## Couverture Temporelle
