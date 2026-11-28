@@ -186,11 +186,10 @@ liturgical-calendar/
 └── artifacts/                        ← Artefacts compilés (ignorés par Git)
 ```
 
-## Documentation
+## Guides
 
-- [`liturgical-scheme.md`](docs/specifications/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
-- [`kal-forge-guide.md`](docs/cmd/kal-forge-guide.md) — Mode d'emploi `kal-forge` et `kal-read`
-- [`docs/adr/`](docs/adr/) — Architecture Decision Records
+- [`liturgical-scheme.md`](docs/guides/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
+- [`kal-forge-guide.md`](docs/guides/kal-forge-guide.md) — Mode d'emploi `kal-forge` et `kal-read`
 
 ## Couverture Temporelle
 

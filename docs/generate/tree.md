@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-11-28 23:35:23
+**Généré le:** 2026-11-29 00:53:13
 
 ## Racine du Workspace
 
@@ -85,11 +85,12 @@
 │   ├── adr-encoding-of-operational-liturgical-phases.md
 │   ├── adr-pivot-v1-v2.md
 │   └── adr-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md
-├── cmd
-│   ├── cmd-memento.md
-│   └── kal-forge-guide.md
 ├── generate
 │   └── tree.md
+├── guides
+│   ├── cmd-memento.md
+│   ├── kal-forge-guide.md
+│   └── liturgical-scheme.md
 ├── notes
 │   ├── Epiphany-failed-YAML-contract+++.md
 │   ├── i18n-yaml.md
@@ -154,13 +155,11 @@
 │   └── olidays-were-modified-after-1969.md
 └── specifications
     ├── architecture-document-liturgical-compilation-pipeline-(AOT).md
-    ├── liturgical-scheme.md
-    ├── roadmap.md
     ├── segments-separation-kald.md
     ├── specification.md
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-11 directories, 80 files
+11 directories, 79 files
 ```
 

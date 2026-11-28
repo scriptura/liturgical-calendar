@@ -1,9 +1,9 @@
 # Liturgical Scheme — Contrat de Données Amont
 
-**Statut :** Canonique / Source de Vérité YAML  
-**Scope :** `liturgical-calendar-forge` — Étapes 1 (Rule Parsing) et 1bis (i18n Resolution)  
-**Version :** 2.0.0  
-**Date de révision :** 2026-04-30
+**Statut :** Canonique / Source de Vérité YAML
+**Scope :** `liturgical-calendar-forge` — Étapes 1 (Rule Parsing) et 1bis (i18n Resolution)
+**Version :** 2.0.1
+**Date de révision :** 2026-11-29
 
 ## 0. Rôle de ce Document
 
