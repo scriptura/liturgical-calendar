@@ -5,8 +5,6 @@
 **Version :** 2.0.0  
 **Date de révision :** 2026-04-30
 
----
-
 ## 0. Rôle de ce Document
 
 Ce document est le **contrat de données amont** de la Forge. Il définit exhaustivement le format YAML des fichiers corpus et des dictionnaires i18n. Toute entrée conforme à ce schéma peut être ingérée sans ambiguïté par le pipeline.
@@ -31,8 +29,6 @@ YAML corpus (version, category, date|mobile, history…)
 - **Zéro champ textuel** dans les fichiers corpus. Les labels sont externalisés dans les dictionnaires i18n (§4).
 - Le `feast_registry.lock` et le `variant_registry.lock` sont versionnés — garantissent la stabilité des IDs inter-builds.
 - Tout échec de validation est **fatal** — la Forge n'émet aucun binaire partiel.
-
----
 
 ## 1. Organisation du Corpus sur Disque
 
@@ -109,8 +105,6 @@ La Forge ingère dans l'ordre, tri lexicographique à chaque niveau :
 
 Un répertoire absent est ignoré silencieusement.
 
----
-
 ## 2. Format d'un Fichier Corpus
 
 ### 2.1 Structure Générale
@@ -162,19 +156,19 @@ s_ioannis_pauli_ii.yaml                                ✗  encode le statut
 └───┴───┴───┴───┴─────────┘
 ```
 
-| `category` | Usage conventionnel                  |
-|------------|--------------------------------------|
+| `category` | Usage conventionnel                    |
+|------------|----------------------------------------|
 | 0          | Temporal (Dominicales, Pâques, Avent…) |
-| 1          | Sanctoral universel                  |
-| 2          | Propres nationaux/diocésains         |
-| 3          | Extensions futures                   |
+| 1          | Sanctoral universel                    |
+| 2          | Propres nationaux/diocésains           |
+| 3          | Extensions futures                     |
 
 ### 2.3 `history` — Tranches Temporelles
 
 ```yaml
 history:
   - from: 1969     # borne inférieure inclusive (défaut 1969)
-    to: 2013        # borne supérieure inclusive — null/~ = 2399
+    to: 2013       # borne supérieure inclusive — null/~ = 2399
     precedence: 12
     nature: memoria
     color: albus
@@ -209,7 +203,6 @@ history:
         mobile:
           anchor: pascha
           offset: -8
-
 ```
 
 | Clé | Type | Sémantique |
@@ -225,7 +218,6 @@ history:
 
 Booléen optionnel (défaut `false`). Quand `true`, indique une **messe de vigile propre** — réservée aux Solennités (V-Vigilia). La Forge lève le bit `HAS_VIGILIA` sur la `CalendarEntry` du DOY et sur celle du DOY−1 (passe vespérale, Étape 5).
 
----
 
 ## 3. Temporalité
 
@@ -250,31 +242,29 @@ mobile:
 
 **Ancres disponibles :**
 
-| `anchor_id`         | Champ requis | Définition                                              |
-|---------------------|--------------|---------------------------------------------------------|
-| `pascha`            | `offset`     | Dimanche de Pâques (algorithme Meeus/Jones/Butcher)     |
-| `adventus`          | `offset`     | Premier dimanche de l'Avent (∼ 30 novembre)             |
-| `pentecostes`       | `offset`     | Alias de `pascha + 49`                                  |
-| `nativitas`         | `offset`     | Dimanche dans l'Octave de Noël [Dec 26–31]              |
+| `anchor_id`         | Champ requis | Définition                                             |
+|---------------------|--------------|--------------------------------------------------------|
+| `pascha`            | `offset`     | Dimanche de Pâques (algorithme Meeus/Jones/Butcher)    |
+| `adventus`          | `offset`     | Premier dimanche de l'Avent (∼ 30 novembre)            |
+| `pentecostes`       | `offset`     | Alias de `pascha + 49`                                 |
+| `nativitas`         | `offset`     | Dimanche dans l'Octave de Noël [Dec 26–31]             |
 | `epiphania`         | `offset`     | Premier dimanche strictement après le 6 janvier [7–13] |
-| `tempus_ordinarium` | `ordinal`    | N-ième dimanche du Temps Ordinaire (1–34)               |
+| `tempus_ordinarium` | `ordinal`    | N-ième dimanche du Temps Ordinaire (1–34)              |
 
 `tempus_ordinarium` utilise `ordinal` (pas `offset`). Les deux champs sont mutuellement exclusifs selon l'ancre (V4a). DOY : `DOY(adventus) − 7 × (35 − ordinal)`.
 
 **Fêtes mobiles standards :**
 
-| Fête                         | Ancre           | Offset |
-|------------------------------|-----------------|--------|
-| Dominica in Palmis           | `pascha`        | −7     |
-| Feria IV Cinerum             | `pascha`        | −46    |
-| Ascensio Domini              | `pascha`        | +39    |
-| Pentecostes                  | `pascha`        | +49    |
-| Corpus Christi               | `pascha`        | +60    |
-| Sacratissimi Cordis Iesu     | `pascha`        | +68    |
-| Sancta Familia               | `nativitas`     | 0      |
-| In Baptismate Domini         | `epiphania`     | 0      |
-
----
+| Fête                     | Ancre           | Offset |
+|--------------------------|-----------------|--------|
+| Dominica in Palmis       | `pascha`        | −7     |
+| Feria IV Cinerum         | `pascha`        | −46    |
+| Ascensio Domini          | `pascha`        | +39    |
+| Pentecostes              | `pascha`        | +49    |
+| Corpus Christi           | `pascha`        | +60    |
+| Sacratissimi Cordis Iesu | `pascha`        | +68    |
+| Sancta Familia           | `nativitas`     | 0      |
+| In Baptismate Domini     | `epiphania`     | 0      |
 
 ## 4. Dictionnaires i18n
 
@@ -285,12 +275,12 @@ mobile:
 version: 1
 history:
   - from: 1969        # optionnel — défaut : 1969
-    to: 2001          # optionnel — parsé pour lisibilité, non stocké
+    to: 2000          # optionnel — parsé pour lisibilité, non stocké
     label: "Dominica II Paschæ"
     annotation: "*In albis*"   # optionnel, Markdown admis
-  - from: 2002
+  - from: 2001
     label: "Dominica II Paschæ"
-    annotation: "Dominica in octava paschæ seu de sacra misericordia, *In albis*"
+    annotation: "Seu de divina Misericordia, *In albis*"
 ```
 
 **Règles :**
@@ -309,48 +299,48 @@ L'identité d'un label est la clé `{slug}.{from}.label` — jamais déclarée, 
 
 La Forge traverse les scopes dans l'ordre d'ingestion (§1.3). Pour chaque scope, elle charge `{scope}/i18n/{lang}/`. Les scopes plus spécifiques écrasent les universels (last-write-wins). Si une traduction est absente pour `lang=fr`, le label latin est injecté AOT dans le `.lits` français — l'Engine ne connaît pas de fallback.
 
-### 4.4 Exemple Complet — Jean-Paul II
+### 4.4 Exemple Complet — Thérèse de Lisieux
 
 ```yaml
-# corpus/romanus/nationalia/PL/sanctorale/ioannis_pauli_ii.yaml
+# corpus/romanus/universale/sanctorale/10/teresiae_a_iesu_infante.yaml
 version: 1
 category: 1
+class: saint
 date:
   month: 10
-  day: 22
+  day: 1
 history:
-  - from: 2011
-    to: 2013
-    precedence: 12
+  - to: 1997
+    precedence: 10
     nature: memoria
     color: albus
-  - from: 2014
-    precedence: 12
+  - from: 1998 # Proclamation comme Docteur de l'Église, Lettres apostoliques Divini amoris scientia du 19 octobre 1997
+    precedence: 10
     nature: memoria
     color: albus
 ```
 
 ```yaml
-# corpus/romanus/nationalia/PL/i18n/la/ioannis_pauli_ii.yaml
+# corpus/romanus/universale/i18n/la/teresiae_a_iesu_infante.yaml
 version: 1
 history:
-  - from: 2011
-    to: 2013
-    label: "B. Ioannis Pauli II, papæ"
-  - from: 2014
-    label: "S. Ioannis Pauli II, papæ"
+  - from: 1969
+    label: "S. Teresiæ a Iesu Infante, virginis"
+  - from: 1998
+    label: "S. Teresiæ a Iesu Infante, virginis et Ecclesiæ doctoris"
 ```
 
 ```yaml
-# corpus/romanus/nationalia/PL/i18n/fr/ioannis_pauli_ii.yaml
+# corpus/romanus/universale/i18n/fr_FR/teresiae_a_iesu_infante.yaml
 version: 1
 history:
-  - from: 2014
-    label: "Saint Jean-Paul II, pape"
-    # 2011–2013 absent → Forge injecte le label latin en fallback AOT
+  - from: 1969
+    label: "Ste Thérèse de l'Enfant Jésus, vierge"
+  # On commente les deux dernières lignes du YAML :
+  #- from: 1998
+  #  label: "Ste Thérèse de l'Enfant Jésus, vierge et docteur de l'Église"
+  # 1998+ étant absent, la Forge injecte alors le label latin en fallback AOT
 ```
-
----
 
 ## 5. Hiérarchie et Scopes
 
@@ -359,7 +349,7 @@ history:
 | Scope       | Description                   | Champ `region`            | Bits FeastID |
 |-------------|-------------------------------|---------------------------|--------------|
 | `universal` | Proprium universale du rite   | —                         | `00`         |
-| `national`  | Proprium national             | Code ISO 3166-1 (ex: `FR`) | `01`         |
+| `national`  | Proprium national             | Code ISO 3166-1 (ex: `FR`) | `01`        |
 | `diocesan`  | Propre diocésain ou ordo      | Identifiant (ex: `PARIS`) | `10`         |
 | _(réservé)_ | Usage futur                   | —                         | `11`         |
 
@@ -379,13 +369,11 @@ Chaque `CompilationTarget` = `rite × scope` produit un artefact autonome. La CL
 
 **Nommage des artefacts (chemin aplati avec `_`) :**
 
-| Scope                    | `.kald`                        | `.lits`                           |
-|--------------------------|--------------------------------|-----------------------------------|
-| `romanus/universale`     | `romanus_universale.kald`      | `romanus_universale_la.lits`      |
-| `romanus/nationalia/FR`  | `romanus_nationalia_FR.kald`   | `romanus_nationalia_FR_fr.lits`   |
-| `ambrosianus/universale` | `ambrosianus_universale.kald`  | `ambrosianus_universale_la.lits`  |
-
----
+| Scope                    | `.kald`                        | `.lits`                          |
+|--------------------------|--------------------------------|----------------------------------|
+| `romanus/universale`     | `romanus_universale.kald`      | `romanus_universale_la.lits`     |
+| `romanus/nationalia/FR`  | `romanus_nationalia_FR.kald`   | `romanus_nationalia_FR_fr.lits`  |
+| `ambrosianus/universale` | `ambrosianus_universale.kald`  | `ambrosianus_universale_la.lits` |
 
 ## 6. Référentiel des Valeurs Admises
 
@@ -435,19 +423,17 @@ Valeurs YAML : **1 à 13** (Tabella dierum, rangs I–XIII). La Forge normalise 
 
 ### 6.4 `period` — Saison Liturgique (bits flags [10:8], optionnel)
 
-| Valeur YAML            | `LiturgicalPeriod` Rust       | Valeur numérique |
-|------------------------|-------------------------------|------------------|
-| `tempus_ordinarium`    | `TempusOrdinarium`            | 0 (défaut calculé) |
-| `tempus_adventus`      | `TempusAdventus`              | 1                |
-| `tempus_nativitatis`   | `TempusNativitatis`           | 2                |
-| `tempus_quadragesimae` | `TempusQuadragesimae`         | 3                |
-| `triduum_paschale`     | `TriduumPaschale`             | 4                |
-| `tempus_paschale`      | `TempusPaschale`              | 5                |
-| `dies_sancti`          | `DiesSancti`                  | 6                |
+| Valeur YAML            | `LiturgicalPeriod` Rust | Valeur numérique   |
+|------------------------|-------------------------|--------------------|
+| `tempus_ordinarium`    | `TempusOrdinarium`      | 0 (défaut calculé) |
+| `tempus_adventus`      | `TempusAdventus`        | 1                  |
+| `tempus_nativitatis`   | `TempusNativitatis`     | 2                  |
+| `tempus_quadragesimae` | `TempusQuadragesimae`   | 3                  |
+| `triduum_paschale`     | `TriduumPaschale`       | 4                  |
+| `tempus_paschale`      | `TempusPaschale`        | 5                  |
+| `dies_sancti`          | `DiesSancti`            | 6                  |
 
 Si omis, la Forge calcule la saison depuis les `SeasonBoundaries` de l'année (Étape 2).
-
----
 
 ## 7. Mapping YAML ↔ `CalendarEntry`
 
@@ -461,7 +447,7 @@ Si omis, la Forge calcule la saison depuis les `SeasonBoundaries` de l'année (�
 | `history[].color`            | `flags` bits [7:4]                     |                                           |
 | `history[].period`           | `flags` bits [10:8]                    | Calculé si absent.                        |
 | `history[].nature`           | `flags` bits [13:11]                   |                                           |
-| `history[].has_vigil_mass`   | `flags` bit 15 + bit 15 du DOY−1      | Reporté par la passe vespérale (Étape 5). |
+| `history[].has_vigil_mass`   | `flags` bit 15 + bit 15 du DOY−1      | Reporté par la passe vespérale (Étape 5).  |
 | _(clé i18n implicite)_       | Fichier `.lits`                        | Absent du `.kald`.                        |
 | `scope`                      | FeastID bits [15:14]                   |                                           |
 | `category`                   | FeastID bits [13:12]                   |                                           |
@@ -476,8 +462,6 @@ fn encode_flags(p: Precedence, c: Color, lp: LiturgicalPeriod, n: Nature) -> u16
     // bits [15:14] = 0 (réservés hors vespers pass)
 }
 ```
-
----
 
 ## 8. Validations Forge
 
@@ -523,30 +507,26 @@ Toute violation est fatale. Codes de validation par groupe :
 - **V-I1** — Pour chaque `(slug, from)` du registry, `i18n/la/{slug}.yaml` doit contenir un bloc avec ce `from`. → `ParseError::I18nMissingLatinKey`
 - **V-I2** — Toute clé `from` d'un dictionnaire doit correspondre à un `from` du registry pour ce slug. → `ParseError::I18nOrphanKey`
 
----
-
 ## 9. Exemples
 
 ### 9.1 Fête Fixe — Nativité du Seigneur
 
 ```yaml
-# universale/sanctorale/nativitas_domini.yaml
+# corpus/romanus/universale/temporale/in_nativitate_domini.yaml
 version: 1
-category: 0
+category: 1
+class: lord
 date:
   month: 12
   day: 25
 history:
-  - from: 1969
-    precedence: 2
+  - precedence: 2
     nature: sollemnitas
     color: albus
-    period: tempus_nativitatis
-    has_vigil_mass: true
 ```
 
 ```yaml
-# universale/i18n/la/nativitas_domini.yaml
+# corpus/romanus/universale/i18n/la/in_nativitate_domini.yaml
 version: 1
 history:
   - from: 1969
@@ -556,15 +536,15 @@ history:
 ### 9.2 Fête Mobile — Ascension
 
 ```yaml
-# universale/temporale/ascensio_domini.yaml
+# corpus/romanus/universale/temporale/in_ascensione_domini.yaml
 version: 1
 category: 0
+class: lord
 mobile:
   anchor: pascha
-  offset: +39
+  offset: 39
 history:
-  - from: 1969
-    precedence: 2
+  - precedence: 2
     nature: sollemnitas
     color: albus
     period: tempus_paschale
@@ -573,36 +553,50 @@ history:
 ### 9.3 Transfers Scoped — Saint Joseph
 
 ```yaml
-# universale/sanctorale/iosephi_sponsi_bmv.yaml
+# corpus/romanus/universale/sanctorale/03/ioseph_sponsi_beatae_mariae_virginis.yaml
 version: 1
 category: 1
+class: saint
 date:
   month: 3
   day: 19
 history:
   - from: 1969
     to: 2007
-    precedence: 5
+    precedence: 3
     nature: sollemnitas
     color: albus
+    # Comportement standard par défaut : Incrémentation déterministe (J+1) gérée par le moteur
+    transfers:
+      # Semaine Sainte : déplacement post-Octave
+      - collides:
+          - dominica_in_palmis_de_passione_domini # Rameaux
+          - feria_ii_hebdomadae_sanctae # Lundi Saint
+          - feria_iii_hebdomadae_sanctae # Mardi Saint
+          - feria_iv_hebdomadae_sanctae # Mercredi Saint
+          - feria_v_hebdomadae_sanctae # Jeudi Saint
+          - feria_vi_hebdomadae_sanctae # Vendredi Saint
+          - sabbato_sancto # Samedi Saint
+          - dominica_resurrectionis # Dimanche de Pâques
+        mobile:
+          anchor: pascha
+          offset: 8
   - from: 2008
-    precedence: 5
+    precedence: 3
     nature: sollemnitas
     color: albus
     transfers:
-      - collides: dominica_in_palmis
-        mobile:
-          anchor: pascha
-          offset: -8
-      - collides: feria_ii_hebdomadae_sanctae
-        mobile:
-          anchor: pascha
-          offset: -8
-      - collides: feria_iii_hebdomadae_sanctae
-        mobile:
-          anchor: pascha
-          offset: -8
-      - collides: feria_iv_in_hebdomada_sancta
+      # Semaine Sainte : déplacement rétrograde
+      # Cible unique : Samedi avant les Rameaux (Easter - 8)
+      - collides:
+          - dominica_in_palmis_de_passione_domini # Rameaux
+          - feria_ii_hebdomadae_sanctae # Lundi Saint
+          - feria_iii_hebdomadae_sanctae # Mardi Saint
+          - feria_iv_hebdomadae_sanctae # Mercredi Saint
+          - feria_v_hebdomadae_sanctae # Jeudi Saint
+          - feria_vi_hebdomadae_sanctae # Vendredi Saint
+          - sabbato_sancto # Samedi Saint
+          - dominica_resurrectionis # Dimanche de Pâques
         mobile:
           anchor: pascha
           offset: -8
@@ -637,8 +631,6 @@ history:
     nature: dominica
     color: viridis
 ```
-
----
 
 ## 10. Checklist de Conformité
 

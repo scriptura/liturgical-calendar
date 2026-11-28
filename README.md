@@ -189,7 +189,7 @@ liturgical-calendar/
 ## Documentation
 
 - [`liturgical-scheme.md`](docs/specifications/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
-- [`kal-forge-guide.md`](docscmd/kal-forge-guide.md) — Mode d'emploi `kal-forge` et `kal-read`
+- [`kal-forge-guide.md`](docs/cmd/kal-forge-guide.md) — Mode d'emploi `kal-forge` et `kal-read`
 - [`docs/adr/`](docs/adr/) — Architecture Decision Records
 
 ## Couverture Temporelle
