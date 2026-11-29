@@ -1,0 +1,9 @@
+version: 1
+category: 2
+mobile:
+  anchor: pascha
+  offset: 13
+history:
+  - precedence: 11
+    nature: memoria
+    color: albus

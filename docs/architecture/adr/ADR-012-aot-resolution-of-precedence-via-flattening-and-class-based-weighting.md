@@ -13,7 +13,7 @@ L'architecture actuelle de l'Engine (`liturgical-calendar-core`) est conçue pou
 
 ## 2. Décision Architecturale
 
-Nous décidons de déplacer l'intégralité de la logique de résolution de ces conflits vers la **Forge (AOT)**. Le moteur de résolution n'utilisera plus seulement le rang numérique, mais un poids de tri composite calculé lors de la phase de `parsing`.
+Le moteur de résolution n'utilisera plus seulement le rang numérique, mais un poids de tri composite calculé lors de la phase de `parsing`. L'intégralité de la logique de résolution de ces conflits s'oppère côté **Forge (AOT)**. 
 
 ### 2.1 Enrichissement du Schéma YAML
 

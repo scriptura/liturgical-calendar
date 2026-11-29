@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-11-29 01:20:04
+**Généré le:** 2026-11-30 00:04:33
 
 ## Racine du Workspace
 
@@ -118,9 +118,8 @@
 │   ├── calendar_2027.md
 │   └── calendar_2057.md
 ├── post-mortem
-│   ├── full-YAML.md
-│   ├── roadmap-v1.0.md
-│   └── specification-v1.0.md
+│   ├── country-ranking-dead-end-fix.md
+│   └── declarative-yaml-migration.md
 ├── resources
 │   ├── DECRETUM
 │   │   ├── PROPRES
@@ -161,6 +160,6 @@
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-12 directories, 79 files
+12 directories, 78 files
 ```
 

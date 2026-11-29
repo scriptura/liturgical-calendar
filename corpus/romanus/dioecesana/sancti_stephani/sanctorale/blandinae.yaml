@@ -1,0 +1,10 @@
+version: 1
+category: 2
+class: saint
+date:
+  month: 8
+  day: 9
+history:
+  - precedence: 4
+    nature: sollemnitas
+    color: rubeus

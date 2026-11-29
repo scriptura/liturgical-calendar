@@ -11,7 +11,7 @@ Un moteur de référence haute performance pour le calcul et la consultation du 
 
 Ce projet repose sur un changement de paradigme : la donnée liturgique n'est pas traitée comme un algorithme perpétuel, mais comme une **vue matérialisée** d'un état du droit à un instant T.
 
-> 🚀 **[Démo en ligne (Calendrier 2027)](https://scriptura.github.io/app/liturgical-calendar/2027)**
+> 📅 **[Démo en ligne](https://scriptura.github.io/app/liturgical-calendar/2027)**
 
 ## Philosophie : Data over Logic
 
