@@ -1,4 +1,4 @@
-# 🧪 Stratégie de Validation et d’Intégrité Binaire
+# ADR-000 — Stratégie de Validation et d’Intégrité Binaire
 
 Dans une architecture AOT où la logique est "pétrifiée" dans la donnée, la qualité ne se mesure pas par la couverture de code (Code Coverage) du runtime, mais par l'intégrité et la cohérence des artefacts produits. La stratégie repose sur un triple verrouillage par checksums.
 

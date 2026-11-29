@@ -1,4 +1,4 @@
-# ADR 005 : Scopes vs Flags pour les Variantes Régionales
+# ADR 005 — Scopes vs Flags pour les Variantes Régionales
 
 **Statut :** Validé (Décision de design v2.4.0)  
 **Contexte :** Nécessité de gérer la mobilité de l'Épiphanie (6 janv. vs Dimanche entre le 2 et le 8 janv.) et son impact sur le Baptême du Seigneur.

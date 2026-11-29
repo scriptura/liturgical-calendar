@@ -4,8 +4,6 @@
 **Date** : 2026-04-10  
 **Contexte** : `liturgical-calendar-forge` — Étape 2 (Canonicalization) / Étape 3 (Conflict Resolution)
 
----
-
 ## Contexte
 
 La Forge calcule, pour chaque année de la plage [1969, 2399], un DOY (Day Of Year, base 0) pour chaque fête déclarée dans le corpus YAML. Certaines fêtes sont mobiles — leur DOY varie d'une année à l'autre selon des règles liturgiques (Pâques, Avent, Noël, etc.).
@@ -17,8 +15,6 @@ Deux approches ont été envisagées :
 - **Option A (rejetée)** : la fonction de résolution du DOY (`resolve_tempus_ordinarium`) vérifie si le DOY calculé appartient à une période saisonnière prioritaire, et retourne conditionnellement `Ok(None)` si c'est le cas.
 - **Option B (retenue)** : la fonction de résolution du DOY calcule toujours un DOY absolu, sans connaissance de la saison. La détection du conflit et la suppression du slot sont déléguées à l'Étape 3 (Conflict Resolution).
 
----
-
 ## Décision
 
 **La Forge ne conditionne jamais la résolution d'un DOY à une logique saisonnière.**
@@ -26,8 +22,6 @@ Deux approches ont été envisagées :
 Toute fonction de la forme `resolve_<anchor>(year, ...) -> u16` produit un DOY absolu inconditionnel. Elle n'inspecte pas les `SeasonBoundaries`, ne consulte pas d'autres slots résolus, et ne retourne pas `Ok(None)` sur critère saisonnier.
 
 La responsabilité de détecter qu'un dimanche ordinaire est absorbé par une période prioritaire appartient **exclusivement à l'Étape 3**.
-
----
 
 ## Justification
 
@@ -68,8 +62,6 @@ Chaque fonction de résolution d'ancre est une pure fonction `(year, params) -> 
 
 `Ok(None)` signifie exactement une chose dans le pipeline : **la fête n'existe pas pour cette année** (bloc `history` non couvert). Ce sémantisme est produit par `resolve_feast_for_year()` à l'Étape 1, pas par les fonctions de résolution de DOY à l'Étape 2. Utiliser `Ok(None)` pour signifier "absorbé par la saison" introduirait une ambiguïté sémantique dans un type de retour qui doit rester non ambigu.
 
----
-
 ## Conséquences
 
 **Positives :**
@@ -82,13 +74,9 @@ Chaque fonction de résolution d'ancre est une pure fonction `(year, params) -> 
 - L'Étape 3 reçoit des slots ordinaires "fantômes" certaines années (DOY calculé mais liturgiquement inactif). Elle doit les éliminer par Conflict Resolution. C'est un travail supplémentaire pour l'Étape 3, acceptable car la logique d'élimination est triviale (Precedence ≤ 2 sur le slot concurrent → suppression du dimanche ordinaire).
 - Le corpus YAML déclare 34 slugs `dominica_*_temporis_ordinarii` dont certains ne produiront jamais de `CalendarEntry` active certaines années. C'est un invariant documenté, pas une anomalie.
 
----
-
 ## Règle dérivée (à intégrer dans specification.md)
 
 > **INV-FORGE-4** : Aucune fonction de résolution de DOY (Étape 2) ne consulte les `SeasonBoundaries` ni n'inspecte les slots résolus d'autres ancres. La résolution d'un DOY est une fonction pure de l'année et des paramètres de l'ancre. Toute logique conditionnelle sur la saison est une responsabilité exclusive de l'Étape 3.
-
----
 
 ## Références
 

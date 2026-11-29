@@ -4,8 +4,6 @@
 **Date** : 2026-04-10  
 **Contexte** : `liturgical-calendar-forge` — Étape 3 (Conflict Resolution) / §2.4 du contrat
 
----
-
 ## Contexte
 
 Le bloc `transfers` est un mécanisme déclaratif permettant à une fête de spécifier une règle de repli quand elle entre en collision avec une fête identifiée par son slug. Il est conçu pour les **exceptions liturgiques nommées** : "si cette fête rencontre telle autre fête, se déplacer de N jours ou à telle date fixe".
@@ -14,15 +12,11 @@ Lors de la modélisation des fêtes du Cycle de Noël (Sainte Famille, Baptême 
 
 Cette approche a été envisagée et rejetée.
 
----
-
 ## Décision
 
 **Le bloc `transfers` est réservé exclusivement à la résolution de collisions liturgiques nommées entre fêtes identifiées. Il est interdit de l'utiliser pour exprimer un calcul de date structurel.**
 
 Sont considérés comme calcul structurel : toute règle dont le résultat dépend d'une propriété du calendrier (jour de la semaine, position dans le cycle pascal, relation à une date fixe) plutôt que de la présence d'une fête concurrente identifiée par un slug.
-
----
 
 ## Justification
 
@@ -44,8 +38,6 @@ Un bloc `transfers` pour calcul structurel crée une dépendance entre l'Étape 
 
 L'alternative retenue — étendre la liste des ancres mobiles — encapsule le calcul structurel dans l'Étape 2 (Canonicalization), là où il est sémantiquement correct. Les ancres étant résolues AOT, leur ajout n'impacte pas l'empreinte mémoire du runtime ni la structure binaire `.kald`.
 
----
-
 ## Conséquences
 
 **Positives :**
@@ -58,13 +50,9 @@ L'alternative retenue — étendre la liste des ancres mobiles — encapsule le 
 
 - Tout nouveau cas de date mobile structurelle requiert l'extension du répertoire d'ancres et un patch `specification.md`. C'est un coût de conception, pas un coût runtime.
 
----
-
 ## Règle dérivée
 
 > **INV-FORGE-5** : Tout slug déclaré dans un champ `collides` doit être un slug existant dans le `FeastRegistry` au moment de la Passe 3. Une règle `transfers` dont la condition de déclenchement dépend d'une propriété calendaire (jour de semaine, DOY absolu, appartenance à une saison) est invalide par construction et doit être reexprimée comme une ancre mobile à l'Étape 2.
-
----
 
 ## Références
 

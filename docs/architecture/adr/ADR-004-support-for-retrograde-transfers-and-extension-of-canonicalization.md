@@ -1,4 +1,4 @@
-# ADR 004 : Support des Transferts Rétrogrades et Extension de la Canonicalization
+# ADR 004 — Support des Transferts Rétrogrades et Extension de la Canonicalization
 
 **Statut :** Validé (Architecturalement acté en Spec v2.4.0)  
 **Contexte :** La règle de 2008 pour la Solennité de Saint Joseph (19 mars) impose un transfert au samedi précédant le Dimanche des Rameaux si la collision a lieu durant la Semaine Sainte. Cela brise l'invariant de monotonie temporelle de la `TransferQueue` (qui traitait jusqu'ici des offsets positifs uniquement).

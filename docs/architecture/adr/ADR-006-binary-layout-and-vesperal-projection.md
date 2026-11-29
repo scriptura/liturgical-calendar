@@ -1,4 +1,4 @@
-# ADR 006 : Layout Binaire et Projection Vespérale (Vêpres I et Vigiles)
+# ADR 006 — Layout Binaire et Projection Vespérale (Vêpres I et Vigiles)
 
 **Statut :** Validé (Architecturalement acté en Spec v2.4.0 et Scheme v1.5.0)  
 **Contexte :** Le jour liturgique des Dimanches et des Solennités commence la veille au soir (Premières Vêpres / Messe de Vigile). L'Engine étant un projecteur de mémoire basé strictement sur le jour civil (DOY 0-based), il fallait exposer cette anticipation sans briser l'accès O(1) ni complexifier la logique de l'Engine.

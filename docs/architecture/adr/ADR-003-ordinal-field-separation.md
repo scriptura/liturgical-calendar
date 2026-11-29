@@ -4,15 +4,11 @@
 **Date** : 2026-04-10  
 **Contexte** : `liturgical-calendar-forge` — §3.2 du contrat / Validation V4a
 
----
-
 ## Contexte
 
 L'introduction de l'ancre `tempus_ordinarium` pour modéliser les dimanches du Temps Ordinaire nécessite de transmettre à la Forge un paramètre supplémentaire : l'index ordinal de la semaine (de 1 à 34).
 
 Le champ `offset` existant dans le bloc `mobile` est un entier de jours, signé, homogène pour toutes les ancres. La proposition initiale était de réutiliser ce champ avec la convention que, pour `tempus_ordinarium` uniquement, `offset` représenterait un index ordinal et non un nombre de jours.
-
----
 
 ## Décision
 
@@ -22,7 +18,7 @@ Le champ `offset` existant dans le bloc `mobile` est un entier de jours, signé,
 # Forme valide — ancre ordinaire
 mobile:
   anchor: pascha
-  offset: +39
+  offset: 39
 
 # Forme valide — ancre ordinale
 mobile:
@@ -38,8 +34,6 @@ mobile:
   anchor: pascha
   ordinal: 10       # ParseError::OrdinalOnNonOrdinalAnchor
 ```
-
----
 
 ## Justification
 
@@ -82,8 +76,6 @@ Le corpus YAML est une source de vérité lue par des humains (liturgistes, dév
 
 D'autres ancres à sémantique ordinale pourraient être introduites (ex : semaines de l'Avent numérotées pour une granularité infradomnicale). Le pattern `ordinal` comme champ distinct est réutilisable sans modifier le type de `offset`.
 
----
-
 ## Alternatives rejetées
 
 | Option | Description | Raison du rejet |
@@ -91,8 +83,6 @@ D'autres ancres à sémantique ordinale pourraient être introduites (ex : semai
 | Surcharge de `offset` | Réutiliser `offset` avec convention documentée | Branchement implicite, domaines incompatibles, lisibilité dégradée |
 | Union typée en YAML | `value: { days: 39 }` ou `value: { ordinal: 10 }` | Complexité de désérialisation disproportionnée, rupture du contrat existant |
 | Ancre paramétrique | `anchor: tempus_ordinarium_10` | Explosion du répertoire d'ancres, validation par regex plutôt que par type |
-
----
 
 ## Conséquences
 
@@ -104,13 +94,9 @@ D'autres ancres à sémantique ordinale pourraient être introduites (ex : semai
 **Contraintes acceptées :**
 - Rupture de schéma mineure : le bloc `mobile` accepte désormais deux champs optionnels mutuellement exclusifs. Le désérialiseur doit valider cette exclusivité (V4a). Coût : une règle de validation supplémentaire, localisée à l'Étape 1.
 
----
-
 ## Règle dérivée
 
 > **V4a** : Pour tout bloc `mobile`, exactement l'un des deux champs suivants doit être présent selon l'ancre déclarée : `offset` (toutes ancres sauf `tempus_ordinarium`) ou `ordinal` (ancre `tempus_ordinarium` uniquement). Toute autre combinaison est une erreur fatale avant désérialisation du bloc `history`.
-
----
 
 ## Références
 

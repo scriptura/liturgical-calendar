@@ -1,4 +1,4 @@
-# ADR-038 : Résolution AOT de la Préséance via Aplatissement (Flattening) et Pondération par Classe
+# ADR-012 — Résolution AOT de la Préséance via Aplatissement (Flattening) et Pondération par Classe
 
 **Statut** : Accepté  
 **Date** : 2026-04-23  

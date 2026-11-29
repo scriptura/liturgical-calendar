@@ -4,8 +4,6 @@
 **Date** : 2026-05-04  
 **Contexte** : `liturgical-calendar-forge` — Étape 2 (Canonicalization)
 
----
-
 ## Contexte
 
 Le Temps Ordinaire est fragmenté en deux segments annuels discontinus, séparés par le Temps de Carême, le Triduum pascal et le Temps pascal :
@@ -28,8 +26,6 @@ Exemple 2026 (Avent = DOY 332, Pâques = DOY 95) :
 ```
 Dominica II per annum : 332 − 7×33 = 101 > 95 (Pâques)  ✗
 ```
-
----
 
 ## Décision
 
@@ -72,8 +68,6 @@ La fonction retourne toujours un `u16` — aucun `Option`, aucune suppression co
 
 Le slot DOY 59 (29 février) n'existe pas en année non-bissextile. Une séquence de dimanches traversant ce slot sans y atterrir doit être décalée d'un jour : tout `seg1_raw ≥ 59` devient `seg1_raw + 1` en année non-bissextile. Cette correction est interne à `dispatch`.
 
----
-
 ## Conformité ADR-001 — INV-FORGE-4
 
 INV-FORGE-4 interdit à toute fonction de résolution de consulter les `SeasonBoundaries` ou les slots résolus d'autres ancres.
@@ -82,19 +76,13 @@ INV-FORGE-4 interdit à toute fonction de résolution de consulter les `SeasonBo
 
 `post_epiphaniam` et `adventus_doy` sont des paramètres d'entrée de formule, transmis explicitement par le callsite — ils ne sont pas "consultés" au sens d'INV-FORGE-4.
 
----
-
 ## Conformité ADR-002 — INV-FORGE-5
 
 Aucun mécanisme `transfers` n'est utilisé. La correction de position (Segment I vs Segment II) est réalisée entièrement à l'Étape 2.
 
----
-
 ## Conformité ADR-003 — V4a
 
 Le champ `ordinal` dans le bloc `mobile` YAML reste inchangé. `RegistryTemporality::Ordinal { ordinal }` est le seul point d'entrée ; `offset` n'est pas réutilisé.
-
----
 
 ## Justification
 
@@ -110,8 +98,6 @@ Passer `ash_wednesday` depuis l'`AnchorTable` aurait violé INV-FORGE-4 ("n'insp
 
 Le décalage `+1` sur les années non-bissextiles est une correction de l'arithmétique des DOY, pas une décision liturgique. Elle appartient à la couche de résolution d'ancre (Étape 2), pas à la Conflict Resolution (Étape 3).
 
----
-
 ## Conséquences
 
 **Positives :**
@@ -126,13 +112,9 @@ Le décalage `+1` sur les années non-bissextiles est une correction de l'arithm
 - Le callsite `feast_doy` dans `resolution.rs` passe désormais `year` à `dispatch`. La signature de `feast_doy` passe de `(..., anchors)` à `(..., anchors, year)`.
 - L'Étape 3 continue de recevoir des slots "fantômes" pour les ordinaux dont `seg1 ≥ ash_wednesday` (ex. Dominica VII en année à Pâques précoce) via la formule Segment II — elle les élimine par Conflict Resolution, conformément à ADR-001 §Conséquences.
 
----
-
 ## Règle dérivée
 
 > **INV-FORGE-6** : La résolution des dimanches du Temps Ordinaire applique la formule Segment I (`epiphania + 7·(N−1)`, avec correction pseudo-DOY) pour tout ordinal dont le DOY calculé est strictement inférieur au Mercredi des Cendres de l'année considérée. Pour tout autre ordinal, la formule Segment II (`adventus − 7·(35−N)`) s'applique. Le seuil est calculé en interne depuis `compute_easter(year)` — il n'est pas exposé dans l'`AnchorTable`.
-
----
 
 ## Références
 

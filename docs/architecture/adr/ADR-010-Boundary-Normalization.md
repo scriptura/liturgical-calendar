@@ -1,4 +1,4 @@
-# ADR-010 : Normalisation de la Frontière (Précédence 1-based to 0-based)
+# ADR-010 — Normalisation de la Frontière (Précédence 1-based to 0-based)
 
 **Statut** : Accepté  
 **Date** : 2026-04-18  

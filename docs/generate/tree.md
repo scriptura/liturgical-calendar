@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-11-29 00:53:13
+**Généré le:** 2026-11-29 01:20:04
 
 ## Racine du Workspace
 
@@ -70,21 +70,21 @@
 
 ```text
 /liturgical-calendar/docs
-├── adr
-│   ├── adr-000-binary-validation-and-integrity-strategy.md
-│   ├── adr-001-doy-resolution-season-independence.md
-│   ├── adr-002-transfers-structural-prohibition.md
-│   ├── adr-003-ordinal-field-separation.md
-│   ├── adr-004.md
-│   ├── adr-005.md
-│   ├── adr-006.md
-│   ├── adr-007-slug-neutrality.md
-│   ├── adr-008-tempus-ordinarium-segment-i-resolution.md
-│   ├── adr-010-Boundary-Normalization.md
-│   ├── adr-038.md
-│   ├── adr-encoding-of-operational-liturgical-phases.md
-│   ├── adr-pivot-v1-v2.md
-│   └── adr-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md
+├── architecture
+│   └── adr
+│       ├── ADR-000-binary-validation-and-integrity-strategy.md
+│       ├── ADR-001-doy-resolution-season-independence.md
+│       ├── ADR-002-transfers-structural-prohibition.md
+│       ├── ADR-003-ordinal-field-separation.md
+│       ├── ADR-004-support-for-retrograde-transfers-and-extension-of-canonicalization.md
+│       ├── ADR-005-scopes-versus-flags-for-regional-variants.md
+│       ├── ADR-006-binary-layout-and-vesperal-projection.md
+│       ├── ADR-007-slug-neutrality.md
+│       ├── ADR-008-tempus-ordinarium-segment-i-resolution.md
+│       ├── ADR-009-encoding-of-operational-liturgical-phases.md
+│       ├── ADR-010-Boundary-Normalization.md
+│       ├── ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md
+│       └── ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md
 ├── generate
 │   └── tree.md
 ├── guides
@@ -96,7 +96,8 @@
 │   ├── i18n-yaml.md
 │   ├── lits-layout-mutation.md
 │   ├── note-arch-001-corpus-temporal-scope.md
-│   └── note-ops-001-feast-registry-lock-rename-risk.md
+│   ├── note-ops-001-feast-registry-lock-rename-risk.md
+│   └── pivot-v1-v2.md
 ├── outputs
 │   ├── calendar_1973.md
 │   ├── calendar_1974.md
@@ -160,6 +161,6 @@
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-11 directories, 79 files
+12 directories, 79 files
 ```
 

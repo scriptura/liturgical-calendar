@@ -4,15 +4,11 @@
 **Date** : 2026-04-10  
 **Contexte** : `liturgical-calendar-forge` — §2.1 du contrat / `FeastRegistry`
 
----
-
 ## Contexte
 
 Le slug est la clé primaire immuable d'une fête dans le `FeastRegistry`. Il est déduit du stem du nom de fichier et transformé en `FeastID` (u16) par la Forge. Une fois alloué, un `FeastID` est stable sur toute la plage 1969–2399 pour un slug donné — le `feast_registry.lock` garantit cette stabilité inter-builds.
 
 Le statut liturgique d'une personne peut évoluer dans le temps : un laïc est béatifié, un bienheureux est canonisé. Ces évolutions sont courantes dans le corpus (Jean-Paul II : béatification 2011, canonisation 2014 ; Teresa de Calcutta : canonisation 2016). La question architecturale est : le slug doit-il refléter le statut courant de la fête ?
-
----
 
 ## Décision
 
@@ -25,8 +21,6 @@ Le statut liturgique d'une personne peut évoluer dans le temps : un laïc est b
 ❌  b_caroli_de_foucauld       ← encode "Beatus" — invalide à la canonisation
 ❌  sancti_ioannis_pauli_ii    ← idem
 ```
-
----
 
 ## Justification
 
@@ -57,8 +51,6 @@ Le statut liturgique (bienheureux, saint) est une information qui varie dans le 
 
 Le contrat impose `[a-z][a-z0-9_]*` comme syntaxe de slug. Cette règle exclut les préfixes de statut courants (`s_`, `b_`) uniquement si le caractère suivant le tiret-bas n'est pas alphabétique — ce n'est pas suffisant. La règle de neutralité est sémantique, pas syntaxique, et doit être documentée explicitement pour guider les contributeurs du corpus.
 
----
-
 ## Conséquences
 
 **Positives :**
@@ -72,13 +64,9 @@ Le contrat impose `[a-z][a-z0-9_]*` comme syntaxe de slug. Cette règle exclut l
 - Le slug ne communique pas le statut au lecteur humain. Un contributeur qui lit `ioannis_pauli_ii.yaml` ne sait pas si la fête est pour un bienheureux ou un saint sans consulter le bloc `history` ou l'`i18n`. C'est le coût de la neutralité — acceptable car le statut est dans les données, pas dans la clé.
 - La règle est sémantique et ne peut pas être vérifiée mécaniquement par la Forge sans une liste noire de préfixes/suffixes interdits. La vérification est humaine (code review du corpus).
 
----
-
 ## Règle dérivée
 
 > **INV-CORPUS-1** : Le stem d'un fichier YAML du corpus doit identifier la personne ou l'événement liturgique de manière neutre vis-à-vis de tout statut canonique (Beatus, Sanctus, Venerabilis, Servus Dei) et de tout rang liturgique (Martyr, Confessor, Virgo, Doctor). Tout slug contenant un préfixe ou suffixe de statut est refusé à la revue de corpus, indépendamment de la validation syntaxique V6.
-
----
 
 ## Références
 

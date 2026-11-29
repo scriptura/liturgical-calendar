@@ -1,4 +1,4 @@
-# ADR-004 : Séparation Structure/Projection et Architecture i18n (Système LITS)
+# ADR-011 : Séparation Structure/Projection et Architecture i18n (Système LITS)
 
 **Date :** 9 Avril 2026
 **Statut :** Validé et Verrouillé
