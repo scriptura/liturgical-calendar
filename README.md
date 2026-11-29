@@ -11,6 +11,8 @@ Un moteur de référence haute performance pour le calcul et la consultation du 
 
 Ce projet repose sur un changement de paradigme : la donnée liturgique n'est pas traitée comme un algorithme perpétuel, mais comme une **vue matérialisée** d'un état du droit à un instant T.
 
+> [Démo en ligne](https://scriptura.github.io/app/liturgical-calendar/2027)
+
 ## Philosophie : Data over Logic
 
 Calculer dynamiquement le calendrier liturgique à l'exécution — dates de Pâques, préséances, transferts de fêtes — entraîne une complexité inutile et des risques d'incohérence entre plateformes. L'intelligence métier est entièrement déportée en amont.
