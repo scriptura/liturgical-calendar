@@ -39,7 +39,7 @@ pub enum LiturgicalPeriod {
     DiesSancti,
 }
 
-/// Classe liturgique du sujet de la fête — ADR-038.
+/// Classe liturgique du sujet de la fête — ADR-012.
 ///
 /// Axe orthogonal à la préséance. Utilisé exclusivement par la Forge (AOT)
 /// pour calculer le `sort_weight` de `ResolutionKey`.
@@ -137,7 +137,7 @@ pub struct FeastDef {
     pub id: Option<u16>,
     /// None autorisé pour les deltas purs (temporalité héritée de l'universale au merge).
     pub temporality: Option<Temporality>,
-    /// Classe liturgique du sujet — ADR-038.
+    /// Classe liturgique du sujet — ADR-012.
     /// None autorisé dans les deltas (continentalia/nationalia) sans surcharge de classe.
     /// Obligatoire après merge pour toute fête active dans une année résolue.
     pub class: Option<LiturgicalClass>,
@@ -195,7 +195,7 @@ impl FeastRegistry {
 
     /// Fusionne un delta dans l'entrée existante, ou insère si absente.
     ///
-    /// Règles de merge (ADR-038) :
+    /// Règles de merge (ADR-012) :
     /// - `temporality` : conserve l'existante si le delta n'en a pas.
     /// - `history`     : remplace si le delta en fournit une (non-vide).
     /// - `class`       : delta prime si `Some` — None = héritage de l'universale.

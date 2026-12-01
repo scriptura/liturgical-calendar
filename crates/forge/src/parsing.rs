@@ -68,7 +68,7 @@ struct YamlFeast {
     mobile: Option<YamlMobile>,
     #[serde(default)]
     history: Vec<YamlHistoryEntry>,
-    /// Classe liturgique du sujet — ADR-038.
+    /// Classe liturgique du sujet — ADR-012.
     /// Optionnel au parsing (deltas peuvent l'omettre).
     /// Validé présent après merge dans resolve_year (MissingResolvedField).
     #[serde(default)]
@@ -207,7 +207,7 @@ fn parse_period(s: &str) -> Result<LiturgicalPeriod, RegistryError> {
 }
 
 // ---------------------------------------------------------------------------
-// Parse LiturgicalClass — ADR-038
+// Parse LiturgicalClass — ADR-012
 // ---------------------------------------------------------------------------
 
 fn parse_class(s: &str) -> Result<LiturgicalClass, RegistryError> {
@@ -530,7 +530,7 @@ pub fn parse_feast_from_yaml(
         (None, Some(m)) => Some(parse_mobile_temporality(slug, m)?),
     };
 
-    // Classe liturgique — ADR-038
+    // Classe liturgique — ADR-012
     let class = yaml.class.as_deref().map(parse_class).transpose()?;
 
     let history = parse_history(slug, &yaml.history)?;
@@ -994,7 +994,7 @@ history:
         ));
     }
 
-    // --- parse_class — ADR-038 ---
+    // --- parse_class — ADR-012 ---
 
     #[test]
     fn class_lord_parsed() {

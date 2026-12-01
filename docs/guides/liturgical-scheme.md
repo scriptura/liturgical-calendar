@@ -1,9 +1,9 @@
 # Liturgical Scheme — Contrat de Données Amont
 
-**Statut :** Canonique / Source de Vérité YAML
+**Statut :** REFERENCE-HISTORIQUE ; auparavant "Canonique / Source de Vérité YAML", le statut est actuellement déprécié en attendant la mise à jour de la Forge "migration vers la composition explicite des propres", ce document possède tout de même un intérêt important dans la mesure où il donne le comportement historique de l'application ; à terme ce document sera mis à jour pour refléter l'implémentation.
 **Scope :** `liturgical-calendar-forge` — Étapes 1 (Rule Parsing) et 1bis (i18n Resolution)
-**Version :** 2.0.1
-**Date de révision :** 2026-11-29
+**Version :** 2.0.2
+**Date de révision :** 2026-01-01
 
 ## 0. Rôle de ce Document
 
@@ -39,7 +39,7 @@ corpus/
 ├── romanus/
 │   ├── feast_registry.lock
 │   ├── variant_registry.lock
-│   ├── universale/
+│   ├── universale/              ← va devernir "generale/" dans la nouvelle arborescence
 │   │   ├── i18n/
 │   │   │   ├── la/              ← langue source obligatoire
 │   │   │   └── fr/
@@ -47,22 +47,22 @@ corpus/
 │   │   └── sanctorale/          ← fêtes avec date:
 │   │       ├── 01/
 │   │       └── …/12/
-│   ├── continentalia/
+│   ├── continentalia/           ← va devenir "conferentiarum/" dans la nouvelle arborescence
 │   │   └── europae/
 │   │       ├── i18n/
 │   │       └── sanctorale/
-│   ├── nationalia/
-│   │   └── FR/
+│   ├── nationalia/              ← va devenir "conferentiarum/" dans la nouvelle arborescence, donc le dossier "nationalia/" va fusionner avec "continentalia/"
+│   │   └── FR/                  ← abandon de l'approche ISO après notre implémentation, l'exemple "FR/" ici présent deviendra "galliae/"
 │   │       ├── i18n/
 │   │       ├── sanctorale/
 │   │       └── temporale/
-│   ├── dioecesana/
-│   │   └── PARIS/
+│   ├── dioecesana/              ← nom inchangé
+│   │   └── PARIS/               ← après nos changement l'exemple "Paris" deviendra "lugdunen/" (et pas lugdunensis, on prendra le raccourci d'usage en liturgie) en minuscules et plus précisément en snack_case si besoin
 │   │       └── sanctorale/
-│   └── ordines/
+│   └── ordines/                 ← va devenir "alia/" dans la nouvelle arborescence
 │       └── praedicatorum/
 │           └── sanctorale/
-└── ambrosianus/
+└── ambrosianus/                 ← pas opérationnel, ce dossier est un placeholder
     ├── feast_registry.lock
     ├── variant_registry.lock
     └── universale/

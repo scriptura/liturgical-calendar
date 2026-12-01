@@ -77,10 +77,14 @@ corpus/
 │   │   ├── i18n/la/              ← labels latins (obligatoires)
 │   │   ├── temporale/            ← fêtes mobiles
 │   │   └── sanctorale/           ← fêtes fixes
-│   ├── nationalia/FR/
-│   │   ├── i18n/
-│   │   └── sanctorale/
-│   └── dioecesana/PARIS/
+│   ├── conferentiae/
+│   │   ├── hiberniae/
+│   │   ├── galliae/
+│   │   └── ...
+│   ├── dioecesanae/
+│   │   ├── parisien/
+│   │   ├── lugdunen/
+│   │   └── ...
 └── ambrosianus/                  ← Rite ambrosien
 ```
 

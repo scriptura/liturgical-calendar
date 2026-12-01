@@ -1,5 +1,7 @@
 # kal-forge — Mode d'emploi
 
+**REFERENCE-HISTORIQUE**
+
 `kal-forge` compile le corpus YAML liturgique en artefacts binaires :
 
 - **`.kald`** — calendrier structurel (431 ans, 1969–2399)

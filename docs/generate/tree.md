@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-11-30 00:04:33
+**Généré le:** 2026-12-01 09:54:29
 
 ## Racine du Workspace
 
@@ -92,31 +92,11 @@
 │   ├── kal-forge-guide.md
 │   └── liturgical-scheme.md
 ├── notes
-│   ├── Epiphany-failed-YAML-contract+++.md
 │   ├── i18n-yaml.md
 │   ├── lits-layout-mutation.md
 │   ├── note-arch-001-corpus-temporal-scope.md
 │   ├── note-ops-001-feast-registry-lock-rename-risk.md
 │   └── pivot-v1-v2.md
-├── outputs
-│   ├── calendar_1973.md
-│   ├── calendar_1974.md
-│   ├── calendar_1976.md
-│   ├── calendar_1984.md
-│   ├── calendar_1999.md
-│   ├── calendar_2000.md
-│   ├── calendar_2008.md
-│   ├── calendar_2009.md
-│   ├── calendar_2010.md
-│   ├── calendar_2020.md
-│   ├── calendar_2021.md
-│   ├── calendar_2022.md
-│   ├── calendar_2023.md
-│   ├── calendar_2024.md
-│   ├── calendar_2025.md
-│   ├── calendar_2026.md
-│   ├── calendar_2027.md
-│   └── calendar_2057.md
 ├── post-mortem
 │   ├── country-ranking-dead-end-fix.md
 │   └── declarative-yaml-migration.md
@@ -155,11 +135,13 @@
 │   └── olidays-were-modified-after-1969.md
 └── specifications
     ├── architecture-document-liturgical-compilation-pipeline-(AOT).md
+    ├── domain-model-arbitrations-v0.7.md
+    ├── forge-roadmap-v0.1.md
     ├── segments-separation-kald.md
     ├── specification.md
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-12 directories, 78 files
+11 directories, 61 files
 ```
 
