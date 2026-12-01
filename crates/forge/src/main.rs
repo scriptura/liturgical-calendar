@@ -1,8 +1,12 @@
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 use liturgical_calendar_forge::{
-    I18nConfig, compile, ingestion::ingest_corpus_scoped, variant_lock::VariantRegistryLock,
+    ForgeError, I18nConfig, compile,
+    i18n::{DictStore, discover_and_load_i18n},
+    ingestion::ingest_corpus_scoped,
+    variant_lock::VariantRegistryLock,
 };
 
 // ── Arguments CLI ─────────────────────────────────────────────────────────────
@@ -44,54 +48,67 @@ struct Args {
 fn main() {
     let args = Args::parse();
 
-    if let Err(e) = run(&args) {
-        eprintln!("[kal-forge] erreur : {e}");
-        std::process::exit(1);
+    match run(&args) {
+        Ok(failed) if failed.is_empty() => {}
+        Ok(failed) => {
+            eprintln!(
+                "[kal-forge] {} cible(s) en échec : {}",
+                failed.len(),
+                failed.join(", ")
+            );
+            std::process::exit(1);
+        }
+        Err(e) => {
+            eprintln!("[kal-forge] erreur : {e}");
+            std::process::exit(1);
+        }
     }
 }
 
-fn run(args: &Args) -> Result<(), liturgical_calendar_forge::ForgeError> {
+/// Retourne les scope_keys en échec du mode batch (vide si tout a réussi).
+/// En mode cible unique, l'erreur est propagée directement.
+fn run(args: &Args) -> Result<Vec<String>, ForgeError> {
     let rite_root = args.corpus.join(&args.rite);
 
-    std::fs::create_dir_all(&args.out).map_err(liturgical_calendar_forge::ForgeError::Io)?;
+    std::fs::create_dir_all(&args.out).map_err(ForgeError::Io)?;
 
     match &args.scope {
-        Some(scope) => compile_scope(args, &rite_root, scope),
+        Some(scope) => compile_scope(args, &rite_root, scope).map(|()| Vec::new()),
         None => {
             let scopes = discover_scopes(&args.corpus, &args.rite, args.include_drafts)
-                .map_err(liturgical_calendar_forge::ForgeError::Io)?;
+                .map_err(ForgeError::Io)?;
             if scopes.is_empty() {
                 eprintln!(
                     "[kal-forge] aucun scope trouvé dans {}",
                     rite_root.display()
                 );
-                return Ok(());
+                return Ok(Vec::new());
             }
-            for scope_key in &scopes {
+            let mut failed = Vec::new();
+            for scope_key in scopes {
                 // scope_key = "romanus/universale" → extraire la partie après le rite
                 let scope = scope_key
                     .strip_prefix(&format!("{}/", args.rite))
-                    .unwrap_or(scope_key);
+                    .unwrap_or(&scope_key);
                 if let Err(e) = compile_scope(args, &rite_root, scope) {
                     eprintln!("[kal-forge] erreur sur {scope_key} : {e}");
+                    failed.push(scope_key);
                 }
             }
-            Ok(())
+            Ok(failed)
         }
     }
 }
 
-fn compile_scope(
-    args: &Args,
-    rite_root: &Path,
-    scope: &str,
-) -> Result<(), liturgical_calendar_forge::ForgeError> {
+fn compile_scope(args: &Args, rite_root: &Path, scope: &str) -> Result<(), ForgeError> {
     // ── Résolution des chemins ────────────────────────────────────────────────
     let corpus_root = rite_root.join(scope);
 
     if !corpus_root.exists() {
-        eprintln!("[kal-forge] scope introuvable : {}", corpus_root.display());
-        std::process::exit(1);
+        return Err(ForgeError::Io(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("scope introuvable : {}", corpus_root.display()),
+        )));
     }
 
     // ── Détection sentinelle DRAFT ────────────────────────────────────────────
@@ -104,12 +121,12 @@ fn compile_scope(
     }
 
     // ── Chargement du variant_registry.lock ───────────────────────────────────
-    let lock_path = rite_root.join("variant_registry.lock");
-    let mut variant_lock = VariantRegistryLock::load(&lock_path)?;
+    let variant_lock_path = rite_root.join("variant_registry.lock");
+    let mut variant_lock = VariantRegistryLock::load(&variant_lock_path)?;
 
     let scope_key = format!("{}/{}", args.rite, scope);
     let variant_id = variant_lock.allocate(&scope_key)?;
-    variant_lock.save(&lock_path)?;
+    variant_lock.save(&variant_lock_path)?;
 
     eprintln!("[kal-forge] scope={scope_key}  variant_id={variant_id:#06x}");
 
@@ -122,46 +139,89 @@ fn compile_scope(
     let kald_path = args.out.join(format!("{flat_name}.kald"));
 
     // ── i18n config ───────────────────────────────────────────────────────────
-    let i18n_config = if args.i18n {
-        Some(I18nConfig {
-            i18n_root: rite_root,
-            scope_path: Some(scope),
-            lits_dir: args.out.as_path(),
-        })
+    // `compile()` écrit des `{lang}.lits` : chaque cible reçoit son répertoire.
+    let staging = if args.i18n {
+        Some(LitsStaging::create(&args.out, &flat_name).map_err(ForgeError::Io)?)
     } else {
         None
     };
+    let i18n_config = staging.as_ref().map(|staging| I18nConfig {
+        i18n_root: rite_root,
+        scope_path: Some(scope),
+        lits_dir: staging.path.as_path(),
+    });
 
     // ── Compilation ───────────────────────────────────────────────────────────
-    let checksum = compile(registry, &kald_path, variant_id, i18n_config, &lock_path)?;
+    let feast_lock_path = rite_root.join("feast_registry.lock");
+    let checksum = compile(
+        registry,
+        &kald_path,
+        variant_id,
+        i18n_config,
+        &feast_lock_path,
+    )?;
 
     let build_id = u64::from_le_bytes(checksum[..8].try_into().unwrap());
     eprintln!("[kal-forge] ✓  {}", kald_path.display());
     eprintln!("[kal-forge]    build_id = {build_id:#018x}");
 
-    // ── Renommage des .lits : {lang}.lits → {flat_name}_{lang}.lits ──────────
-    if args.i18n {
-        for entry in
-            std::fs::read_dir(&args.out).map_err(liturgical_calendar_forge::ForgeError::Io)?
-        {
-            let entry = entry.map_err(liturgical_calendar_forge::ForgeError::Io)?;
-            let path = entry.path();
-            if path.extension().map(|e| e == "lits").unwrap_or(false) {
-                let lang = path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or_default();
-                if !lang.contains('_') {
-                    let new_name = format!("{flat_name}_{lang}.lits");
-                    let new_path = args.out.join(&new_name);
-                    std::fs::rename(&path, &new_path)
-                        .map_err(liturgical_calendar_forge::ForgeError::Io)?;
-                    eprintln!("[kal-forge] ✓  {}", new_path.display());
-                }
-            }
-        }
+    // ── Publication des .lits : {lang}.lits → {flat_name}_{lang}.lits ─────────
+    if let Some(staging) = &staging {
+        publish_lits(&staging.path, rite_root, scope, &args.out, &flat_name)?;
     }
 
+    Ok(())
+}
+
+// ── Artefacts i18n ────────────────────────────────────────────────────────────
+
+/// Répertoire de travail `.lits` propre à une cible, supprimé à la destruction.
+struct LitsStaging {
+    path: PathBuf,
+}
+
+impl LitsStaging {
+    /// Crée un répertoire neuf sous `out` (même système de fichiers que la
+    /// destination). Échoue s'il existe déjà : aucun contenu antérieur réutilisé.
+    fn create(out: &Path, flat_name: &str) -> std::io::Result<Self> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos());
+        let path = out.join(format!(
+            ".staging-{flat_name}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&path)?;
+        Ok(Self { path })
+    }
+}
+
+impl Drop for LitsStaging {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.path) {
+            eprintln!(
+                "[kal-forge] avertissement : suppression de {} impossible : {e}",
+                self.path.display()
+            );
+        }
+    }
+}
+
+/// Déplace les `.lits` de la cible vers `out` sous leur nom qualifié.
+/// La liste des langues est celle que `compile()` consomme ; `out` n'est pas lu.
+fn publish_lits(
+    staging: &Path,
+    rite_root: &Path,
+    scope: &str,
+    out: &Path,
+    flat_name: &str,
+) -> Result<(), ForgeError> {
+    let langs = discover_and_load_i18n(rite_root, Some(scope), &mut DictStore::new())?;
+    for lang in &langs {
+        let target = out.join(format!("{flat_name}_{lang}.lits"));
+        std::fs::rename(staging.join(format!("{lang}.lits")), &target).map_err(ForgeError::Io)?;
+        eprintln!("[kal-forge] ✓  {}", target.display());
+    }
     Ok(())
 }
 

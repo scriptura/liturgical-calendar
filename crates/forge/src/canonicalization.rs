@@ -435,7 +435,7 @@ mod tests {
         for year in 1969u16..=2399 {
             let doy = compute_easter(year);
             assert!(
-                doy >= 81 && doy <= 115 && doy != 59,
+                (81..=115).contains(&doy) && doy != 59,
                 "year {}: DOY {} hors [81,115] ou == 59",
                 year,
                 doy
@@ -557,7 +557,7 @@ mod tests {
         for year in 1969u16..=2399 {
             let doy = resolve_epiphania_dominica(year);
             assert!(
-                doy >= 1 && doy <= 7,
+                (1..=7).contains(&doy),
                 "year {}: epiphania_dominica DOY {} hors [1, 7]",
                 year,
                 doy

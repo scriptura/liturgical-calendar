@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-01 09:54:29
+**Généré le:** 2026-12-01 22:11:52
 
 ## Racine du Workspace
 
@@ -41,6 +41,7 @@
 │   │   │   ├── resolution.rs
 │   │   │   └── variant_lock.rs
 │   │   ├── tests
+│   │   │   ├── cli_lot0.rs
 │   │   │   ├── conformity_2025.rs
 │   │   │   ├── full_range.rs
 │   │   │   └── kal_read_integration.rs
@@ -63,7 +64,7 @@
 ├── calendar_md.sh
 └── rust-toolchain.toml
 
-12 directories, 45 files
+12 directories, 46 files
 ```
 
 ## Documentation du projet
