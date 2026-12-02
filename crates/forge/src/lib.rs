@@ -1,6 +1,7 @@
 #![allow(missing_docs)] // activé en Jalon 3
 
 pub mod canonicalization;
+pub mod composition;
 pub mod error;
 pub mod i18n;
 pub mod id_alloc;

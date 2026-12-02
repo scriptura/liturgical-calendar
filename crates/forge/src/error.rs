@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::composition::CompositionError;
+
 // ParseError — violations détectées fichier par fichier
 
 #[derive(Debug)]
@@ -112,6 +114,8 @@ pub enum ForgeError {
     // ── Variants Session A ─────────────────────────────────────────────────
     Parse(ParseError),
     Registry(RegistryError),
+    /// Lot 1 — identité des sources et composition.
+    Composition(CompositionError),
     /// Ancre non résolue lors du calcul de PreResolvedTransfers.
     UnresolvedAnchor {
         anchor: String,
@@ -230,6 +234,11 @@ impl From<ParseError> for ForgeError {
 impl From<RegistryError> for ForgeError {
     fn from(e: RegistryError) -> Self {
         ForgeError::Registry(e)
+    }
+}
+impl From<CompositionError> for ForgeError {
+    fn from(e: CompositionError) -> Self {
+        ForgeError::Composition(e)
     }
 }
 impl From<std::io::Error> for ForgeError {
