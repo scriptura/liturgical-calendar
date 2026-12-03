@@ -210,7 +210,7 @@ fn parse_period(s: &str) -> Result<LiturgicalPeriod, RegistryError> {
 // Parse LiturgicalClass — ADR-012
 // ---------------------------------------------------------------------------
 
-fn parse_class(s: &str) -> Result<LiturgicalClass, RegistryError> {
+pub(crate) fn parse_class(s: &str) -> Result<LiturgicalClass, RegistryError> {
     match s {
         "lord" => Ok(LiturgicalClass::Lord),
         "virgin" => Ok(LiturgicalClass::Virgin),

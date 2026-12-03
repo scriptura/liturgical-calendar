@@ -132,7 +132,10 @@ fn ingest_scope_dir(
     Ok(())
 }
 
-fn collect_yaml_recursive(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), ForgeError> {
+pub(crate) fn collect_yaml_recursive(
+    dir: &Path,
+    out: &mut Vec<std::path::PathBuf>,
+) -> Result<(), ForgeError> {
     for entry in fs::read_dir(dir).map_err(ForgeError::Io)? {
         let entry = entry.map_err(ForgeError::Io)?;
         let path = entry.path();

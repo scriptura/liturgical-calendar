@@ -1,4 +1,6 @@
 version: 1
 
-includes:
-  - conferentiarum/galliae
+history:
+  - from: 1969
+    include: conferentiarum/galliae
+

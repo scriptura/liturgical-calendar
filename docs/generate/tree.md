@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-03 06:39:48
+**Généré le:** 2026-12-03 23:08:25
 
 ## Racine du Workspace
 
@@ -31,6 +31,7 @@
 │   │   │   ├── error.rs
 │   │   │   ├── i18n.rs
 │   │   │   ├── id_alloc.rs
+│   │   │   ├── identity.rs
 │   │   │   ├── ingestion.rs
 │   │   │   ├── lib.rs
 │   │   │   ├── lits_writer.rs
@@ -48,6 +49,7 @@
 │   │   │   ├── conformity_2025.rs
 │   │   │   ├── effective_lot2.rs
 │   │   │   ├── full_range.rs
+│   │   │   ├── identity_lot3.rs
 │   │   │   └── kal_read_integration.rs
 │   │   ├── Cargo.toml
 │   │   └── README.md
@@ -68,7 +70,7 @@
 ├── calendar_md.sh
 └── rust-toolchain.toml
 
-12 directories, 50 files
+12 directories, 52 files
 ```
 
 ## Documentation du projet

@@ -259,6 +259,36 @@ pub enum ForgeError {
         yaml_id: u16,
         lock_id: u16,
     },
+    /// Composante de FeastID hors plage (`scope > 2`, `category > 3`,
+    /// séquence hors `1..=4095`) : jamais tronquée.
+    FeastIdComponentOutOfRange {
+        scope: u8,
+        category: u8,
+        sequence: u16,
+    },
+    /// Inventaire d'identité : `category` hors `[0, 3]`.
+    InvalidFeastCategory {
+        source: SourceId,
+        slug: String,
+        category: i64,
+    },
+    /// Inventaire d'identité : aucune source du rite n'introduit ce slug
+    /// (aucun `history` non vide) ; sources qui le déclarent, triées.
+    IdentityWithoutIntroducer {
+        slug: String,
+        sources: Vec<SourceId>,
+    },
+    /// L'ID épinglé dans le lock encode une catégorie différente de celle de
+    /// l'univers d'identité. Jamais contourné par une réallocation.
+    FeastIdCategoryMismatch {
+        slug: String,
+        lock_id: u16,
+        category: u8,
+    },
+    /// Slug d'un registre cible absent de la table globale des FeastID.
+    MissingFeastId {
+        slug: String,
+    },
     /// Plus d'IDs disponibles pour ce couple (scope, category).
     FeastIDExhausted {
         scope: u8,

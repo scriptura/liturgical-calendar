@@ -6,6 +6,7 @@ pub mod effective;
 pub mod error;
 pub mod i18n;
 pub mod id_alloc;
+pub mod identity;
 pub mod ingestion;
 pub(crate) mod lits_writer;
 pub mod lock;
@@ -26,6 +27,7 @@ pub use canonicalization::{
 pub use effective::build_effective_registry;
 pub use error::ForgeError;
 pub use id_alloc::allocate_feast_ids;
+pub use identity::{FeastIdTable, IdentityUniverse, sync_feast_registry_lock};
 pub use ingestion::ingest_corpus;
 pub(crate) use packing::build_kald;
 pub use parsing::{parse_feast_from_yaml, parse_source_feast};
@@ -69,10 +71,26 @@ pub fn compile(
     i18n: Option<I18nConfig<'_>>,
     lock_path: &Path,
 ) -> Result<[u8; 32], ForgeError> {
-    // ── Étape 1 — Allocation d'IDs stables ───────────────────────────────────
+    // ── Étape 1 — Allocation d'IDs stables (chemin legacy, par cible) ────────
     let mut lock = crate::lock::FeastRegistryLock::load(lock_path)?;
     let feast_ids = allocate_feast_ids(&registry, &mut lock, lock_path)?;
 
+    compile_with_feast_ids(registry, &feast_ids, output, variant_id, i18n)
+}
+
+/// Compile un registre avec des FeastID **déjà attribués** (Étapes 1bis à 6
+/// de [`compile`]) : aucune lecture ni écriture de lock.
+///
+/// Point de raccordement du modèle d'identité global (Lot 3b) : les IDs
+/// proviennent de [`identity::FeastIdTable::ids_for`]. Raccordement CLI au
+/// Lot 5.
+pub fn compile_with_feast_ids(
+    registry: FeastRegistry,
+    feast_ids: &std::collections::BTreeMap<String, u16>,
+    output: &Path,
+    variant_id: u16,
+    i18n: Option<I18nConfig<'_>>,
+) -> Result<[u8; 32], ForgeError> {
     // ── Validation post-merge : class obligatoire ─────────────────────────────
     for feast in registry.iter() {
         if feast.class.is_none() {
@@ -110,7 +128,7 @@ pub fn compile(
     for year in 1969u16..=2399 {
         let canon = canonicalize_year(year, &registry)?;
         let sb = canon.season_boundaries.clone();
-        let resolved = resolve_year(canon, &registry, &feast_ids)?;
+        let resolved = resolve_year(canon, &registry, feast_ids)?;
         all_resolved.push((resolved, sb));
     }
 
@@ -146,7 +164,7 @@ pub fn compile(
     // ── Étape 6 — Binary Packing `.lits` (une par langue) ────────────────────
     if let (Some(cfg), Some((store, langs))) = (&i18n, i18n_artifacts) {
         let lang_refs: Vec<&str> = langs.iter().map(String::as_str).collect();
-        let table = i18n::build_label_table(&registry, &store, &feast_ids, &lang_refs);
+        let table = i18n::build_label_table(&registry, &store, feast_ids, &lang_refs);
         for lang in &lang_refs {
             let lits_path = cfg.lits_dir.join(format!("{}.lits", lang));
             crate::lits_writer::write_lits(&lits_path, &table, lang, &kald_checksum)?;
