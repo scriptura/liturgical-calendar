@@ -1,11 +1,11 @@
 version: 1
 category: 3
 class: lord
-mobile:
-  anchor: adventus
-  # Intervalle [27 nov, 3 déc]
-  offset: 0
 history:
-  - precedence: 2
+  - mobile:
+      anchor: adventus
+      # Intervalle [27 nov, 3 déc]
+      offset: 0
+    precedence: 2
     nature: dominica
     color: violaceus

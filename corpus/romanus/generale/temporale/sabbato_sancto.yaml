@@ -1,10 +1,10 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: -1
 history:
-  - precedence: 1
+  - mobile:
+      anchor: pascha
+      offset: -1
+    precedence: 1
     nature: feria
     color: violaceus

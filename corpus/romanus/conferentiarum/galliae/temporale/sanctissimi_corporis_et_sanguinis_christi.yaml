@@ -1,5 +1,6 @@
 version: 1
 category: 0
-mobile:
-  anchor: pascha
-  offset: 63
+history:
+  - mobile:
+      anchor: pascha
+      offset: 63

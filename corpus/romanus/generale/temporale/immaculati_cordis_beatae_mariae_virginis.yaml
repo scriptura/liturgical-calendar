@@ -1,16 +1,17 @@
 version: 1
 category: 0
 class: virgin
-mobile:
-  anchor: pascha
-  offset: 69
 history:
-  - from: 1969
+  - mobile:
+      anchor: pascha
+      offset: 69
     precedence: 12
     nature: memoria
     color: albus
-    to: 1995
-  - from: 1996 # Mémoire obligatoire, Décret du 1er janvier 1996 (Prot. 2376/95/L)
+  - mobile:
+      anchor: pascha
+      offset: 69
+    from: 1996 # Mémoire obligatoire, Décret du 1er janvier 1996 (Prot. 2376/95/L)
     precedence: 10
     nature: memoria
     color: albus

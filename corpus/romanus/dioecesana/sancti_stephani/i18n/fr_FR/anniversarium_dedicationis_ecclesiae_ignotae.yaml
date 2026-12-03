@@ -1,3 +1,4 @@
 version: 1
 history:
-  - label: "Anniversaire de la Dédicace d'une église dont la date n'est pas connue"
+  - from: 1970
+    label: "Anniversaire de la Dédicace d'une église dont la date n'est pas connue"

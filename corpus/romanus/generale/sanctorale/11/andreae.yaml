@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 11
-  day: 30
 history:
-  - precedence: 7
+  - date:
+      month: 11
+      day: 30
+    precedence: 7
     nature: festum
     color: rubeus

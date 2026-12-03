@@ -1,10 +1,10 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: tempus_ordinarium
-  ordinal: 20
 history:
-  - precedence: 6
+  - mobile:
+      anchor: tempus_ordinarium
+      ordinal: 20
+    precedence: 6
     nature: dominica
     color: viridis

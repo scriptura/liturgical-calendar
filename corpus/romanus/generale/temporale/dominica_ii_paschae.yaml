@@ -1,15 +1,18 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: 7
 history:
-  - precedence: 2
+  - mobile:
+      anchor: pascha
+      offset: 7
+    precedence: 2
     nature: dominica
     color: albus
     period: tempus_paschale
-  - from: 2001 # Dimanche de la Divine Miséricorde, Décret de la Congrégation pour le Culte Divin, 5 mai 2000
+  - mobile:
+      anchor: pascha
+      offset: 7
+    from: 2001 # Dimanche de la Divine Miséricorde, Décret de la Congrégation pour le Culte Divin, 5 mai 2000
     precedence: 2
     nature: dominica
     color: albus

@@ -1,11 +1,11 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 5
-  day: 29
 history:
-  - from: 2019 # Décret de la Congrégation pour le Culte Divin, 25 janvier 2019 (Prot. N. 29/19)
+  - date:
+      month: 5
+      day: 29
+    from: 2019 # Décret de la Congrégation pour le Culte Divin, 25 janvier 2019 (Prot. N. 29/19)
     precedence: 12
     nature: memoria
     color: albus

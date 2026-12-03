@@ -1,10 +1,10 @@
 version: 1
 category: 3
 class: lord
-mobile:
-  anchor: adventus
-  offset: 14
 history:
-  - precedence: 2
+  - mobile:
+      anchor: adventus
+      offset: 14
+    precedence: 2
     nature: dominica
     color: rosaceus

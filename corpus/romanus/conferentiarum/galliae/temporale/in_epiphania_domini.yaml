@@ -1,10 +1,10 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: epiphania_dominica
-  offset: 0
 history:
-  - precedence: 2
+  - mobile:
+      anchor: epiphania_dominica
+      offset: 0
+    precedence: 2
     nature: sollemnitas
     color: albus

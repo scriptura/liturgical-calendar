@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 11
-  day: 11
 history:
-  - precedence: 8
+  - date:
+      month: 11
+      day: 11
+    precedence: 8
     nature: festum
     color: albus

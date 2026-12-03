@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 11
-  day: 2
 history:
-  - precedence: 3
+  - date:
+      month: 11
+      day: 2
+    precedence: 3
     nature: commemoratio
     color: violaceus

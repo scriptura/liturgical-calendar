@@ -1,11 +1,11 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: -7
 history:
-  - precedence: 2
+  - mobile:
+      anchor: pascha
+      offset: -7
+    precedence: 2
     nature: dominica
     color: rubeus
     period: tempus_quadragesimae

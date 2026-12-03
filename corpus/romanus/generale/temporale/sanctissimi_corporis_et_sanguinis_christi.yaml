@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: lord
-mobile:
-  anchor: pascha
-  offset: 60
 history:
-  - precedence: 3
+  - mobile:
+      anchor: pascha
+      offset: 60
+    precedence: 3
     nature: sollemnitas
     color: albus

@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 8
-  day: 27
 history:
-  - precedence: 10
+  - date:
+      month: 8
+      day: 27
+    precedence: 10
     nature: memoria
     color: albus

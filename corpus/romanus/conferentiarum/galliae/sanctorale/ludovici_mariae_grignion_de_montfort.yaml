@@ -1,13 +1,13 @@
 version: 1
 category: 3
 class: saint
-date:
-  month: 4
-  day: 28
 history:
   # TODO: à checker
   # entrée en vigueur avec Missel Romain 2002
-  - from: 2003
+  - date:
+      month: 4
+      day: 28
+    from: 2003
     precedence: 10
     nature: memoria
     color: albus

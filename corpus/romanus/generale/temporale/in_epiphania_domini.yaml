@@ -1,10 +1,10 @@
 version: 1
 category: 0
 class: lord
-date:
-  month: 1
-  day: 6
 history:
-  - precedence: 2
+  - date:
+      month: 1
+      day: 6
+    precedence: 2
     nature: sollemnitas
     color: albus

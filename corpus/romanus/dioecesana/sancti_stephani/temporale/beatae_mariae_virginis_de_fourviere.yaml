@@ -1,9 +1,10 @@
 version: 1
 category: 2
-mobile:
-  anchor: pascha
-  offset: 13
+class: virgin
 history:
-  - precedence: 11
+  - mobile:
+      anchor: pascha
+      offset: 13
+    precedence: 11
     nature: memoria
     color: albus

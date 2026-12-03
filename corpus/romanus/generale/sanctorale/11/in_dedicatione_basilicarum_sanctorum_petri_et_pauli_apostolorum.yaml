@@ -1,11 +1,11 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 11
-  day: 18
 history:
-  - from: 2015
+  - date:
+      month: 11
+      day: 18
+    from: 2015
     precedence: 12
     nature: memoria
     color: albus

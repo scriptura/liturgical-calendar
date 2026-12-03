@@ -1,11 +1,11 @@
 version: 1
 category: 1
 class: virgin
-date:
-  month: 5
-  day: 13
 history:
-  - from: 2000 # Editio typica tertia du Missale Romanum (décret du 20 avril 2000)
+  - date:
+      month: 5
+      day: 13
+    from: 2000 # Editio typica tertia du Missale Romanum (décret du 20 avril 2000)
     precedence: 12
     nature: memoria
     color: albus

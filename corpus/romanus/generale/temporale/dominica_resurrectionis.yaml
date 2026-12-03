@@ -1,11 +1,11 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: 0
 history:
-  - precedence: 1
+  - mobile:
+      anchor: pascha
+      offset: 0
+    precedence: 1
     nature: sollemnitas
     color: albus
     period: tempus_paschale

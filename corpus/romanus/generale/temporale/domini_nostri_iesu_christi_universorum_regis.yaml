@@ -1,10 +1,10 @@
 version: 1
 category: 3
 class: lord
-mobile:
-  anchor: adventus
-  offset: -7
 history:
-  - precedence: 3
+  - mobile:
+      anchor: adventus
+      offset: -7
+    precedence: 3
     nature: sollemnitas
     color: albus

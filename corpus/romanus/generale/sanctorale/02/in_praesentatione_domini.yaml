@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: lord
-date:
-  month: 2
-  day: 2
 history:
-  - precedence: 5
+  - date:
+      month: 2
+      day: 2
+    precedence: 5
     nature: festum
     color: albus

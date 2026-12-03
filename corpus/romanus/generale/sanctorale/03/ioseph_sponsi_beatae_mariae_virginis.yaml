@@ -1,11 +1,10 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 3
-  day: 19
 history:
-  - from: 1969
+  - date:
+      month: 3
+      day: 19
     precedence: 3
     nature: sollemnitas
     color: albus
@@ -24,7 +23,10 @@ history:
         mobile:
           anchor: pascha
           offset: 8
-  - from: 2008
+  - date:
+      month: 3
+      day: 19
+    from: 2008
     precedence: 3
     nature: sollemnitas
     color: albus

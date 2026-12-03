@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: virgin
-date:
-  month: 9
-  day: 15
 history:
-  - precedence: 10
+  - date:
+      month: 9
+      day: 15
+    precedence: 10
     nature: memoria
     color: albus

@@ -1,11 +1,11 @@
 version: 1
 category: 1
 class: lord
-date:
-  month: 3
-  day: 25
 history:
-  - precedence: 3
+  - date:
+      month: 3
+      day: 25
+    precedence: 3
     nature: sollemnitas
     color: albus
     transfers:

@@ -1,15 +1,17 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 7
-  day: 22
 history:
-  - to: 2015
+  - date:
+      month: 7
+      day: 22
     precedence: 10
     nature: memoria
     color: albus
-  - from: 2016 # Èlévation à Fête accompagné du titre d'Apôtre des Apôtres, Décret du 3 juin 2016 (Prot. N. 257/16).
+  - date:
+      month: 7
+      day: 22
+    from: 2016 # Èlévation à Fête accompagné du titre d'Apôtre des Apôtres, Décret du 3 juin 2016 (Prot. N. 257/16).
     precedence: 7
     nature: festum
     color: albus

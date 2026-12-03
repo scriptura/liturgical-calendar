@@ -1,10 +1,10 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: epiphania
-  offset: 0
 history:
-  - precedence: 5
+  - mobile:
+      anchor: epiphania
+      offset: 0
+    precedence: 5
     nature: festum
     color: albus

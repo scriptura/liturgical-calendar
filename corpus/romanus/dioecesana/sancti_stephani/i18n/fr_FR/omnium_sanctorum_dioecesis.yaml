@@ -1,3 +1,4 @@
 version: 1
 history:
-  - label: "Tous les Saints du diocèse"
+  - from: 1970
+    label: "Tous les Saints du diocèse"

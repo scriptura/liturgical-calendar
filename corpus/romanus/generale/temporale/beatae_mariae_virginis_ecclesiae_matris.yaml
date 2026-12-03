@@ -1,11 +1,11 @@
 version: 1
 category: 0
 class: virgin
-mobile:
-  anchor: pascha
-  offset: 50
 history:
-  - from: 2018 # Décret de la Congrégation pour le Culte Divin, 11 février 2018
+  - mobile:
+      anchor: pascha
+      offset: 50
+    from: 2018 # Décret de la Congrégation pour le Culte Divin, 11 février 2018
     precedence: 10
     nature: memoria
     color: albus

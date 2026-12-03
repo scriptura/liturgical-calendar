@@ -1,11 +1,11 @@
 version: 1
 category: 1
 class: virgin
-date:
-  month: 12
-  day: 10
 history:
-  - from: 2019 # Décret de la Congrégation pour le Culte Divin, 7 octobre 2019 (Prot. N. 404/19)
+  - date:
+      month: 12
+      day: 10
+    from: 2019 # Décret de la Congrégation pour le Culte Divin, 7 octobre 2019 (Prot. N. 404/19)
     precedence: 12
     nature: memoria
     color: albus

@@ -1,11 +1,11 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 8
-  day: 2
 history:
-  - from: 2001 # Editio typica tertia du Missale Romanum (décret du 20 avril 2000)
+  - date:
+      month: 8
+      day: 2
+    from: 2001 # Editio typica tertia du Missale Romanum (décret du 20 avril 2000)
     precedence: 12
     nature: memoria
     color: albus

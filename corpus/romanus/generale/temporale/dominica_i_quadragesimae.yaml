@@ -1,10 +1,10 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: -42
 history:
-  - precedence: 2
+  - mobile:
+      anchor: pascha
+      offset: -42
+    precedence: 2
     nature: dominica
     color: violaceus

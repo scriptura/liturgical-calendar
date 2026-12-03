@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: saint
-date:
-  month: 11
-  day: 22
 history:
-  - precedence: 10
+  - date:
+      month: 11
+      day: 22
+    precedence: 10
     nature: memoria
     color: rubeus

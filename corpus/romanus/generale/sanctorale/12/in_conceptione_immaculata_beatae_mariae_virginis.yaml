@@ -1,10 +1,10 @@
 version: 1
 category: 1
 class: virgin
-date:
-  month: 12
-  day: 8
 history:
-  - precedence: 4
+  - date:
+      month: 12
+      day: 8
+    precedence: 4
     nature: sollemnitas
     color: albus

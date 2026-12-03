@@ -1,16 +1,17 @@
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: tempus_ordinarium
-  ordinal: 3
 history:
-  - from: 1969
+  - mobile:
+      anchor: tempus_ordinarium
+      ordinal: 3
     precedence: 6
     nature: dominica
     color: viridis
-    to: 2019
-  - from: 2020 # Dimanche de la Parole de Dieu, Motu proprio Aperuit illis, 30 septembre 2019
+  - mobile:
+      anchor: tempus_ordinarium
+      ordinal: 3
+    from: 2020 # Dimanche de la Parole de Dieu, Motu proprio Aperuit illis, 30 septembre 2019
     precedence: 6
     nature: dominica
     color: viridis
