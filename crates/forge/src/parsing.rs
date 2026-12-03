@@ -311,6 +311,7 @@ fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, F
 fn parse_history(
     slug: &str,
     entries: &[YamlHistoryEntry],
+    temporality: Option<Temporality>,
 ) -> Result<Vec<FeastHistoryEntry>, ForgeError> {
     let mut result: Vec<FeastHistoryEntry> = Vec::with_capacity(entries.len());
 
@@ -337,28 +338,9 @@ fn parse_history(
         let period = entry.period.as_deref().map(parse_period).transpose()?;
         let has_vigil_mass = entry.has_vigil_mass.unwrap_or(false);
 
-        // V-Natura-Memoria — applicable uniquement si les deux champs sont présents.
-        if let (Some(nat), Some(prec)) = (nature.as_ref(), precedence)
-            && *nat == Nature::Memoria
-            && !matches!(prec, 9..=11)
-        {
-            return Err(ParseError::InvalidMemoriaPrecedence {
-                slug: slug.to_string(),
-                from,
-                found_precedence: prec,
-            }
-            .into());
-        }
-
-        // V-Vigilia — applicable uniquement si nature est présente.
-        if has_vigil_mass && nature.as_ref().is_some_and(|n| *n != Nature::Sollemnitas) {
-            return Err(ParseError::VigiliaNonSollemnitas {
-                slug: slug.to_string(),
-                from,
-                nature: entry.nature.clone().unwrap_or_default(),
-            }
-            .into());
-        }
+        // V-Natura-Memoria / V-Vigilia — applicables uniquement si les champs
+        // concernés sont présents.
+        validate_field_combination(slug, from, precedence, nature.as_ref(), has_vigil_mass)?;
 
         // V-T* — transfers scoped à cette entrée history
         let transfers = entry
@@ -371,6 +353,7 @@ fn parse_history(
         result.push(FeastHistoryEntry {
             from,
             to,
+            temporality: temporality.clone(),
             precedence,
             nature,
             color,
@@ -398,6 +381,53 @@ fn check_temporal_overlap(slug: &str, entries: &[FeastHistoryEntry]) -> Result<(
             );
             return Err(RegistryError::TemporalOverlap.into());
         }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// V-Natura-Memoria / V-Vigilia — partagées par le parsing (champs présents
+// dans une même entrée) et par le registre effectif (champs après fusion).
+// ---------------------------------------------------------------------------
+
+fn nature_name(n: &Nature) -> &'static str {
+    match n {
+        Nature::Sollemnitas => "sollemnitas",
+        Nature::Festum => "festum",
+        Nature::Dominica => "dominica",
+        Nature::Memoria => "memoria",
+        Nature::Commemoratio => "commemoratio",
+        Nature::Feria => "feria",
+    }
+}
+
+/// `precedence` en domaine interne 0–12. Chaque règle ne s'applique que si
+/// les champs qu'elle compare sont présents.
+pub(crate) fn validate_field_combination(
+    slug: &str,
+    from: u16,
+    precedence: Option<u8>,
+    nature: Option<&Nature>,
+    has_vigil_mass: bool,
+) -> Result<(), ParseError> {
+    // V-Natura-Memoria
+    if let (Some(nat), Some(prec)) = (nature, precedence)
+        && *nat == Nature::Memoria
+        && !matches!(prec, 9..=11)
+    {
+        return Err(ParseError::InvalidMemoriaPrecedence {
+            slug: slug.to_string(),
+            from,
+            found_precedence: prec,
+        });
+    }
+    // V-Vigilia
+    if has_vigil_mass && nature.is_some_and(|n| *n != Nature::Sollemnitas) {
+        return Err(ParseError::VigiliaNonSollemnitas {
+            slug: slug.to_string(),
+            from,
+            nature: nature.map(nature_name).unwrap_or_default().to_string(),
+        });
     }
     Ok(())
 }
@@ -495,8 +525,13 @@ fn parse_transfers(
 }
 
 // ---------------------------------------------------------------------------
-// parse_feast_from_yaml — noyau testable (expose pour tests)
+// parse_feast_from_yaml — parseur LEGACY (chemin ingest_corpus*)
 // ---------------------------------------------------------------------------
+//
+// Ancienne disposition : `date`/`mobile` à la racine, `id` toléré. Ce parseur
+// n'est PAS le parseur du contrat v1 courant (voir `parse_source_feast`) ; il
+// subsiste transitoirement pour le chemin legacy et n'est pas utilisé par
+// `effective::build_effective_registry`.
 
 pub fn parse_feast_from_yaml(
     slug: &str,
@@ -533,14 +568,212 @@ pub fn parse_feast_from_yaml(
     // Classe liturgique — ADR-012
     let class = yaml.class.as_deref().map(parse_class).transpose()?;
 
-    let history = parse_history(slug, &yaml.history)?;
+    // Lot 2 : la temporalité est portée par chaque tranche. Un bloc racine
+    // legacy sans tranche ne peut plus être représenté : rejet explicite
+    // plutôt que perte silencieuse.
+    if temporality.is_some() && yaml.history.is_empty() {
+        return Err(ParseError::LegacyTemporalityWithoutHistory {
+            slug: slug.to_string(),
+        }
+        .into());
+    }
+
+    let history = parse_history(slug, &yaml.history, temporality)?;
 
     Ok(FeastDef {
         slug: slug.to_string(),
         scope,
         category: yaml.category,
         id: yaml.id,
-        temporality,
+        class,
+        history,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Contrat YAML v1 courant (Lot 2) — modèle source avec présence préservée
+// ---------------------------------------------------------------------------
+//
+// Disposition :
+// - racine : `version` (= 1), `category`, `class` (facultative), `history`
+//   (facultatif ; jamais vide s'il est présent) ;
+// - chaque entrée de `history` : `from`, `to`, temporalité (`date` XOR
+//   `mobile`, `ordinal` au sein de `mobile`), `precedence`, `nature`, `color`,
+//   `period`, `has_vigil_mass`, `transfers`.
+// - le slug est déduit du nom de fichier ; aucune clé `id`, `scope`, ni
+//   `date`/`mobile` racine n'est admise (`deny_unknown_fields`).
+//
+// Sémantique de présence : `None` = champ absent (ou `null`) = héritage.
+// Aucun défaut n'est appliqué ici : `has_vigil_mass` et `transfers` reçoivent
+// leur défaut après fusion seulement (`effective`).
+
+/// Une tranche d'historique telle que déclarée par une source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceHistoryEntry {
+    /// Borne incluse ; 1969 si omise.
+    pub from: u16,
+    /// Borne incluse ; 2399 si omise.
+    pub to: u16,
+    /// Bloc atomique (`date` | `mobile`) ; `None` = hérité.
+    pub temporality: Option<Temporality>,
+    /// Domaine interne 0–12.
+    pub precedence: Option<u8>,
+    pub nature: Option<Nature>,
+    pub color: Option<Color>,
+    pub period: Option<LiturgicalPeriod>,
+    /// `Some(false)` explicite ≠ `None` (héritage).
+    pub has_vigil_mass: Option<bool>,
+    /// Liste atomique ; `Some(vec![])` explicite ≠ `None` (héritage).
+    pub transfers: Option<Vec<TransferDef>>,
+}
+
+/// Une célébration telle que déclarée par une source (fichier YAML v1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceFeast {
+    /// Identité déclarative unique : nom du fichier.
+    pub slug: String,
+    pub category: u8,
+    /// `None` = héritée ; une valeur explicite doit être identique partout.
+    pub class: Option<LiturgicalClass>,
+    /// `None` = clé absente (delta de métadonnées racine) ; jamais `Some(vec![])`.
+    pub history: Option<Vec<SourceHistoryEntry>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct YamlSourceFeast {
+    version: u32,
+    category: u8,
+    #[serde(default)]
+    class: Option<String>,
+    #[serde(default)]
+    history: Option<Vec<YamlSourceHistoryEntry>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct YamlSourceHistoryEntry {
+    #[serde(default)]
+    from: Option<u16>,
+    #[serde(default)]
+    to: Option<u16>,
+    #[serde(default)]
+    date: Option<YamlDate>,
+    #[serde(default)]
+    mobile: Option<YamlMobile>,
+    #[serde(default, deserialize_with = "deserialize_precedence_opt")]
+    precedence: Option<u8>,
+    #[serde(default)]
+    nature: Option<String>,
+    #[serde(default)]
+    color: Option<String>,
+    #[serde(default)]
+    period: Option<String>,
+    #[serde(default)]
+    has_vigil_mass: Option<bool>,
+    #[serde(default)]
+    transfers: Option<Vec<YamlTransfer>>,
+}
+
+fn parse_entry_temporality(
+    slug: &str,
+    date: Option<&YamlDate>,
+    mobile: Option<&YamlMobile>,
+) -> Result<Option<Temporality>, ForgeError> {
+    match (date, mobile) {
+        (Some(_), Some(_)) => Err(ParseError::AmbiguousTemporalityField {
+            slug: slug.to_string(),
+        }
+        .into()),
+        (None, None) => Ok(None),
+        (Some(d), None) => {
+            validate_date(slug, d.month, d.day)?;
+            Ok(Some(Temporality::Fixed {
+                month: d.month,
+                day: d.day,
+            }))
+        }
+        (None, Some(m)) => Ok(Some(parse_mobile_temporality(slug, m)?)),
+    }
+}
+
+/// Parseur du contrat YAML v1 courant (Lot 2).
+///
+/// Validations locales au fichier : version, schéma fermé, slug,
+/// temporalité (V3a, V4a, exclusivité), plages (V3b) et chevauchements (V2d),
+/// V-Natura-Memoria / V-Vigilia sur les champs présents dans une même entrée,
+/// transferts (V-T1, V-T3, V-T4, V-T5). Les validations dépendant de champs
+/// hérités sont rejouées après fusion (`effective`).
+pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, ForgeError> {
+    validate_slug(slug)?;
+
+    let yaml: YamlSourceFeast =
+        serde_yml::from_str(content).map_err(|e| ParseError::MalformedYaml(e.to_string()))?;
+
+    if yaml.version != 1 {
+        return Err(ParseError::UnsupportedSchemaVersion(yaml.version).into());
+    }
+
+    let class = yaml.class.as_deref().map(parse_class).transpose()?;
+
+    let history = match yaml.history {
+        None => None,
+        Some(entries) if entries.is_empty() => {
+            return Err(ParseError::EmptyFeastHistory {
+                slug: slug.to_string(),
+            }
+            .into());
+        }
+        Some(entries) => {
+            let mut out: Vec<SourceHistoryEntry> = Vec::with_capacity(entries.len());
+            for e in &entries {
+                let from = e.from.unwrap_or(1969);
+                let to = e.to.unwrap_or(2399);
+                if from < 1969 || to > 2399 || from > to {
+                    return Err(RegistryError::InvalidTemporalRange { from, to }.into());
+                }
+                let temporality =
+                    parse_entry_temporality(slug, e.date.as_ref(), e.mobile.as_ref())?;
+                let nature = e.nature.as_deref().map(parse_nature).transpose()?;
+                let color = e.color.as_deref().map(parse_color).transpose()?;
+                let period = e.period.as_deref().map(parse_period).transpose()?;
+                validate_field_combination(
+                    slug,
+                    from,
+                    e.precedence,
+                    nature.as_ref(),
+                    e.has_vigil_mass.unwrap_or(false),
+                )?;
+                let transfers = e
+                    .transfers
+                    .as_deref()
+                    .map(|ts| parse_transfers(slug, from, ts))
+                    .transpose()?;
+                out.push(SourceHistoryEntry {
+                    from,
+                    to,
+                    temporality,
+                    precedence: e.precedence,
+                    nature,
+                    color,
+                    period,
+                    has_vigil_mass: e.has_vigil_mass,
+                    transfers,
+                });
+            }
+            // V2d — chevauchement
+            let mut ranges: Vec<(u16, u16)> = out.iter().map(|e| (e.from, e.to)).collect();
+            ranges.sort_unstable();
+            if ranges.windows(2).any(|w| w[1].0 <= w[0].1) {
+                return Err(RegistryError::TemporalOverlap.into());
+            }
+            Some(out)
+        }
+    };
+
+    Ok(SourceFeast {
+        slug: slug.to_string(),
+        category: yaml.category,
         class,
         history,
     })
@@ -847,7 +1080,11 @@ history:
     color: albus
 "#;
         let def = parse_feast_from_yaml("test_slug", Scope::Universal, yaml).unwrap();
-        match def.temporality.expect("temporality attendue dans ce test") {
+        match def.history[0]
+            .temporality
+            .clone()
+            .expect("temporality attendue dans ce test")
+        {
             Temporality::Mobile { anchor, offset } => {
                 assert_eq!(anchor, "pascha");
                 assert_eq!(offset, 49);
@@ -1159,5 +1396,283 @@ history:
                 _ => panic!("attendu TransferTarget::Mobile"),
             }
         }
+    }
+
+    // =======================================================================
+    // Lot 2 — parseur legacy : temporalité recopiée dans chaque tranche
+    // =======================================================================
+
+    #[test]
+    fn legacy_root_temporality_copied_to_each_entry() {
+        let def = parse_feast_from_yaml("iosephi", Scope::Universal, YAML_IOSEPHI).unwrap();
+        assert_eq!(def.history.len(), 2);
+        for e in &def.history {
+            assert_eq!(
+                e.temporality,
+                Some(Temporality::Fixed { month: 3, day: 19 })
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_root_temporality_without_history_rejected() {
+        let yaml = "version: 1\ncategory: 0\nmobile:\n  anchor: pascha\n  offset: 63\n";
+        let err = parse_feast_from_yaml("x", Scope::Universal, yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::LegacyTemporalityWithoutHistory { .. })
+        ));
+    }
+
+    // =======================================================================
+    // Lot 2 — contrat YAML v1 courant : parse_source_feast
+    // =======================================================================
+
+    fn malformed_mentions(err: ForgeError, needle: &str) -> bool {
+        matches!(&err, ForgeError::Parse(ParseError::MalformedYaml(m)) if m.contains(needle))
+    }
+
+    #[test]
+    fn v1_full_feast_parsed() {
+        let yaml = r#"
+version: 1
+category: 0
+class: lord
+history:
+  - from: 1969
+    to: 1999
+    date: { month: 1, day: 6 }
+    precedence: 2
+    nature: sollemnitas
+    color: albus
+  - from: 2000
+    mobile: { anchor: epiphania, offset: 0 }
+    precedence: 2
+    nature: sollemnitas
+    color: albus
+    period: tempus_nativitatis
+    has_vigil_mass: true
+"#;
+        let f = parse_source_feast("in_epiphania_domini", yaml).unwrap();
+        assert_eq!(f.slug, "in_epiphania_domini");
+        assert_eq!(f.category, 0);
+        assert_eq!(f.class, Some(LiturgicalClass::Lord));
+        let h = f.history.unwrap();
+        assert_eq!((h[0].from, h[0].to), (1969, 1999));
+        assert_eq!(
+            h[0].temporality,
+            Some(Temporality::Fixed { month: 1, day: 6 })
+        );
+        assert_eq!(h[0].precedence, Some(1)); // 2 − 1 interne
+        assert_eq!(h[0].has_vigil_mass, None);
+        assert_eq!(h[0].transfers, None);
+        assert_eq!((h[1].from, h[1].to), (2000, 2399));
+        assert_eq!(
+            h[1].temporality,
+            Some(Temporality::Mobile {
+                anchor: "epiphania".into(),
+                offset: 0
+            })
+        );
+        assert_eq!(h[1].period, Some(LiturgicalPeriod::TempusNativitatis));
+        assert_eq!(h[1].has_vigil_mass, Some(true));
+    }
+
+    #[test]
+    fn v1_presence_explicit_false_and_empty_list_preserved() {
+        let yaml = r#"
+version: 1
+category: 1
+history:
+  - has_vigil_mass: false
+    transfers: []
+"#;
+        let h = parse_source_feast("x", yaml).unwrap().history.unwrap();
+        assert_eq!(h[0].has_vigil_mass, Some(false));
+        assert_eq!(h[0].transfers, Some(vec![]));
+        assert_eq!(h[0].temporality, None);
+        assert_eq!(h[0].precedence, None);
+        assert_eq!(h[0].nature, None);
+        assert_eq!(h[0].color, None);
+        assert_eq!((h[0].from, h[0].to), (1969, 2399));
+    }
+
+    #[test]
+    fn v1_null_equals_absence() {
+        let yaml = r#"
+version: 1
+category: 1
+class: ~
+history:
+  - precedence: ~
+    nature: ~
+    has_vigil_mass: ~
+    transfers: ~
+    date: ~
+"#;
+        let f = parse_source_feast("x", yaml).unwrap();
+        assert_eq!(f.class, None);
+        let e = &f.history.unwrap()[0];
+        assert_eq!(e.precedence, None);
+        assert_eq!(e.nature, None);
+        assert_eq!(e.has_vigil_mass, None);
+        assert_eq!(e.transfers, None);
+        assert_eq!(e.temporality, None);
+
+        let f = parse_source_feast("x", "version: 1\ncategory: 1\nhistory: ~\n").unwrap();
+        assert_eq!(f.history, None);
+    }
+
+    #[test]
+    fn v1_history_absent_is_none() {
+        let f = parse_source_feast("x", "version: 1\ncategory: 3\nclass: saint\n").unwrap();
+        assert_eq!(f.history, None);
+        assert_eq!(f.class, Some(LiturgicalClass::Saint));
+    }
+
+    #[test]
+    fn v1_empty_history_rejected() {
+        let err = parse_source_feast("x", "version: 1\ncategory: 1\nhistory: []\n").unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::EmptyFeastHistory { .. })
+        ));
+    }
+
+    #[test]
+    fn v1_root_date_rejected() {
+        let yaml =
+            "version: 1\ncategory: 1\ndate: { month: 1, day: 1 }\nhistory:\n  - precedence: 3\n";
+        assert!(malformed_mentions(
+            parse_source_feast("x", yaml).unwrap_err(),
+            "date"
+        ));
+    }
+
+    #[test]
+    fn v1_root_mobile_rejected() {
+        let yaml = "version: 1\ncategory: 0\nmobile: { anchor: pascha, offset: 0 }\nhistory:\n  - precedence: 3\n";
+        assert!(malformed_mentions(
+            parse_source_feast("x", yaml).unwrap_err(),
+            "mobile"
+        ));
+    }
+
+    #[test]
+    fn v1_id_rejected() {
+        let yaml = "version: 1\ncategory: 1\nid: 12\nhistory:\n  - precedence: 3\n";
+        assert!(malformed_mentions(
+            parse_source_feast("x", yaml).unwrap_err(),
+            "id"
+        ));
+    }
+
+    #[test]
+    fn v1_scope_rejected() {
+        let yaml = "version: 1\ncategory: 1\nscope: universal\nhistory:\n  - precedence: 3\n";
+        assert!(malformed_mentions(
+            parse_source_feast("x", yaml).unwrap_err(),
+            "scope"
+        ));
+    }
+
+    #[test]
+    fn v1_unknown_entry_field_rejected() {
+        let yaml = "version: 1\ncategory: 1\nhistory:\n  - precedence: 3\n    season: x\n";
+        assert!(malformed_mentions(
+            parse_source_feast("x", yaml).unwrap_err(),
+            "season"
+        ));
+    }
+
+    #[test]
+    fn v1_unsupported_version_rejected() {
+        let err = parse_source_feast("x", "version: 2\ncategory: 1\n").unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::UnsupportedSchemaVersion(2))
+        ));
+    }
+
+    #[test]
+    fn v1_entry_date_and_mobile_ambiguous() {
+        let yaml = "version: 1\ncategory: 1\nhistory:\n  - date: { month: 1, day: 1 }\n    mobile: { anchor: pascha, offset: 1 }\n";
+        let err = parse_source_feast("x", yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::AmbiguousTemporalityField { .. })
+        ));
+    }
+
+    #[test]
+    fn v1_entry_ordinal_and_pentecostes_desugaring() {
+        let yaml = r#"
+version: 1
+category: 0
+history:
+  - from: 1969
+    to: 1999
+    mobile: { anchor: tempus_ordinarium, ordinal: 2 }
+  - from: 2000
+    mobile: { anchor: pentecostes, offset: 1 }
+"#;
+        let h = parse_source_feast("x", yaml).unwrap().history.unwrap();
+        assert_eq!(h[0].temporality, Some(Temporality::Ordinal { ordinal: 2 }));
+        assert_eq!(
+            h[1].temporality,
+            Some(Temporality::Mobile {
+                anchor: "pascha".into(),
+                offset: 50
+            })
+        );
+    }
+
+    #[test]
+    fn v1_entry_invalid_date_rejected() {
+        let yaml = "version: 1\ncategory: 1\nhistory:\n  - date: { month: 2, day: 30 }\n";
+        let err = parse_source_feast("x", yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::InvalidDate { .. })
+        ));
+    }
+
+    #[test]
+    fn v1_overlap_rejected() {
+        let yaml = "version: 1\ncategory: 1\nhistory:\n  - to: 2000\n  - from: 2000\n";
+        let err = parse_source_feast("x", yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Registry(RegistryError::TemporalOverlap)
+        ));
+    }
+
+    #[test]
+    fn v1_range_out_of_domain_rejected() {
+        let yaml = "version: 1\ncategory: 1\nhistory:\n  - from: 1968\n";
+        let err = parse_source_feast("x", yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Registry(RegistryError::InvalidTemporalRange { .. })
+        ));
+    }
+
+    #[test]
+    fn v1_memoria_with_local_precedence_checked_at_parse() {
+        let yaml = "version: 1\ncategory: 1\nhistory:\n  - precedence: 8\n    nature: memoria\n";
+        let err = parse_source_feast("x", yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::InvalidMemoriaPrecedence { .. })
+        ));
+    }
+
+    #[test]
+    fn v1_invalid_slug_rejected() {
+        let err = parse_source_feast("Bad", "version: 1\ncategory: 1\n").unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::InvalidSlugSyntax(_))
+        ));
     }
 }

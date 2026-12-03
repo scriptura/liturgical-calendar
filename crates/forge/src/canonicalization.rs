@@ -338,14 +338,19 @@ impl SeasonBoundaries {
 
 pub type PreResolvedTransfers = BTreeMap<(String, String), u16>;
 
+/// Pré-résout les cibles `transfers[].mobile` de l'année `year`.
+///
+/// Seule la tranche `active_version_for(year)` de chaque fête est considérée :
+/// une règle d'une autre période ne doit pas écraser la clé `(slug, collides)`.
 fn resolve_mobile_transfer_targets(
     registry: &FeastRegistry,
     anchors: &AnchorTable,
+    year: u16,
 ) -> Result<PreResolvedTransfers, ForgeError> {
     let mut result = BTreeMap::new();
 
     for feast in registry.iter() {
-        for entry in &feast.history {
+        if let Some(entry) = feast.active_version_for(year) {
             for transfer in &entry.transfers {
                 if let TransferTarget::Mobile { anchor, offset } = &transfer.target {
                     let anchor_doy = anchors.get(anchor.as_str()).ok_or_else(|| {
@@ -382,7 +387,7 @@ pub fn canonicalize_year(
 ) -> Result<CanonicalizedYear, ForgeError> {
     let anchors = build_anchor_table(year);
     let season_boundaries = SeasonBoundaries::compute(year);
-    let pre_resolved_transfers = resolve_mobile_transfer_targets(registry, &anchors)?;
+    let pre_resolved_transfers = resolve_mobile_transfer_targets(registry, &anchors, year)?;
 
     Ok(CanonicalizedYear {
         year,
@@ -787,5 +792,76 @@ history:
         let doy_dst = cy.pre_resolved_transfers[&key];
         // pascha(86) + (−8) = 78 = Mar 19
         assert_eq!(doy_dst, 78);
+    }
+
+    /// Lot 2 — non-régression : seule la tranche active de l'année est
+    /// pré-résolue. Saint Joseph : +8 avant 2008, −8 à partir de 2008.
+    #[test]
+    fn pre_resolved_transfer_uses_active_version_only_iosephi() {
+        use crate::parsing::parse_feast_from_yaml;
+        use crate::registry::{FeastRegistry, Scope};
+
+        let yaml_iosephi = r#"
+version: 1
+category: 1
+class: saint
+date:
+  month: 3
+  day: 19
+history:
+  - from: 1969
+    to: 2007
+    precedence: 3
+    nature: sollemnitas
+    color: albus
+    transfers:
+      - collides: sabbato_sancto
+        mobile:
+          anchor: pascha
+          offset: 8
+  - from: 2008
+    precedence: 3
+    nature: sollemnitas
+    color: albus
+    transfers:
+      - collides: sabbato_sancto
+        mobile:
+          anchor: pascha
+          offset: -8
+"#;
+        let yaml_sabbato = r#"
+version: 1
+category: 0
+class: lord
+mobile:
+  anchor: pascha
+  offset: -1
+history:
+  - precedence: 1
+    nature: feria
+    color: violaceus
+"#;
+        let mut registry = FeastRegistry::new();
+        registry.insert(parse_feast_from_yaml("iosephi", Scope::Universal, yaml_iosephi).unwrap());
+        registry.insert(
+            parse_feast_from_yaml("sabbato_sancto", Scope::Universal, yaml_sabbato).unwrap(),
+        );
+        let key = ("iosephi".to_string(), "sabbato_sancto".to_string());
+
+        for (year, offset) in [
+            (1969u16, 8i32),
+            (2000, 8),
+            (2007, 8),
+            (2008, -8),
+            (2016, -8),
+        ] {
+            let cy = canonicalize_year(year, &registry).unwrap();
+            let easter = cy.anchors["pascha"] as i32;
+            assert_eq!(
+                cy.pre_resolved_transfers[&key] as i32,
+                easter + offset,
+                "année {year} : offset attendu {offset}"
+            );
+        }
     }
 }

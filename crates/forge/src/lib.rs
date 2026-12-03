@@ -2,6 +2,7 @@
 
 pub mod canonicalization;
 pub mod composition;
+pub mod effective;
 pub mod error;
 pub mod i18n;
 pub mod id_alloc;
@@ -22,11 +23,12 @@ pub use canonicalization::{
     canonicalize_year, compute_easter, is_leap_year, resolve_adventus, resolve_epiphania,
     resolve_nativitas, resolve_tempus_ordinarium,
 };
+pub use effective::build_effective_registry;
 pub use error::ForgeError;
 pub use id_alloc::allocate_feast_ids;
 pub use ingestion::ingest_corpus;
 pub(crate) use packing::build_kald;
-pub use parsing::parse_feast_from_yaml;
+pub use parsing::{parse_feast_from_yaml, parse_source_feast};
 pub use registry::FeastRegistry;
 pub use variant_lock::VariantRegistryLock;
 

@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-02 10:09:52
+**Généré le:** 2026-12-03 05:25:43
 
 ## Racine du Workspace
 
@@ -27,6 +27,7 @@
 │   │   │   │   └── kal_read.rs
 │   │   │   ├── canonicalization.rs
 │   │   │   ├── composition.rs
+│   │   │   ├── effective.rs
 │   │   │   ├── error.rs
 │   │   │   ├── i18n.rs
 │   │   │   ├── id_alloc.rs
@@ -45,6 +46,7 @@
 │   │   │   ├── cli_lot0.rs
 │   │   │   ├── composition_lot1.rs
 │   │   │   ├── conformity_2025.rs
+│   │   │   ├── effective_lot2.rs
 │   │   │   ├── full_range.rs
 │   │   │   └── kal_read_integration.rs
 │   │   ├── Cargo.toml
@@ -64,10 +66,9 @@
 ├── Cargo.toml
 ├── README.md
 ├── calendar_md.sh
-├── lot1-composition.patch
 └── rust-toolchain.toml
 
-12 directories, 49 files
+12 directories, 50 files
 ```
 
 ## Documentation du projet

@@ -59,7 +59,7 @@ pub enum LiturgicalClass {
 // Scope — déduit du chemin du corpus
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {
     Universal,
     National(String), // code ISO-3166-1
@@ -70,7 +70,7 @@ pub enum Scope {
 // Temporality — exclusif (un seul bloc YAML)
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Temporality {
     /// Fête à date fixe : mois + jour (pseudo-DOY calculé à la canonicalisation)
     Fixed { month: u8, day: u8 },
@@ -84,7 +84,7 @@ pub enum Temporality {
 // TransferTarget — cible d'un transfert en cas de collision
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TransferTarget {
     /// Décalage avant fixe (≥ 1 jours)
     Offset(i32),
@@ -98,7 +98,7 @@ pub enum TransferTarget {
 // TransferDef — une règle de transfert
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferDef {
     /// Slug de la fête avec laquelle la collision est déclarée
     pub collides: Vec<String>,
@@ -110,10 +110,16 @@ pub struct TransferDef {
 // ---------------------------------------------------------------------------
 
 /// Correspondance avec `FeastVersionDef` du schème v1.7.0.
-#[derive(Debug, Clone)]
+///
+/// Lot 2 : la temporalité est portée par chaque tranche (elle peut évoluer
+/// historiquement). `None` n'est admis que dans les deltas du chemin legacy ;
+/// le registre effectif (`effective::build_effective_registry`) garantit
+/// `Some` sur chaque segment.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeastHistoryEntry {
     pub from: u16,
     pub to: u16,
+    pub temporality: Option<Temporality>,
     pub precedence: Option<u8>,
     pub nature: Option<Nature>,
     pub color: Option<Color>,
@@ -127,17 +133,17 @@ pub struct FeastHistoryEntry {
 // FeastDef — fête canonique après parsing + validation
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeastDef {
     pub slug: String,
     pub scope: Scope,
     /// 0 = temporale universel, 1 = sanctorale
     pub category: u8,
-    /// Identifiant numérique optionnel (Martyrologium Romanum)
+    /// Identifiant numérique optionnel (Martyrologium Romanum).
+    /// Reliquat du chemin legacy ; toujours `None` dans le registre effectif
+    /// (réexamen au Lot 3).
     pub id: Option<u16>,
-    /// None autorisé pour les deltas purs (temporalité héritée de l'universale au merge).
-    pub temporality: Option<Temporality>,
-    /// Classe liturgique du sujet — ADR-012.
+    /// Classe liturgique du sujet — ADR-012. Propriété identitaire, non historisée.
     /// None autorisé dans les deltas (continentalia/nationalia) sans surcharge de classe.
     /// Obligatoire après merge pour toute fête active dans une année résolue.
     pub class: Option<LiturgicalClass>,
@@ -156,6 +162,7 @@ impl FeastDef {
 // FeastRegistry — INV-FORGE-2 : BTreeMap, pas de HashMap
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct FeastRegistry {
     /// slug → FeastDef, ordre lexicographique garanti
     pub(crate) feasts: BTreeMap<String, FeastDef>,
@@ -195,12 +202,20 @@ impl FeastRegistry {
 
     /// Fusionne un delta dans l'entrée existante, ou insère si absente.
     ///
+    /// **Chemin legacy uniquement** (`ingest_corpus*`). Le nouveau pipeline
+    /// utilise `effective::build_effective_registry`.
+    ///
     /// Règles de merge (ADR-012) :
     /// - `temporality` : conserve l'existante si le delta n'en a pas.
     /// - `history`     : remplace si le delta en fournit une (non-vide).
     /// - `class`       : delta prime si `Some` — None = héritage de l'universale.
     /// - `id`          : delta prime si `Some`.
     /// - `scope`       : toujours celui du delta (plus local).
+    ///
+    /// Lot 2 : la temporalité legacy (bloc racine du YAML) est recopiée
+    /// uniformément dans chaque tranche par `parse_feast_from_yaml`. Le merge
+    /// reproduit donc l'ancienne règle en réappliquant la temporalité retenue
+    /// (delta sinon existante) à toutes les tranches résultantes.
     pub fn merge(&mut self, delta: FeastDef) {
         match self.feasts.get_mut(&delta.slug) {
             None => {
@@ -208,11 +223,15 @@ impl FeastRegistry {
                 self.feasts.insert(delta.slug.clone(), delta);
             }
             Some(existing) => {
-                if delta.temporality.is_some() {
-                    existing.temporality = delta.temporality;
-                }
+                let legacy_temporality =
+                    |h: &[FeastHistoryEntry]| h.iter().find_map(|e| e.temporality.clone());
+                let temporality = legacy_temporality(&delta.history)
+                    .or_else(|| legacy_temporality(&existing.history));
                 if !delta.history.is_empty() {
                     existing.history = delta.history;
+                }
+                for entry in &mut existing.history {
+                    entry.temporality = temporality.clone();
                 }
                 if delta.id.is_some() {
                     existing.id = delta.id;

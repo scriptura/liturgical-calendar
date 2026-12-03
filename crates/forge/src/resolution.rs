@@ -42,7 +42,7 @@ use crate::{
     },
     error::ForgeError,
     registry::{
-        FeastDef, FeastRegistry, LiturgicalPeriod as RegistryPeriod, Scope,
+        FeastHistoryEntry, FeastRegistry, LiturgicalPeriod as RegistryPeriod, Scope,
         Temporality as RegistryTemporality, TransferTarget,
     },
 };
@@ -255,10 +255,17 @@ pub(crate) fn should_demote_to_commemoratio(
     }
 }
 
-// ─── DOY depuis FeastDef.temporality ─────────────────────────────────────────
+// ─── DOY depuis la temporalité de la tranche active ─────────────────────────
+//
+// Lot 2 : la temporalité est historisée ; elle est lue sur la tranche
+// `history[]` active pour l'année, et non plus sur `FeastDef`.
 
-fn feast_doy(feast_def: &FeastDef, anchors: &BTreeMap<String, u16>, year: u16) -> Option<u16> {
-    match feast_def.temporality.as_ref()? {
+fn feast_doy(
+    version: &FeastHistoryEntry,
+    anchors: &BTreeMap<String, u16>,
+    year: u16,
+) -> Option<u16> {
+    match version.temporality.as_ref()? {
         RegistryTemporality::Fixed { month, day } => {
             Some(MONTH_STARTS[*month as usize - 1] + *day as u16 - 1)
         }
@@ -310,8 +317,8 @@ fn feast_doy(feast_def: &FeastDef, anchors: &BTreeMap<String, u16>, year: u16) -
     }
 }
 
-fn feast_cycle(feast_def: &FeastDef) -> Cycle {
-    match feast_def
+fn feast_cycle(version: &FeastHistoryEntry) -> Cycle {
+    match version
         .temporality
         .as_ref()
         .expect("temporality absente après merge")
@@ -381,7 +388,7 @@ pub(crate) fn resolve_year(
             None => continue,
         };
 
-        let doy = match feast_doy(feast_def, &canonicalized.anchors, canonicalized.year) {
+        let doy = match feast_doy(version, &canonicalized.anchors, canonicalized.year) {
             Some(d) => d,
             None => continue,
         };
@@ -405,7 +412,7 @@ pub(crate) fn resolve_year(
             Scope::Diocesan(_) => 2,
         };
 
-        let cycle = feast_cycle(feast_def);
+        let cycle = feast_cycle(version);
 
         let precedence = version.precedence.ok_or_else(|| {
             eprintln!(
@@ -848,6 +855,7 @@ mod tests {
         let sc_history = FeastHistoryEntry {
             from: 0,
             to: u16::MAX,
+            temporality: Some(Temporality::Fixed { month: 6, day: 24 }),
             precedence: Some(3),
             nature: Some(crate::registry::Nature::Sollemnitas),
             color: Some(crate::registry::Color::Albus),
@@ -863,7 +871,6 @@ mod tests {
             category: 1,
             class: Some(crate::registry::LiturgicalClass::Lord),
             scope: Scope::Universal,
-            temporality: Some(Temporality::Fixed { month: 6, day: 24 }),
             history: vec![sc_history],
         };
         registry.insert(sc_def);
@@ -872,6 +879,7 @@ mod tests {
         let jb_history = FeastHistoryEntry {
             from: 0,
             to: u16::MAX,
+            temporality: Some(Temporality::Fixed { month: 6, day: 24 }),
             precedence: Some(3),
             nature: Some(crate::registry::Nature::Sollemnitas),
             color: Some(crate::registry::Color::Albus),
@@ -890,7 +898,6 @@ mod tests {
             category: 1,
             class: Some(crate::registry::LiturgicalClass::Saint),
             scope: Scope::Universal,
-            temporality: Some(Temporality::Fixed { month: 6, day: 24 }),
             history: vec![jb_history],
         };
         registry.insert(jb_def);

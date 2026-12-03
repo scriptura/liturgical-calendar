@@ -1,6 +1,7 @@
 use std::fmt;
 
-use crate::composition::CompositionError;
+use crate::composition::{CompositionError, SourceId};
+use crate::registry::LiturgicalClass;
 
 // ParseError — violations détectées fichier par fichier
 
@@ -18,6 +19,13 @@ pub enum ParseError {
     AmbiguousTemporalityField { slug: String },
     /// Temporalité : ni date: ni mobile:
     MissingTemporalityField { slug: String },
+    /// Lot 2 — contrat v1 : `history: []` explicite (une clé absente est
+    /// admise pour un delta de métadonnées racine, une liste vide jamais).
+    EmptyFeastHistory { slug: String },
+    /// Lot 2 — parseur legacy : bloc racine `date`/`mobile` sans aucune
+    /// tranche `history`. La temporalité étant portée par les tranches, ce
+    /// delta ne peut plus être représenté ; rejet plutôt que perte silencieuse.
+    LegacyTemporalityWithoutHistory { slug: String },
     /// V4a — anchor=tempus_ordinarium + offset présent
     OffsetOnOrdinalAnchor { slug: String },
     /// V4a — anchor=tempus_ordinarium + ordinal absent
@@ -121,6 +129,59 @@ pub enum ForgeError {
         anchor: String,
     },
     Io(std::io::Error),
+
+    // ── Variants Lot 2 — registre effectif ─────────────────────────────────
+    /// Répertoire `generale/` absent sous `corpus/<rite>/`.
+    GeneraleMissing {
+        path: std::path::PathBuf,
+    },
+    /// Deux fichiers d'une même source portent le même slug.
+    DuplicateSlugInSource {
+        source: SourceId,
+        slug: String,
+        first: std::path::PathBuf,
+        second: std::path::PathBuf,
+    },
+    /// Slug sans `history` dans `source` alors qu'aucune source moins
+    /// spécifique de la chaîne ne l'introduit (avec historique) ; `year` est
+    /// la première année de composition où le défaut se manifeste.
+    FeastWithoutHistory {
+        source: SourceId,
+        slug: String,
+        year: u16,
+    },
+    /// Deux déclarations explicites de `class` divergentes pour un même slug.
+    ClassConflict {
+        slug: String,
+        first_source: SourceId,
+        first_class: LiturgicalClass,
+        second_source: SourceId,
+        second_class: LiturgicalClass,
+    },
+    /// La source introductrice du slug diffère selon l'époque de composition
+    /// et déclare une `category` différente : la règle de première
+    /// introduction ne désigne pas une valeur unique.
+    CategoryConflict {
+        slug: String,
+        first_source: SourceId,
+        first_category: u8,
+        second_source: SourceId,
+        second_category: u8,
+    },
+    /// Segment effectif actif sans temporalité après fusion.
+    MissingTemporality {
+        slug: String,
+        from: u16,
+        to: u16,
+    },
+    /// Segment effectif actif sans champ requis après fusion
+    /// (`precedence`, `nature`, `color`).
+    MissingEffectiveField {
+        slug: String,
+        from: u16,
+        to: u16,
+        field: &'static str,
+    },
 
     // ── Variants Session B ─────────────────────────────────────────────────
     /// V7 — Deux Solennités irréconciliables sur le même slot DOY.
