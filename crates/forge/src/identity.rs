@@ -670,6 +670,63 @@ mod tests {
         );
     }
 
+    /// Lot 3c — pendant global de `category_introducer_change_with_same_category_is_accepted`.
+    #[test]
+    fn introducer_change_between_ranks_without_category_change_gives_one_identity() {
+        let probes = [
+            probe("generale", "s", 1, true),
+            probe("dioecesana/d", "s", 1, true),
+            probe("conferentiarum/c", "s", 1, true),
+        ];
+        let u = resolve_identities(&probes).unwrap();
+        assert_eq!(u.len(), 1);
+        assert_eq!(
+            u.get("s"),
+            Some(&Identity {
+                scope_bits: 0,
+                category: 1
+            })
+        );
+    }
+
+    /// Lot 3c — pendant global de l'ancien `category_first_introduction_not_overridden`
+    /// (cas stephani) : une réintroduction plus spécifique avec une autre
+    /// catégorie n'est pas un conflit et ne remplace pas la catégorie.
+    #[test]
+    fn min_rank_category_wins_over_more_specific_reintroduction() {
+        let probes = [
+            probe("generale", "s", 1, true),
+            probe("dioecesana/d", "s", 2, true),
+        ];
+        let u = resolve_identities(&probes).unwrap();
+        assert_eq!(
+            u.get("s"),
+            Some(&Identity {
+                scope_bits: 0,
+                category: 1
+            })
+        );
+    }
+
+    /// Lot 3c — l'ancien scénario Q1 (`category_conflict_between_epoch_introducers` :
+    /// deux introductrices `conferentiarum` aux catégories 3 et 1) n'est plus
+    /// rejeté par le registre effectif, mais reste détecté par l'univers global.
+    #[test]
+    fn former_epoch_conflict_scenario_is_detected_globally() {
+        let probes = [
+            probe("conferentiarum/c", "x", 3, true),
+            probe("conferentiarum/c2", "x", 1, true),
+        ];
+        assert!(matches!(
+            resolve_identities(&probes),
+            Err(ForgeError::CategoryConflict {
+                first_category: 3,
+                second_category: 1,
+                ..
+            })
+        ));
+    }
+
     #[test]
     fn category_conflict_between_min_rank_introducers() {
         // alia et dioecesana partagent le rang 2 : conflit global, sans
@@ -837,8 +894,7 @@ mod tests {
         reg.insert(crate::registry::FeastDef {
             slug: "zz".into(),
             scope: crate::registry::Scope::Universal,
-            category: 1,
-            id: None,
+            category: None,
             class: None,
             history: vec![],
         });

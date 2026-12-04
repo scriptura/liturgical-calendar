@@ -340,7 +340,8 @@ fn reference_year_by_year_with_composition_changes() {
     let patroni = reg.get("patroni").unwrap();
     assert!(patroni.active_version_for(1974).is_none());
     assert!(patroni.active_version_for(1980).is_some());
-    assert_eq!(patroni.category, 2);
+    // Lot 3c : la catégorie relève de l'univers global (`identity.rs`).
+    assert_eq!(patroni.category, None);
 
     assert!(!reg.contains("z_only"));
 }

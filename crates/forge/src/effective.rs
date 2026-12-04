@@ -181,8 +181,11 @@ fn scope_rank(id: &SourceId) -> u8 {
     }
 }
 
-/// Correspondance provisoire (jusqu'au Lot 3) avec l'encodage deux bits.
-/// Pour `alia/`, `Diocesan` n'est qu'un compartiment technique.
+/// Compartiment **provisoire de résolution** (`FeastDef.scope`, lu par
+/// `resolution.rs` pour V7b et §3.1) jusqu'à la spécificité par segment du
+/// Lot 3d. Ne participe pas à l'identité : le compartiment des FeastID est
+/// établi par l'univers global (`identity.rs`). Pour `alia/`, `Diocesan`
+/// n'est qu'un compartiment technique.
 fn technical_scope(id: &SourceId) -> Scope {
     let slug = || {
         id.as_str()
@@ -207,23 +210,22 @@ fn merge_feast(
         def_in(id).and_then(|f| f.history.as_ref())
     };
 
-    // ── Introduction, deltas sans history, category ─────────────────────────
+    // ── Introduction, deltas sans history ───────────────────────────────────
     //
     // Par époque : la première source (général → spécifique) qui définit le
     // slug avec un historique l'introduit. Un delta sans historique doit être
     // précédé dans la chaîne d'une source introductrice.
-    let mut introducers: Vec<(&SourceId, u8)> = Vec::new();
+    //
+    // Lot 3c : aucune catégorie n'est calculée ni contrôlée ici. La catégorie
+    // d'identité relève exclusivement de l'univers global du rite
+    // (`identity.rs`, règle A3) ; le registre effectif porte `category: None`.
+    let mut introduced_somewhere = false;
     for epoch in epochs {
         let mut introduced = false;
         for id in &epoch.chain {
             let Some(feast) = def_in(id) else { continue };
             if feast.history.is_some() {
-                if !introduced {
-                    introduced = true;
-                    if !introducers.iter().any(|(s, _)| *s == id) {
-                        introducers.push((id, feast.category));
-                    }
-                }
+                introduced = true;
             } else if !introduced {
                 return Err(ForgeError::FeastWithoutHistory {
                     source: id.clone(),
@@ -232,20 +234,12 @@ fn merge_feast(
                 });
             }
         }
+        introduced_somewhere |= introduced;
     }
-    let Some(&(first_src, category)) = introducers.first() else {
+    if !introduced_somewhere {
         // Slug défini uniquement par des sources hors chaîne : impossible par
         // construction de `merge_effective`, mais rien à produire.
         return Ok(None);
-    };
-    if let Some(&(other_src, other_cat)) = introducers.iter().find(|(_, c)| *c != category) {
-        return Err(ForgeError::CategoryConflict {
-            slug: slug.to_string(),
-            first_source: first_src.clone(),
-            first_category: category,
-            second_source: other_src.clone(),
-            second_category: other_cat,
-        });
     }
 
     // ── class : immuable, déclarations explicites identiques ────────────────
@@ -417,8 +411,7 @@ fn merge_feast(
     Ok(Some(FeastDef {
         slug: slug.to_string(),
         scope,
-        category,
-        id: None,
+        category: None,
         class: Some(class),
         history,
     }))
@@ -519,8 +512,8 @@ history:
         let f = reg.get("iosephi").unwrap();
         assert_eq!(bounds(f), vec![(1969, 2007), (2008, 2399)]);
         assert_eq!(f.scope, Scope::Universal);
-        assert_eq!(f.category, 1);
-        assert_eq!(f.id, None);
+        // Lot 3c : le registre effectif ne porte pas de catégorie.
+        assert_eq!(f.category, None);
         assert_eq!(f.history[0].transfers.len(), 1);
         assert!(f.history[1].transfers.is_empty());
         assert!(!f.history[0].has_vigil_mass);
@@ -542,7 +535,7 @@ history:
             Some(crate::registry::LiturgicalPeriod::TempusPaschale)
         ); // G
         let f = reg.get("s").unwrap();
-        assert_eq!(f.category, 1, "première introduction : generale");
+        assert_eq!(f.category, None, "catégorie : univers global (Lot 3c)");
         assert_eq!(f.scope, Scope::Diocesan("d".into()));
     }
 
@@ -562,7 +555,7 @@ history:
         let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
         assert_eq!(reg.get("g_only").unwrap().scope, Scope::Universal);
         let l = reg.get("local").unwrap();
-        assert_eq!(l.category, 2);
+        assert_eq!(l.category, None);
         assert_eq!(l.scope, Scope::Diocesan("d".into()));
         assert_eq!(bounds(l), vec![(1969, 2399)]);
     }
@@ -943,17 +936,28 @@ history:
         ));
     }
 
+    /// Lot 3c (réécriture de `category_first_introduction_not_overridden`) :
+    /// cas stephani, 1 dans generale et 2 dans le propre diocésain. Le
+    /// registre se construit et ne porte aucune catégorie ; le non-remplacement
+    /// de la catégorie de l'introductrice est prouvé globalement
+    /// (`identity::tests::min_rank_category_wins_over_more_specific_reintroduction`).
     #[test]
-    fn category_first_introduction_not_overridden() {
-        // Cas stephani : 1 dans generale, 2 dans le propre diocésain.
+    fn delta_category_is_not_carried_by_effective_registry() {
         let d = "version: 1\ncategory: 2\nhistory:\n  - precedence: 4\n    nature: sollemnitas\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d)])]);
         let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
-        assert_eq!(reg.get("s").unwrap().category, 1);
+        assert_eq!(reg.get("s").unwrap().category, None);
     }
 
+    /// Lot 3c (réécriture de `category_conflict_between_epoch_introducers`) :
+    /// le contrôle par chaîne (Lot 2, Q1) est supersédé par la règle globale
+    /// A3. Un changement d'introductrice entre époques ne produit plus, à lui
+    /// seul, d'erreur dans le registre effectif. Le même scénario (deux
+    /// introductrices de rang 1 aux catégories 3 et 1) est détecté par
+    /// l'univers global :
+    /// `identity::tests::former_epoch_conflict_scenario_is_detected_globally`.
     #[test]
-    fn category_conflict_between_epoch_introducers() {
+    fn epoch_introducer_change_with_different_category_is_accepted() {
         let c2 = "conferentiarum/c2";
         let c_def = |cat: u8| {
             format!(
@@ -968,15 +972,10 @@ history:
             (D, &[]),
         ]);
         let epochs = vec![ep(1969, 1999, &[G, C, D]), ep(2000, 2399, &[G, c2, D])];
-        let err = merge_effective(&epochs, &srcs).unwrap_err();
-        assert!(matches!(
-            err,
-            ForgeError::CategoryConflict {
-                first_category: 3,
-                second_category: 1,
-                ..
-            }
-        ));
+        let reg = merge_effective(&epochs, &srcs).unwrap();
+        let f = reg.get("x").unwrap();
+        assert_eq!(f.category, None);
+        assert_eq!(bounds(f), vec![(1969, 1999), (2000, 2399)]);
     }
 
     #[test]
@@ -988,7 +987,7 @@ history:
             .get("s")
             .unwrap()
             .clone();
-        assert_eq!(f.category, 1);
+        assert_eq!(f.category, None);
         // Le delta sans historique ne contribue à aucun segment.
         assert_eq!(f.scope, Scope::Universal);
     }
@@ -1172,7 +1171,8 @@ history:
 
     /// Règles 1 et 2 sur plusieurs époques : l'introductrice (generale) reste
     /// la même, la divergence des sources plus spécifiques (cas stephani)
-    /// n'est jamais une erreur et ne mute pas la catégorie.
+    /// n'est jamais une erreur. Lot 3c : le registre effectif ne porte plus de
+    /// catégorie ; la catégorie globale est prouvée dans `identity.rs`.
     #[test]
     fn category_stephani_divergence_across_epochs_is_not_a_conflict() {
         let d = "version: 1\ncategory: 2\nhistory:\n  - precedence: 4\n    nature: sollemnitas\n";
@@ -1188,11 +1188,12 @@ history:
             .get("s")
             .unwrap()
             .clone();
-        assert_eq!(f.category, 1);
+        assert_eq!(f.category, None);
     }
 
     /// Règle 3, cas négatif : l'introductrice change d'une époque à l'autre
-    /// mais déclare la même catégorie — aucune erreur.
+    /// mais déclare la même catégorie — aucune erreur. Lot 3c : pendant
+    /// global, `identity::tests::introducer_change_between_ranks_without_category_change_gives_one_identity`.
     #[test]
     fn category_introducer_change_with_same_category_is_accepted() {
         let c2 = "conferentiarum/c2";
@@ -1204,7 +1205,7 @@ history:
             .get("x")
             .unwrap()
             .clone();
-        assert_eq!(f.category, 3);
+        assert_eq!(f.category, None);
     }
 
     // ── Époques ─────────────────────────────────────────────────────────────

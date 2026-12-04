@@ -867,8 +867,7 @@ mod tests {
         // 2. Assemblage de l'entité avec ses métadonnées
         let sc_def = FeastDef {
             slug: "sacratissimi_cordis_iesu".to_string(), // Identifiant textuel
-            id: None,                                     // Index AOT non résolu à ce stade
-            category: 1,
+            category: Some(1),
             class: Some(crate::registry::LiturgicalClass::Lord),
             scope: Scope::Universal,
             history: vec![sc_history],
@@ -894,8 +893,7 @@ mod tests {
         // 2. Assemblage de l'entité avec ses métadonnées
         let jb_def = FeastDef {
             slug: "nativitas_ioannis_baptistae".to_string(),
-            id: None,
-            category: 1,
+            category: Some(1),
             class: Some(crate::registry::LiturgicalClass::Saint),
             scope: Scope::Universal,
             history: vec![jb_history],

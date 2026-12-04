@@ -136,13 +136,20 @@ pub struct FeastHistoryEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeastDef {
     pub slug: String,
+    /// Donnée technique **provisoire** de résolution (Lot 3c) : alimente
+    /// `PlacedFeast.scope_bits` dans `resolution.rs` (V7b, §3.1) jusqu'à son
+    /// remplacement par la spécificité effective par segment (Lot 3d).
+    /// Ne participe pas à l'identité globale ni à l'allocation globale des
+    /// FeastID (`identity.rs`).
     pub scope: Scope,
-    /// 0 = temporale universel, 1 = sanctorale
-    pub category: u8,
-    /// Identifiant numérique optionnel (Martyrologium Romanum).
-    /// Reliquat du chemin legacy ; toujours `None` dans le registre effectif
-    /// (réexamen au Lot 3).
-    pub id: Option<u16>,
+    /// Catégorie **legacy** (0 = temporale universel, 1 = sanctorale, …).
+    ///
+    /// - `Some` : registre du chemin legacy (`parse_feast_from_yaml`), seule
+    ///   entrée de `allocate_feast_ids` ;
+    /// - `None` : registre effectif (`effective.rs`). La catégorie encodée
+    ///   dans le FeastID relève exclusivement de l'univers d'identité global
+    ///   du rite (`identity.rs`).
+    pub category: Option<u8>,
     /// Classe liturgique du sujet — ADR-012. Propriété identitaire, non historisée.
     /// None autorisé dans les deltas (continentalia/nationalia) sans surcharge de classe.
     /// Obligatoire après merge pour toute fête active dans une année résolue.
@@ -232,9 +239,6 @@ impl FeastRegistry {
                 }
                 for entry in &mut existing.history {
                     entry.temporality = temporality.clone();
-                }
-                if delta.id.is_some() {
-                    existing.id = delta.id;
                 }
                 if delta.class.is_some() {
                     existing.class = delta.class;

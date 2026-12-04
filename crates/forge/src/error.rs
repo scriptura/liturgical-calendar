@@ -254,10 +254,11 @@ pub enum ForgeError {
         kald_path: std::path::PathBuf,
         reason: String,
     },
-    FeastIDLockConflict {
+    /// Chemin legacy (`allocate_feast_ids`) : fête sans catégorie legacy,
+    /// typiquement un registre effectif (`category: None`). Détecté avant
+    /// toute mutation ou écriture du lock.
+    LegacyCategoryMissing {
         slug: String,
-        yaml_id: u16,
-        lock_id: u16,
     },
     /// Composante de FeastID hors plage (`scope > 2`, `category > 3`,
     /// séquence hors `1..=4095`) : jamais tronquée.

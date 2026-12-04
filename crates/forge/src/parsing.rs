@@ -63,7 +63,6 @@ where
 struct YamlFeast {
     version: u32,
     category: u8,
-    id: Option<u16>,
     date: Option<YamlDate>,
     mobile: Option<YamlMobile>,
     #[serde(default)]
@@ -528,7 +527,8 @@ fn parse_transfers(
 // parse_feast_from_yaml — parseur LEGACY (chemin ingest_corpus*)
 // ---------------------------------------------------------------------------
 //
-// Ancienne disposition : `date`/`mobile` à la racine, `id` toléré. Ce parseur
+// Ancienne disposition : `date`/`mobile` à la racine. Le champ numérique `id`
+// n'est plus accepté (Lot 3c, `deny_unknown_fields`). Ce parseur
 // n'est PAS le parseur du contrat v1 courant (voir `parse_source_feast`) ; il
 // subsiste transitoirement pour le chemin legacy et n'est pas utilisé par
 // `effective::build_effective_registry`.
@@ -583,8 +583,7 @@ pub fn parse_feast_from_yaml(
     Ok(FeastDef {
         slug: slug.to_string(),
         scope,
-        category: yaml.category,
-        id: yaml.id,
+        category: Some(yaml.category),
         class,
         history,
     })
@@ -875,6 +874,23 @@ history:
 "#;
         let def = parse_feast_from_yaml("test_slug", Scope::Universal, yaml).unwrap();
         assert_eq!(def.history[0].precedence, Some(12)); // 13 − 1 = 12 interne
+    }
+
+    /// Lot 3c (C1-bis) : le champ numérique `id` n'est plus accepté par le
+    /// parseur legacy (`deny_unknown_fields`) et la catégorie legacy est
+    /// portée en `Some`.
+    #[test]
+    fn legacy_id_rejected_and_category_is_some() {
+        let base = "version: 1\ncategory: 1\ndate:\n  month: 5\n  day: 1\nhistory:\n  - precedence: 13\n    nature: feria\n    color: viridis\n";
+        let def = parse_feast_from_yaml("test_slug", Scope::Universal, base).unwrap();
+        assert_eq!(def.category, Some(1));
+
+        let with_id = format!("id: 12\n{base}");
+        let err = parse_feast_from_yaml("test_slug", Scope::Universal, &with_id).unwrap_err();
+        assert!(
+            matches!(&err, ForgeError::Parse(ParseError::MalformedYaml(m)) if m.contains("id")),
+            "{err:?}"
+        );
     }
 
     /// La valeur limite basse YAML 1 (→ 0 interne) doit être acceptée.

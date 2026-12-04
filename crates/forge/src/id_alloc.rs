@@ -18,11 +18,27 @@ fn scope_to_bits(scope: &Scope) -> u8 {
     }
 }
 
+/// Allocation **legacy**, par cible (chemin `compile()` / CLI).
+///
+/// Exige une catégorie legacy (`Some`) pour chaque fête : un registre
+/// effectif (`category: None`) est refusé par `LegacyCategoryMissing` avant
+/// tout tombstoning, toute allocation et toute écriture du lock. Les registres
+/// effectifs reçoivent leurs IDs de `identity::FeastIdTable::ids_for`.
+///
+/// Tombstone les slugs absents du registre reçu : à ne pas exécuter sur un
+/// lock construit par l'univers d'identité global (Lot 3b, D5).
 pub fn allocate_feast_ids(
     registry: &FeastRegistry,
     lock: &mut FeastRegistryLock,
     lock_path: &Path,
 ) -> Result<BTreeMap<String, u16>, ForgeError> {
+    // Pré-passe : aucune mutation tant qu'une catégorie legacy manque.
+    if let Some(feast) = registry.iter().find(|f| f.category.is_none()) {
+        return Err(ForgeError::LegacyCategoryMissing {
+            slug: feast.slug.clone(),
+        });
+    }
+
     let mut id_map: BTreeMap<String, u16> = BTreeMap::new();
 
     // Slugs présents dans le YAML courant
@@ -40,16 +56,6 @@ pub fn allocate_feast_ids(
         let slug = &feast.slug;
 
         if let Some(lock_id) = lock.get(slug) {
-            // Slug connu dans le lock — vérification conflit YAML.id
-            if let Some(yaml_id) = feast.id
-                && yaml_id != lock_id
-            {
-                return Err(ForgeError::FeastIDLockConflict {
-                    slug: slug.clone(),
-                    yaml_id,
-                    lock_id,
-                });
-            }
             id_map.insert(slug.clone(), lock_id);
         } else if let Some(revived) = lock.revive(slug) {
             // Slug réintroduit — il récupère son ancien ID (réservé).
@@ -57,7 +63,8 @@ pub fn allocate_feast_ids(
         } else {
             // Nouveau slug — allocation monotone dans (scope, category).
             let scope_bits = scope_to_bits(&feast.scope); // 0=Universal, 1=National, 2=Diocesan
-            let next = lock.allocate_new(slug, scope_bits, feast.category)?;
+            let category = feast.category.expect("vérifié par la pré-passe");
+            let next = lock.allocate_new(slug, scope_bits, category)?;
             id_map.insert(slug.clone(), next);
         }
     }
@@ -79,8 +86,7 @@ mod tests {
         FeastDef {
             slug: slug.to_string(),
             scope: Scope::Universal,
-            category,
-            id: None,
+            category: Some(category),
             class: None,
             history: Vec::new(),
         }
@@ -193,5 +199,49 @@ mod tests {
         let before = std::fs::read(t.path()).unwrap();
         t.build(&["a", "c"]);
         assert_eq!(std::fs::read(t.path()).unwrap(), before);
+    }
+
+    // ── Lot 3c : catégorie legacy obligatoire ───────────────────────────────
+
+    fn effective_like(slugs: &[&str]) -> FeastRegistry {
+        let mut r = registry(slugs);
+        let mut f = feast("eff", 1);
+        f.category = None;
+        r.insert(f);
+        r
+    }
+
+    #[test]
+    fn legacy_allocation_rejects_missing_category_without_writing_lock() {
+        // Lock absent : il n'est pas créé.
+        let t = TempLock::new("missing_category_absent");
+        let mut lock = FeastRegistryLock::default();
+        let err = allocate_feast_ids(&effective_like(&["a"]), &mut lock, &t.path()).unwrap_err();
+        assert!(matches!(err, ForgeError::LegacyCategoryMissing { slug } if slug == "eff"));
+        assert!(!t.path().exists());
+        assert_eq!(lock, FeastRegistryLock::default());
+
+        // Lock existant : octets inchangés.
+        let t = TempLock::new("missing_category_existing");
+        t.build(&["a", "b"]);
+        let before = std::fs::read(t.path()).unwrap();
+        let mut lock = t.lock();
+        assert!(matches!(
+            allocate_feast_ids(&effective_like(&["a", "b"]), &mut lock, &t.path()),
+            Err(ForgeError::LegacyCategoryMissing { .. })
+        ));
+        assert_eq!(std::fs::read(t.path()).unwrap(), before);
+    }
+
+    #[test]
+    fn legacy_category_check_precedes_tombstoning() {
+        // `b` est absent du registre : sans la pré-passe, il serait tombstoné.
+        let t = TempLock::new("missing_category_tombstone");
+        t.build(&["a", "b"]);
+        let mut lock = t.lock();
+        let before = lock.clone();
+        assert!(allocate_feast_ids(&effective_like(&["a"]), &mut lock, &t.path()).is_err());
+        assert_eq!(lock, before, "aucun tombstone en mémoire");
+        assert!(t.lock().tombstones.is_empty(), "aucun tombstone écrit");
     }
 }
