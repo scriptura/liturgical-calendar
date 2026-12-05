@@ -830,13 +830,6 @@ LABEL_LA: Dominica XXXIII per annum
 LABEL_FR: 
 ------------------------------------------------------------
 
-FICHIER: dominica_xxxiv_per_annum.yaml
-INDEX: 0
-ANNÉE: 1969
-LABEL_LA: Dominica XXXIV per annum
-LABEL_FR: 
-------------------------------------------------------------
-
 FICHIER: dominici.yaml
 INDEX: 0
 ANNÉE: 1969

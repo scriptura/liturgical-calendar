@@ -140,22 +140,24 @@ pub(crate) fn encode_feast_flags(
 
 /// Calcule l'ordinal de semaine liturgique pour un DOY dans une période.
 ///
-/// | Période             | Retour       | Base de calcul                         |
-/// |---------------------|-------------|----------------------------------------|
-/// | TempusOrdinarium SI | 1–8 (env.)  | `⌊(doy − epiphania) / 7⌋ + 1`         |
-/// | TempusOrdinarium SII| N–34        | `34 − ⌊(adventus − 1 − doy) / 7⌋`    |
-/// | TempusAdventus      | 1–4         | `⌊(doy − adventus) / 7⌋ + 1`          |
-/// | TempusNativitatis   | 1           | fixe                                   |
-/// | TempusQuadragesimae | 1–5         | `⌊(doy − ash_wednesday) / 7⌋ + 1`     |
-/// | DiesSancti          | 6           | fixe (Hebdomada VI Quadragesimae)      |
-/// | TriduumPaschale     | 0           | pas d'ordinal applicable               |
-/// | TempusPaschale      | 1–7         | `⌊(doy − easter) / 7⌋ + 1`            |
+/// | Période             | Retour      | Base de calcul                      |
+/// |---------------------|-------------|-------------------------------------|
+/// | TempusOrdinarium SI | 1–8 (env.)  | `⌊(doy − epiphania) / 7⌋ + 1`       |
+/// | TempusOrdinarium SII| N–34        | `34 − ⌊(adventus − 1 − doy) / 7⌋`   |
+/// | TempusAdventus      | 1–4         | `⌊(doy − adventus) / 7⌋ + 1`        |
+/// | TempusNativitatis   | 1           | fixe                                |
+/// | TempusQuadragesimae | 1–5         | `⌊(doy − ash_wednesday) / 7⌋ + 1`   |
+/// | DiesSancti          | 6           | fixe (Hebdomada VI Quadragesimae)   |
+/// | TriduumPaschale     | 0           | pas d'ordinal applicable            |
+/// | TempusPaschale      | 1–7         | `⌊(doy − easter) / 7⌋ + 1`          |
 fn liturgical_week_of(doy: u16, period: LiturgicalPeriod, sb: &SeasonBoundaries) -> u8 {
     match period {
         LiturgicalPeriod::TempusOrdinarium => {
             if doy > sb.pentecost {
-                // Segment II — ordinal canonique à rebours depuis l'Avent.
-                // Dominica XXXIV = adventus − 7 → ordinal = 34 − ⌊(adventus−1−doy)/7⌋
+                // Segment II — ordinal des semaines du Temps Ordinaire, compté à rebours
+                // depuis l'Avent.
+                // La semaine 34 correspond au dernier dimanche du Temps Ordinaire,
+                // célébré comme la solennité du Christ-Roi
                 34u8.saturating_sub((sb.adventus.saturating_sub(1).saturating_sub(doy) / 7) as u8)
             } else {
                 // Segment I — ordinal depuis le Baptême du Seigneur (epiphania).
