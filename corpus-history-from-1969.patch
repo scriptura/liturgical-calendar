@@ -1,0 +1,140 @@
+diff --git a/corpus/romanus/conferentiarum/galliae/sanctorale/cyrilli_et_methodii.yaml b/corpus/romanus/conferentiarum/galliae/sanctorale/cyrilli_et_methodii.yaml
+index 7842b7c..99c9000 100644
+--- a/corpus/romanus/conferentiarum/galliae/sanctorale/cyrilli_et_methodii.yaml
++++ b/corpus/romanus/conferentiarum/galliae/sanctorale/cyrilli_et_methodii.yaml
+@@ -1,7 +1,8 @@
+ version: 1
+ category: 3
+ history:
+-  - to: 1980
++  - from: 1969
++    to: 1980
+     precedence: 8
+     nature: festum
+     color: albus
+diff --git a/corpus/romanus/generale/sanctorale/03/ioseph_sponsi_beatae_mariae_virginis.yaml b/corpus/romanus/generale/sanctorale/03/ioseph_sponsi_beatae_mariae_virginis.yaml
+index b8d3439..1e24214 100644
+--- a/corpus/romanus/generale/sanctorale/03/ioseph_sponsi_beatae_mariae_virginis.yaml
++++ b/corpus/romanus/generale/sanctorale/03/ioseph_sponsi_beatae_mariae_virginis.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 1
+ class: saint
+ history:
+-  - date:
++  - from: 1969
++    date:
+       month: 3
+       day: 19
+     precedence: 3
+diff --git a/corpus/romanus/generale/sanctorale/04/catharinae_senensis.yaml b/corpus/romanus/generale/sanctorale/04/catharinae_senensis.yaml
+index ae48bad..1e7c526 100644
+--- a/corpus/romanus/generale/sanctorale/04/catharinae_senensis.yaml
++++ b/corpus/romanus/generale/sanctorale/04/catharinae_senensis.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 1
+ class: saint
+ history:
+-  - date:
++  - from: 1969
++    date:
+       month: 4
+       day: 29
+     precedence: 10
+diff --git a/corpus/romanus/generale/sanctorale/06/irenaei.yaml b/corpus/romanus/generale/sanctorale/06/irenaei.yaml
+index 5851ce0..ead5852 100644
+--- a/corpus/romanus/generale/sanctorale/06/irenaei.yaml
++++ b/corpus/romanus/generale/sanctorale/06/irenaei.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 1
+ class: saint
+ history:
+-  - date:
++  - from: 1969
++    date:
+       month: 6
+       day: 28
+     precedence: 10
+diff --git a/corpus/romanus/generale/sanctorale/07/mariae_magdalenae.yaml b/corpus/romanus/generale/sanctorale/07/mariae_magdalenae.yaml
+index ed0a1ab..c74ed7c 100644
+--- a/corpus/romanus/generale/sanctorale/07/mariae_magdalenae.yaml
++++ b/corpus/romanus/generale/sanctorale/07/mariae_magdalenae.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 1
+ class: saint
+ history:
+-  - date:
++  - from: 1969
++    date:
+       month: 7
+       day: 22
+     precedence: 10
+diff --git a/corpus/romanus/generale/sanctorale/07/marthae_mariae_et_lazari.yaml b/corpus/romanus/generale/sanctorale/07/marthae_mariae_et_lazari.yaml
+index 82ab4b3..1187b09 100644
+--- a/corpus/romanus/generale/sanctorale/07/marthae_mariae_et_lazari.yaml
++++ b/corpus/romanus/generale/sanctorale/07/marthae_mariae_et_lazari.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 1
+ class: saint
+ history:
+-  - date:
++  - from: 1969
++    date:
+       month: 7
+       day: 29
+     precedence: 10
+diff --git a/corpus/romanus/generale/sanctorale/10/teresiae_a_iesu_infante.yaml b/corpus/romanus/generale/sanctorale/10/teresiae_a_iesu_infante.yaml
+index a2fb81a..cb7b2ec 100644
+--- a/corpus/romanus/generale/sanctorale/10/teresiae_a_iesu_infante.yaml
++++ b/corpus/romanus/generale/sanctorale/10/teresiae_a_iesu_infante.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 1
+ class: saint
+ history:
+-  - date:
++  - from: 1969
++    date:
+       month: 10
+       day: 1
+     precedence: 10
+diff --git a/corpus/romanus/generale/temporale/dominica_ii_paschae.yaml b/corpus/romanus/generale/temporale/dominica_ii_paschae.yaml
+index ba01d29..c5ddb65 100644
+--- a/corpus/romanus/generale/temporale/dominica_ii_paschae.yaml
++++ b/corpus/romanus/generale/temporale/dominica_ii_paschae.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 0
+ class: lord
+ history:
+-  - mobile:
++  - from: 1969
++    mobile:
+       anchor: pascha
+       offset: 7
+     precedence: 2
+diff --git a/corpus/romanus/generale/temporale/dominica_iii_per_annum.yaml b/corpus/romanus/generale/temporale/dominica_iii_per_annum.yaml
+index 7850e90..d2fb23f 100644
+--- a/corpus/romanus/generale/temporale/dominica_iii_per_annum.yaml
++++ b/corpus/romanus/generale/temporale/dominica_iii_per_annum.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 0
+ class: lord
+ history:
+-  - mobile:
++  - from: 1969
++    mobile:
+       anchor: tempus_ordinarium
+       ordinal: 3
+     precedence: 6
+diff --git a/corpus/romanus/generale/temporale/immaculati_cordis_beatae_mariae_virginis.yaml b/corpus/romanus/generale/temporale/immaculati_cordis_beatae_mariae_virginis.yaml
+index 4f62c34..55bc629 100644
+--- a/corpus/romanus/generale/temporale/immaculati_cordis_beatae_mariae_virginis.yaml
++++ b/corpus/romanus/generale/temporale/immaculati_cordis_beatae_mariae_virginis.yaml
+@@ -2,7 +2,8 @@ version: 1
+ category: 0
+ class: virgin
+ history:
+-  - mobile:
++  - from: 1969
++    mobile:
+       anchor: pascha
+       offset: 69
+     precedence: 12

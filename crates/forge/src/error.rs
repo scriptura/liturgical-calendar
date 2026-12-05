@@ -113,6 +113,12 @@ pub enum RegistryError {
     InvalidTemporalRange { from: u16, to: u16 },
     /// V2d — deux entrées history actives la même année
     TemporalOverlap,
+    /// Historique multi-entrées : `from` absent sur l'entrée `index`
+    /// (obligatoire dès qu'il y a plusieurs entrées, comme `composition.yaml`).
+    HistoryMissingFrom { slug: String, index: usize },
+    /// Historique multi-entrées : `from` de l'entrée `index` non strictement
+    /// supérieur au précédent (ordre du document).
+    HistoryPeriodsUnordered { slug: String, index: usize },
 }
 
 // ForgeError — enveloppe top-level
@@ -199,6 +205,18 @@ pub enum ForgeError {
         blocked_at: u16,
         year: u16,
     },
+    /// Lot 3d — postcondition de conservation : une célébration placée en
+    /// passe 1 n'apparaît pas exactement une fois (primaire ou secondaire,
+    /// à sa date naturelle ou à sa destination de transfert) dans le
+    /// calendrier résolu. `occurrences` : nombre trouvé (0 = perte
+    /// silencieuse, ≥ 2 = duplication). Seule exception : `Dominica` /
+    /// `Feria` de précédence < 6 évincées dans `elect` (attendues à 0).
+    CelebrationLost {
+        slug: String,
+        year: u16,
+        origin_doy: u16,
+        occurrences: usize,
+    },
     /// V9 — FeastID muté entre élection et packing (corruption pipeline).
     FeastIDMutated {
         slug: String,
@@ -258,6 +276,13 @@ pub enum ForgeError {
     /// typiquement un registre effectif (`category: None`). Détecté avant
     /// toute mutation ou écriture du lock.
     LegacyCategoryMissing {
+        slug: String,
+    },
+    /// Chemin legacy (`allocate_feast_ids`) : fête sans `scope` legacy,
+    /// typiquement un registre effectif (`scope: None`). Détecté dans la même
+    /// pré-passe que `LegacyCategoryMissing`, avant toute mutation ou écriture
+    /// du lock.
+    LegacyScopeMissing {
         slug: String,
     },
     /// Composante de FeastID hors plage (`scope > 2`, `category > 3`,

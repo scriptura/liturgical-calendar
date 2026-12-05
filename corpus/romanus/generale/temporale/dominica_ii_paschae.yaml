@@ -2,7 +2,8 @@ version: 1
 category: 0
 class: lord
 history:
-  - mobile:
+  - from: 1969
+    mobile:
       anchor: pascha
       offset: 7
     precedence: 2

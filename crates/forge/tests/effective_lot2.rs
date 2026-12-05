@@ -19,7 +19,7 @@ use liturgical_calendar_forge::effective::{
 };
 use liturgical_calendar_forge::ingestion::{SourceRegistry, load_source};
 use liturgical_calendar_forge::registry::{
-    Color, FeastRegistry, LiturgicalPeriod, Nature, Scope, Temporality, TransferDef,
+    Color, FeastRegistry, LiturgicalPeriod, Nature, Temporality, TransferDef,
 };
 
 // ---------------------------------------------------------------------------
@@ -335,7 +335,13 @@ fn reference_year_by_year_with_composition_changes() {
         epi.history[4].temporality,
         Some(Temporality::Fixed { .. })
     ));
-    assert_eq!(epi.scope, Scope::Diocesan("d".into()));
+    // Lot 3d : pas de scope effectif ; spécificité par segment.
+    assert_eq!(epi.scope, None);
+    // [g] 1969–1974 ; [g, c1, d] avec c1 1975–1999 ; d (position 2)
+    // 2000–2010 ; generale seule ensuite, y compris à travers le changement
+    // de chaîne de 2050 (position 0 inchangée : segment non coupé).
+    let spec: Vec<usize> = epi.history.iter().map(|e| e.specificity).collect();
+    assert_eq!(spec, vec![0, 1, 1, 2, 0]);
 
     let patroni = reg.get("patroni").unwrap();
     assert!(patroni.active_version_for(1974).is_none());

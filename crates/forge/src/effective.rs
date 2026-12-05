@@ -18,12 +18,15 @@
 //! - **Segmentation (sweep)** : points de rupture = bornes des époques et
 //!   bornes `from` / `to + 1` des entrées des sources qui définissent le slug.
 //!   Deux intervalles adjacents sont réunis si et seulement si leur ensemble
-//!   actif de couples `(SourceId, indice d'entrée)` est identique — jamais sur
-//!   la seule égalité des valeurs fusionnées.
+//!   actif de couples `(SourceId, indice d'entrée)` **et** leur spécificité
+//!   sont identiques — jamais sur la seule égalité des valeurs fusionnées.
+//! - **Spécificité** (Lot 3d, A5) : par segment, position dans la chaîne de
+//!   l'époque (`generale` = 0) de la source active la plus spécifique. Toute
+//!   entrée d'historique active contribue, même sans champ surchargé (D3d-2).
 //! - **Racine** : `class` immuable (déclarations explicites identiques
-//!   exigées) ; `category` fixée par la première source introductrice
-//!   (général → spécifique) ; `scope` technique dérivé de la source
-//!   contributrice la plus spécifique (provisoire jusqu'au Lot 3).
+//!   exigées). Ni `category` ni `scope` ne sont portés par le registre
+//!   effectif (`None`) : identité globale dans `identity.rs` (Lot 3b/3c),
+//!   spécificité par tranche (Lot 3d).
 //!
 //! # Responsabilités
 //!
@@ -34,13 +37,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::composition::{
-    CompositionError, CompositionGraph, SourceCategory, SourceId, YEAR_MAX, YEAR_MIN,
-};
+use crate::composition::{CompositionError, CompositionGraph, SourceId, YEAR_MAX, YEAR_MIN};
 use crate::error::{ForgeError, ParseError};
 use crate::ingestion::{SourceRegistry, load_source, validate_collides_targets};
 use crate::parsing::{SourceFeast, SourceHistoryEntry, validate_field_combination};
-use crate::registry::{FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass, Scope};
+use crate::registry::{FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass};
 
 // ---------------------------------------------------------------------------
 // Époques de composition
@@ -173,33 +174,6 @@ pub fn merge_effective(
 /// Couple actif : (source, indice de l'entrée dans `history` de la source).
 type Active<'a> = Vec<(&'a SourceId, usize)>;
 
-fn scope_rank(id: &SourceId) -> u8 {
-    match id.category() {
-        SourceCategory::Generale => 0,
-        SourceCategory::Conferentiarum => 1,
-        SourceCategory::Dioecesana | SourceCategory::Alia => 2,
-    }
-}
-
-/// Compartiment **provisoire de résolution** (`FeastDef.scope`, lu par
-/// `resolution.rs` pour V7b et §3.1) jusqu'à la spécificité par segment du
-/// Lot 3d. Ne participe pas à l'identité : le compartiment des FeastID est
-/// établi par l'univers global (`identity.rs`). Pour `alia/`, `Diocesan`
-/// n'est qu'un compartiment technique.
-fn technical_scope(id: &SourceId) -> Scope {
-    let slug = || {
-        id.as_str()
-            .split_once('/')
-            .map(|(_, s)| s.to_string())
-            .unwrap_or_default()
-    };
-    match id.category() {
-        SourceCategory::Generale => Scope::Universal,
-        SourceCategory::Conferentiarum => Scope::National(slug()),
-        SourceCategory::Dioecesana | SourceCategory::Alia => Scope::Diocesan(slug()),
-    }
-}
-
 fn merge_feast(
     slug: &str,
     epochs: &[CompositionEpoch],
@@ -283,29 +257,37 @@ fn merge_feast(
     }
     let cuts: Vec<u16> = cuts.into_iter().collect();
 
-    // Intervalles élémentaires → segments (réunion sur ensemble actif identique).
-    let mut segments: Vec<(u16, u16, Active<'_>)> = Vec::new();
+    // Intervalles élémentaires → segments. Réunion si ensemble actif ET
+    // spécificité identiques : une même source peut changer de position quand
+    // la chaîne change à ensemble actif constant (Lot 3d, E1).
+    let mut segments: Vec<(u16, u16, Active<'_>, usize)> = Vec::new();
     for w in cuts.windows(2) {
         let (from, to) = (w[0], w[1] - 1);
         let Some(epoch) = epochs.iter().find(|e| e.from <= from && from <= e.to) else {
             continue;
         };
-        let active: Active<'_> = epoch
-            .chain
-            .iter()
-            .filter_map(|id| {
-                history_in(id)?
-                    .iter()
-                    .position(|e| e.from <= from && from <= e.to)
-                    .map(|idx| (id, idx))
-            })
-            .collect();
+        let mut active: Active<'_> = Vec::new();
+        let mut specificity = 0usize;
+        for (position, id) in epoch.chain.iter().enumerate() {
+            let Some(idx) =
+                history_in(id).and_then(|h| h.iter().position(|e| e.from <= from && from <= e.to))
+            else {
+                continue;
+            };
+            active.push((id, idx));
+            // Chaîne ordonnée général → spécifique : la dernière source
+            // active est la plus spécifique (D3d-2 : toute entrée active
+            // contribue, même sans champ surchargé).
+            specificity = position;
+        }
         if active.is_empty() {
             continue;
         }
         match segments.last_mut() {
-            Some(last) if last.1 + 1 == from && last.2 == active => last.1 = to,
-            _ => segments.push((from, to, active)),
+            Some(last) if last.1 + 1 == from && last.2 == active && last.3 == specificity => {
+                last.1 = to
+            }
+            _ => segments.push((from, to, active, specificity)),
         }
     }
 
@@ -321,12 +303,11 @@ fn merge_feast(
         .into());
     };
 
-    // ── Fusion champ par champ, validation, scope ───────────────────────────
+    // ── Fusion champ par champ, validation ──────────────────────────────────
     let mut history: Vec<FeastHistoryEntry> = Vec::with_capacity(segments.len());
-    let mut scope_src: Option<&SourceId> = None;
 
-    for (from, to, active) in &segments {
-        let (from, to) = (*from, *to);
+    for (from, to, active, specificity) in &segments {
+        let (from, to, specificity) = (*from, *to, *specificity);
         let mut temporality = None;
         let mut precedence = None;
         let mut nature = None;
@@ -382,17 +363,6 @@ fn merge_feast(
         // V-Natura-Memoria / V-Vigilia rejouées sur les valeurs fusionnées.
         validate_field_combination(slug, from, Some(precedence), Some(&nature), has_vigil_mass)?;
 
-        // Scope technique (arbitrage Lot 2, Q2) : rang maximal parmi les
-        // sources contributrices ; à rang égal, la première chronologiquement
-        // puis, dans une même époque, la première dans l'ordre de la chaîne
-        // (général → spécifique). Comparaison stricte : une source de même
-        // rang rencontrée plus tard ne remplace jamais la valeur retenue.
-        for &(id, _) in active {
-            if scope_src.is_none_or(|s| scope_rank(id) > scope_rank(s)) {
-                scope_src = Some(id);
-            }
-        }
-
         history.push(FeastHistoryEntry {
             from,
             to,
@@ -403,14 +373,13 @@ fn merge_feast(
             period,
             has_vigil_mass,
             transfers,
+            specificity,
         });
     }
 
-    let scope = technical_scope(scope_src.expect("au moins un segment"));
-
     Ok(Some(FeastDef {
         slug: slug.to_string(),
-        scope,
+        scope: None,
         category: None,
         class: Some(class),
         history,
@@ -466,6 +435,11 @@ mod tests {
         def.history.iter().map(|e| (e.from, e.to)).collect()
     }
 
+    /// Spécificité de chaque segment (Lot 3d).
+    fn spec(def: &FeastDef) -> Vec<usize> {
+        def.history.iter().map(|e| e.specificity).collect()
+    }
+
     /// Precedence YAML (1–13) → interne.
     fn p(yaml: u8) -> Option<u8> {
         Some(yaml - 1)
@@ -511,7 +485,9 @@ history:
         let reg = merge_effective(&whole(&[G]), &srcs).unwrap();
         let f = reg.get("iosephi").unwrap();
         assert_eq!(bounds(f), vec![(1969, 2007), (2008, 2399)]);
-        assert_eq!(f.scope, Scope::Universal);
+        // Lot 3d : pas de scope effectif ; `generale` = position 0.
+        assert_eq!(f.scope, None);
+        assert_eq!(spec(f), vec![0, 0]);
         // Lot 3c : le registre effectif ne porte pas de catégorie.
         assert_eq!(f.category, None);
         assert_eq!(f.history[0].transfers.len(), 1);
@@ -536,7 +512,8 @@ history:
         ); // G
         let f = reg.get("s").unwrap();
         assert_eq!(f.category, None, "catégorie : univers global (Lot 3c)");
-        assert_eq!(f.scope, Scope::Diocesan("d".into()));
+        assert_eq!(f.scope, None);
+        assert_eq!(spec(f), vec![2], "D en position 2 de [G, C, D]");
     }
 
     #[test]
@@ -553,10 +530,11 @@ history:
 "#;
         let srcs = sources(&[(G, &[("g_only", FULL_G)]), (D, &[("local", local)])]);
         let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
-        assert_eq!(reg.get("g_only").unwrap().scope, Scope::Universal);
+        assert_eq!(spec(reg.get("g_only").unwrap()), vec![0]);
         let l = reg.get("local").unwrap();
         assert_eq!(l.category, None);
-        assert_eq!(l.scope, Scope::Diocesan("d".into()));
+        assert_eq!(l.scope, None);
+        assert_eq!(spec(l), vec![1], "D en position 1 de [G, D]");
         assert_eq!(bounds(l), vec![(1969, 2399)]);
     }
 
@@ -844,7 +822,7 @@ history:
             Some(Temporality::Mobile { .. })
         ));
         assert_eq!(epi.history[1].precedence, p(2), "hérité de generale");
-        assert_eq!(epi.scope, Scope::National("c".into()));
+        assert_eq!(spec(epi), vec![0, 1], "C contribue à partir de 1970");
 
         let ben = reg.get("ben").unwrap();
         assert_eq!(bounds(ben), vec![(1969, 1969), (1970, 2399)]);
@@ -854,10 +832,11 @@ history:
             Some(Temporality::Fixed { month: 5, day: 1 })
         );
 
-        // Aucune coupure en 1970 : ensemble actif inchangé pour ce slug.
+        // Aucune coupure en 1970 : ensemble actif et spécificité (G en
+        // position 0 dans les deux chaînes) inchangés pour ce slug.
         let adal = reg.get("adal").unwrap();
         assert_eq!(bounds(adal), vec![(1996, 2399)]);
-        assert_eq!(adal.scope, Scope::Universal);
+        assert_eq!(spec(adal), vec![0]);
     }
 
     #[test]
@@ -989,7 +968,7 @@ history:
             .clone();
         assert_eq!(f.category, None);
         // Le delta sans historique ne contribue à aucun segment.
-        assert_eq!(f.scope, Scope::Universal);
+        assert_eq!(spec(&f), vec![0]);
     }
 
     #[test]
@@ -1102,37 +1081,66 @@ history:
         ));
     }
 
-    // ── Scope technique provisoire ──────────────────────────────────────────
+    // ── Spécificité par segment (Lot 3d, A5) ────────────────────────────────
 
+    /// Remplace `scope_is_most_specific_contributor_over_whole_range` : la
+    /// spécificité n'est plus le maximum sur toute la plage mais la position
+    /// du contributeur le plus spécifique de chaque segment (E2).
     #[test]
-    fn technical_scope_mapping() {
-        assert_eq!(technical_scope(&sid(G)), Scope::Universal);
-        assert_eq!(technical_scope(&sid(C)), Scope::National("c".into()));
-        assert_eq!(technical_scope(&sid(D)), Scope::Diocesan("d".into()));
-        assert_eq!(technical_scope(&sid("alia/z")), Scope::Diocesan("z".into()));
-    }
-
-    #[test]
-    fn scope_is_most_specific_contributor_over_whole_range() {
-        // D ne contribue qu'en 2050–2060 : scope Diocesan pour tout le slug.
+    fn specificity_is_per_segment_max_chain_position() {
         let d =
             "version: 1\ncategory: 1\nhistory:\n  - from: 2050\n    to: 2060\n    color: rubeus\n";
-        let srcs = sources(&[(G, &[("f", FULL_G)]), (D, &[("f", d)])]);
-        let f = merge_effective(&whole(&[G, D]), &srcs)
+        let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("f", d)])]);
+        let f = merge_effective(&whole(&[G, C, D]), &srcs)
             .unwrap()
             .get("f")
             .unwrap()
             .clone();
-        assert_eq!(f.scope, Scope::Diocesan("d".into()));
         assert_eq!(bounds(&f), vec![(1969, 2049), (2050, 2060), (2061, 2399)]);
+        assert_eq!(
+            spec(&f),
+            vec![0, 2, 0],
+            "D (position 2) seulement en 2050–2060"
+        );
+        assert_eq!(f.scope, None);
     }
 
-    /// Q2 — même rang à des époques différentes : la première
-    /// chronologiquement est conservée.
+    /// E1 — la chaîne change sans que l'ensemble actif du slug change : la
+    /// position de D passe de 1 à 2 ; le segment est coupé.
     #[test]
-    fn scope_same_rank_across_epochs_first_chronologically() {
-        let c2 = "conferentiarum/c2";
+    fn chain_change_shifts_position_and_splits_segment() {
         let delta = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
+        let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("f", delta)])]);
+        let epochs = vec![ep(1969, 1999, &[G, D]), ep(2000, 2399, &[G, C, D])];
+        let f = merge_effective(&epochs, &srcs)
+            .unwrap()
+            .get("f")
+            .unwrap()
+            .clone();
+        assert_eq!(bounds(&f), vec![(1969, 1999), (2000, 2399)]);
+        assert_eq!(spec(&f), vec![1, 2]);
+        // Valeurs fusionnées identiques : seule la spécificité justifie la coupure.
+        assert_eq!(f.history[0].color, f.history[1].color);
+    }
+
+    /// E4 — remplace `technical_scope_mapping` et `scope_same_rank_*` : deux
+    /// sources de même catégorie ont des spécificités distinctes, données par
+    /// leur position dans la chaîne (jamais par leur catégorie).
+    #[test]
+    fn same_category_sources_have_distinct_specificity() {
+        let d2 = "dioecesana/d2";
+        let delta = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
+        let srcs = sources(&[
+            (G, &[("f", FULL_G), ("g", FULL_G)]),
+            (D, &[("f", delta)]),
+            (d2, &[("g", delta)]),
+        ]);
+        let reg = merge_effective(&whole(&[G, D, d2]), &srcs).unwrap();
+        assert_eq!(spec(reg.get("f").unwrap()), vec![1]);
+        assert_eq!(spec(reg.get("g").unwrap()), vec![2]);
+
+        // Même catégorie à des époques différentes : position de l'époque.
+        let c2 = "conferentiarum/c2";
         let srcs = sources(&[
             (G, &[("f", FULL_G)]),
             (C, &[("f", delta)]),
@@ -1145,26 +1153,38 @@ history:
             .get("f")
             .unwrap()
             .clone();
-        assert_eq!(f.scope, Scope::National("c".into()));
+        assert_eq!(spec(&f), vec![1, 1]);
+        assert_eq!(
+            bounds(&f),
+            vec![(1969, 1999), (2000, 2399)],
+            "sources actives différentes"
+        );
     }
 
-    /// Q2 — même rang dans une même époque : ordre de la chaîne,
-    /// général → spécifique (la première rencontrée est conservée).
+    /// D3d-2 — une entrée active sans aucun champ surchargé contribue.
     #[test]
-    fn scope_same_rank_within_epoch_follows_chain_order() {
-        let alia = "alia/x";
-        let delta = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
-        let srcs = sources(&[
-            (G, &[("f", FULL_G)]),
-            (alia, &[("f", delta)]),
-            (D, &[("f", delta)]),
-        ]);
-        let f = merge_effective(&whole(&[G, alia, D]), &srcs)
+    fn empty_local_entry_counts_as_contribution() {
+        let empty = "version: 1\ncategory: 1\nhistory:\n  - from: 1990\n";
+        let srcs = sources(&[(G, &[("f", FULL_G)]), (D, &[("f", empty)])]);
+        let f = merge_effective(&whole(&[G, D]), &srcs)
             .unwrap()
             .get("f")
             .unwrap()
             .clone();
-        assert_eq!(f.scope, Scope::Diocesan("x".into()));
+        assert_eq!(bounds(&f), vec![(1969, 1989), (1990, 2399)]);
+        assert_eq!(spec(&f), vec![0, 1]);
+        assert_eq!(
+            f.history[0].color, f.history[1].color,
+            "aucune valeur surchargée"
+        );
+    }
+
+    /// D3d-3 — aucun scope dans le registre effectif.
+    #[test]
+    fn effective_registry_has_no_scope() {
+        let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("l", FULL_G)])]);
+        let reg = merge_effective(&whole(&[G, C, D]), &srcs).unwrap();
+        assert!(reg.iter().all(|f| f.scope.is_none()));
     }
 
     // ── Q1 — stabilité de category entre époques (règles 1 à 3) ─────────────

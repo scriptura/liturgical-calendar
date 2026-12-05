@@ -127,6 +127,27 @@ pub struct FeastHistoryEntry {
     pub has_vigil_mass: bool,
     /// Règles de transfert scoped à cette tranche temporelle (vide si absent dans le YAML)
     pub transfers: Vec<TransferDef>,
+    /// Spécificité de la source effective de la tranche (Lot 3d, A5) — 3ᵉ
+    /// critère de résolution après `precedence` et `class`, et critère de
+    /// V7b / §3.1. Plus grand = plus spécifique.
+    ///
+    /// - registre effectif : position, dans la chaîne de composition de
+    ///   l'époque du segment (`generale` = 0), de la source active la plus
+    ///   spécifique. Valeur **relative au couple cible/année**, jamais une
+    ///   donnée d'identité ;
+    /// - chemin legacy : rang historique de `Scope` ([`legacy_specificity`]).
+    pub specificity: usize,
+}
+
+/// Spécificité du chemin **legacy** : rang historique de `Scope`
+/// (`Universal` 0, `National` 1, `Diocesan` 2). Jamais utilisée par le
+/// registre effectif (D3d-4).
+pub fn legacy_specificity(scope: &Scope) -> usize {
+    match scope {
+        Scope::Universal => 0,
+        Scope::National(_) => 1,
+        Scope::Diocesan(_) => 2,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -136,12 +157,14 @@ pub struct FeastHistoryEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeastDef {
     pub slug: String,
-    /// Donnée technique **provisoire** de résolution (Lot 3c) : alimente
-    /// `PlacedFeast.scope_bits` dans `resolution.rs` (V7b, §3.1) jusqu'à son
-    /// remplacement par la spécificité effective par segment (Lot 3d).
-    /// Ne participe pas à l'identité globale ni à l'allocation globale des
-    /// FeastID (`identity.rs`).
-    pub scope: Scope,
+    /// Scope **legacy** (Lot 3d, D3d-3) :
+    ///
+    /// - `Some` : registre du chemin legacy (`parse_feast_from_yaml`) ; seule
+    ///   entrée de `allocate_feast_ids` (compartiment legacy du FeastID) ;
+    /// - `None` : registre effectif (`effective.rs`). Ni la résolution ni le
+    ///   chemin effectif ne lisent ce champ ; la spécificité est portée par
+    ///   chaque tranche (`FeastHistoryEntry::specificity`).
+    pub scope: Option<Scope>,
     /// Catégorie **legacy** (0 = temporale universel, 1 = sanctorale, …).
     ///
     /// - `Some` : registre du chemin legacy (`parse_feast_from_yaml`), seule
@@ -217,7 +240,9 @@ impl FeastRegistry {
     /// - `history`     : remplace si le delta en fournit une (non-vide).
     /// - `class`       : delta prime si `Some` — None = héritage de l'universale.
     /// - `id`          : delta prime si `Some`.
-    /// - `scope`       : toujours celui du delta (plus local).
+    /// - `scope`       : toujours celui du delta (plus local) ; la spécificité
+    ///   legacy de toutes les tranches résultantes est recalculée depuis ce
+    ///   scope (comportement historique de `scope_bits`, D3d-4).
     ///
     /// Lot 2 : la temporalité legacy (bloc racine du YAML) est recopiée
     /// uniformément dans chaque tranche par `parse_feast_from_yaml`. Le merge
@@ -242,6 +267,10 @@ impl FeastRegistry {
                 }
                 if delta.class.is_some() {
                     existing.class = delta.class;
+                }
+                let specificity = delta.scope.as_ref().map_or(0, legacy_specificity);
+                for entry in &mut existing.history {
+                    entry.specificity = specificity;
                 }
                 existing.scope = delta.scope;
             }

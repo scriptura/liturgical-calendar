@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-04 02:24:01
+**Généré le:** 2026-12-05 15:27:20
 
 ## Racine du Workspace
 
@@ -44,13 +44,34 @@
 │   │   │   ├── resolution.rs
 │   │   │   └── variant_lock.rs
 │   │   ├── tests
+│   │   │   ├── fixtures
+│   │   │   │   └── lot3d_rite
+│   │   │   │       ├── conferentiarum
+│   │   │   │       │   └── galliae
+│   │   │   │       │       └── temporale
+│   │   │   │       │           ├── in_epiphania_domini.yaml
+│   │   │   │       │           └── sanctissimi_corporis_et_sanguinis_christi.yaml
+│   │   │   │       └── generale
+│   │   │   │           ├── sanctorale
+│   │   │   │           │   ├── 01
+│   │   │   │           │   │   ├── ioannis_bosco.yaml
+│   │   │   │           │   │   └── sanctissimi_nominis_iesu.yaml
+│   │   │   │           │   └── 06
+│   │   │   │           │       └── in_nativitate_ioannis_baptistae.yaml
+│   │   │   │           └── temporale
+│   │   │   │               ├── dominica_ii_post_nativitatem.yaml
+│   │   │   │               ├── dominica_iv_per_annum.yaml
+│   │   │   │               ├── in_epiphania_domini.yaml
+│   │   │   │               ├── sacratissimi_cordis_iesu.yaml
+│   │   │   │               └── sanctissimi_corporis_et_sanguinis_christi.yaml
 │   │   │   ├── cli_lot0.rs
 │   │   │   ├── composition_lot1.rs
 │   │   │   ├── conformity_2025.rs
 │   │   │   ├── effective_lot2.rs
 │   │   │   ├── full_range.rs
 │   │   │   ├── identity_lot3.rs
-│   │   │   └── kal_read_integration.rs
+│   │   │   ├── kal_read_integration.rs
+│   │   │   └── resolution_lot3.rs
 │   │   ├── Cargo.toml
 │   │   └── README.md
 │   └── liturgical-calendar
@@ -68,9 +89,11 @@
 ├── Cargo.toml
 ├── README.md
 ├── calendar_md.sh
+├── corpus-history-from-1969.patch
+├── forge-lot-3d-rev.patch
 └── rust-toolchain.toml
 
-12 directories, 52 files
+22 directories, 65 files
 ```
 
 ## Documentation du projet

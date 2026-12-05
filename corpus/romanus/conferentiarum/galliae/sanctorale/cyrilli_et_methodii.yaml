@@ -1,7 +1,8 @@
 version: 1
 category: 3
 history:
-  - to: 1980
+  - from: 1969
+    to: 1980
     precedence: 8
     nature: festum
     color: albus

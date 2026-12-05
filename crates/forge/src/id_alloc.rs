@@ -20,9 +20,10 @@ fn scope_to_bits(scope: &Scope) -> u8 {
 
 /// Allocation **legacy**, par cible (chemin `compile()` / CLI).
 ///
-/// Exige une catégorie legacy (`Some`) pour chaque fête : un registre
-/// effectif (`category: None`) est refusé par `LegacyCategoryMissing` avant
-/// tout tombstoning, toute allocation et toute écriture du lock. Les registres
+/// Exige une catégorie et un scope legacy (`Some`) pour chaque fête : un
+/// registre effectif (`category: None`, `scope: None`) est refusé par
+/// `LegacyCategoryMissing` / `LegacyScopeMissing` avant tout tombstoning,
+/// toute allocation et toute écriture du lock. Les registres
 /// effectifs reçoivent leurs IDs de `identity::FeastIdTable::ids_for`.
 ///
 /// Tombstone les slugs absents du registre reçu : à ne pas exécuter sur un
@@ -32,11 +33,20 @@ pub fn allocate_feast_ids(
     lock: &mut FeastRegistryLock,
     lock_path: &Path,
 ) -> Result<BTreeMap<String, u16>, ForgeError> {
-    // Pré-passe : aucune mutation tant qu'une catégorie legacy manque.
-    if let Some(feast) = registry.iter().find(|f| f.category.is_none()) {
-        return Err(ForgeError::LegacyCategoryMissing {
-            slug: feast.slug.clone(),
-        });
+    // Pré-passe transactionnelle : aucune mutation du lock, aucun tombstoning,
+    // aucune allocation ni écriture tant qu'une précondition legacy manque.
+    // Premier slug fautif en ordre lexicographique ; catégorie avant scope.
+    for feast in registry.iter() {
+        if feast.category.is_none() {
+            return Err(ForgeError::LegacyCategoryMissing {
+                slug: feast.slug.clone(),
+            });
+        }
+        if feast.scope.is_none() {
+            return Err(ForgeError::LegacyScopeMissing {
+                slug: feast.slug.clone(),
+            });
+        }
     }
 
     let mut id_map: BTreeMap<String, u16> = BTreeMap::new();
@@ -62,7 +72,8 @@ pub fn allocate_feast_ids(
             id_map.insert(slug.clone(), revived);
         } else {
             // Nouveau slug — allocation monotone dans (scope, category).
-            let scope_bits = scope_to_bits(&feast.scope); // 0=Universal, 1=National, 2=Diocesan
+            let scope = feast.scope.as_ref().expect("vérifié par la pré-passe");
+            let scope_bits = scope_to_bits(scope); // 0=Universal, 1=National, 2=Diocesan
             let category = feast.category.expect("vérifié par la pré-passe");
             let next = lock.allocate_new(slug, scope_bits, category)?;
             id_map.insert(slug.clone(), next);
@@ -85,7 +96,7 @@ mod tests {
     fn feast(slug: &str, category: u8) -> FeastDef {
         FeastDef {
             slug: slug.to_string(),
-            scope: Scope::Universal,
+            scope: Some(Scope::Universal),
             category: Some(category),
             class: None,
             history: Vec::new(),
@@ -243,5 +254,88 @@ mod tests {
         assert!(allocate_feast_ids(&effective_like(&["a"]), &mut lock, &t.path()).is_err());
         assert_eq!(lock, before, "aucun tombstone en mémoire");
         assert!(t.lock().tombstones.is_empty(), "aucun tombstone écrit");
+    }
+
+    // ── Lot 3d (D3d-3) : précondition `scope` legacy ─────────────────────────
+
+    /// Registre legacy auquel s'ajoute `eff` : catégorie présente, scope absent.
+    fn scope_missing_like(slugs: &[&str]) -> FeastRegistry {
+        let mut r = registry(slugs);
+        let mut f = feast("eff", 1);
+        f.scope = None;
+        r.insert(f);
+        r
+    }
+
+    #[test]
+    fn legacy_allocation_rejects_missing_scope_without_writing_lock() {
+        // Lock absent : il n'est pas créé ; lock en mémoire inchangé.
+        let t = TempLock::new("missing_scope_absent");
+        let mut lock = FeastRegistryLock::default();
+        let err =
+            allocate_feast_ids(&scope_missing_like(&["a"]), &mut lock, &t.path()).unwrap_err();
+        assert!(matches!(err, ForgeError::LegacyScopeMissing { slug } if slug == "eff"));
+        assert!(!t.path().exists());
+        assert_eq!(lock, FeastRegistryLock::default());
+
+        // Lock existant : octets inchangés, lock en mémoire inchangé.
+        let t = TempLock::new("missing_scope_existing");
+        t.build(&["a", "b"]);
+        let before = std::fs::read(t.path()).unwrap();
+        let mut lock = t.lock();
+        let mem_before = lock.clone();
+        assert!(matches!(
+            allocate_feast_ids(&scope_missing_like(&["a", "b"]), &mut lock, &t.path()),
+            Err(ForgeError::LegacyScopeMissing { .. })
+        ));
+        assert_eq!(std::fs::read(t.path()).unwrap(), before);
+        assert_eq!(lock, mem_before);
+    }
+
+    #[test]
+    fn legacy_scope_check_precedes_tombstoning() {
+        // `b` est absent du registre : sans la pré-passe, il serait tombstoné.
+        let t = TempLock::new("missing_scope_tombstone");
+        t.build(&["a", "b"]);
+        let mut lock = t.lock();
+        let before = lock.clone();
+        assert!(allocate_feast_ids(&scope_missing_like(&["a"]), &mut lock, &t.path()).is_err());
+        assert_eq!(lock, before, "aucun tombstone en mémoire");
+        assert!(t.lock().tombstones.is_empty(), "aucun tombstone écrit");
+    }
+
+    /// Ordre de la pré-passe : premier slug fautif en ordre lexicographique ;
+    /// pour un même slug, la catégorie avant le scope.
+    #[test]
+    fn legacy_precheck_order_is_deterministic() {
+        let mut lock = FeastRegistryLock::default();
+        let path = std::path::Path::new("/nonexistent/lot3d/never_written.lock");
+
+        // Même slug, les deux manquent : catégorie d'abord.
+        let mut r = registry(&["a"]);
+        let mut both = feast("m", 1);
+        both.category = None;
+        both.scope = None;
+        r.insert(both);
+        assert!(matches!(
+            allocate_feast_ids(&r, &mut lock, path),
+            Err(ForgeError::LegacyCategoryMissing { slug }) if slug == "m"
+        ));
+
+        // Slugs différents : le premier en ordre lexicographique, quel que
+        // soit le type de précondition manquante.
+        let mut r = registry(&["a"]);
+        let mut scope_first = feast("b_scope", 1);
+        scope_first.scope = None;
+        let mut cat_later = feast("c_category", 1);
+        cat_later.category = None;
+        r.insert(cat_later);
+        r.insert(scope_first);
+        assert!(matches!(
+            allocate_feast_ids(&r, &mut lock, path),
+            Err(ForgeError::LegacyScopeMissing { slug }) if slug == "b_scope"
+        ));
+        assert!(!path.exists());
+        assert_eq!(lock, FeastRegistryLock::default());
     }
 }

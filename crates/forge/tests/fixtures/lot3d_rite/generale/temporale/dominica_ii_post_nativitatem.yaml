@@ -1,0 +1,10 @@
+version: 1
+category: 0
+class: lord
+history:
+  - mobile:
+      anchor: epiphania
+      offset: -7
+    precedence: 6
+    nature: dominica
+    color: albus

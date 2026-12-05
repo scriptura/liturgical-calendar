@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use crate::error::{ForgeError, ParseError, RegistryError};
 use crate::registry::{
     Color, FeastDef, FeastHistoryEntry, LiturgicalClass, LiturgicalPeriod, Nature, Scope,
-    Temporality, TransferDef, TransferTarget,
+    Temporality, TransferDef, TransferTarget, legacy_specificity,
 };
 
 // ---------------------------------------------------------------------------
@@ -304,6 +304,75 @@ fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, F
 }
 
 // ---------------------------------------------------------------------------
+// Bornes d'historique — modèle temporel uniforme (célébrations et
+// `composition.yaml`, voir `composition::parse_composition`)
+// ---------------------------------------------------------------------------
+
+/// Résout les bornes inclusives `(from, to)` d'un historique, dans l'ordre du
+/// document. Fonction pure partagée par `parse_source_feast` et
+/// `parse_history`.
+///
+/// - `from` : absent ⇒ 1969 si l'historique a une seule entrée ; obligatoire
+///   sinon (`HistoryMissingFrom`) ; strictement croissant
+///   (`HistoryPeriodsUnordered`).
+/// - `to` : absent ⇒ `from` suivant − 1, ou 2399 sur la dernière entrée ;
+///   explicite ⇒ respecté, mais `to ≥ from` suivant est un chevauchement
+///   (`TemporalOverlap`). Les lacunes sont autorisées.
+/// - Domaine [1969, 2399] et `from ≤ to` (`InvalidTemporalRange`).
+pub(crate) fn resolve_history_bounds(
+    slug: &str,
+    raw: &[(Option<u16>, Option<u16>)],
+) -> Result<Vec<(u16, u16)>, ForgeError> {
+    const MIN: u16 = 1969;
+    const MAX: u16 = 2399;
+    let single = raw.len() == 1;
+
+    // Passe 1 : `from`, domaine, ordre strict.
+    let mut froms: Vec<u16> = Vec::with_capacity(raw.len());
+    for (index, &(from, to)) in raw.iter().enumerate() {
+        let from = match (from, single) {
+            (Some(f), _) => f,
+            (None, true) => MIN,
+            (None, false) => {
+                return Err(RegistryError::HistoryMissingFrom {
+                    slug: slug.to_string(),
+                    index,
+                }
+                .into());
+            }
+        };
+        let to_check = to.unwrap_or(MAX);
+        if !(MIN..=MAX).contains(&from) || to_check > MAX || from > to_check {
+            return Err(RegistryError::InvalidTemporalRange { from, to: to_check }.into());
+        }
+        if froms.last().is_some_and(|&prev| from <= prev) {
+            return Err(RegistryError::HistoryPeriodsUnordered {
+                slug: slug.to_string(),
+                index,
+            }
+            .into());
+        }
+        froms.push(from);
+    }
+
+    // Passe 2 : `to` inféré, ouvert ou explicite ; chevauchement.
+    let mut bounds: Vec<(u16, u16)> = Vec::with_capacity(raw.len());
+    for (index, &(_, to)) in raw.iter().enumerate() {
+        let next = froms.get(index + 1).copied();
+        let to = match (to, next) {
+            (Some(to), Some(next)) if to >= next => {
+                return Err(RegistryError::TemporalOverlap.into());
+            }
+            (Some(to), _) => to,
+            (None, Some(next)) => next - 1,
+            (None, None) => MAX,
+        };
+        bounds.push((froms[index], to));
+    }
+    Ok(bounds)
+}
+
+// ---------------------------------------------------------------------------
 // Parsing history (V2-Bis, V3b, V2d, V5, V-Natura-Memoria, V-Vigilia)
 // ---------------------------------------------------------------------------
 
@@ -311,18 +380,15 @@ fn parse_history(
     slug: &str,
     entries: &[YamlHistoryEntry],
     temporality: Option<Temporality>,
+    specificity: usize,
 ) -> Result<Vec<FeastHistoryEntry>, ForgeError> {
     let mut result: Vec<FeastHistoryEntry> = Vec::with_capacity(entries.len());
 
-    for entry in entries {
-        let from = entry.from.unwrap_or(1969);
-        let to = entry.to.unwrap_or(2399);
+    // V3b / V2d — bornes (modèle temporel uniforme).
+    let raw: Vec<(Option<u16>, Option<u16>)> = entries.iter().map(|e| (e.from, e.to)).collect();
+    let bounds = resolve_history_bounds(slug, &raw)?;
 
-        // V3b — plages temporelles
-        if from < 1969 || to > 2399 || from > to {
-            return Err(RegistryError::InvalidTemporalRange { from, to }.into());
-        }
-
+    for (entry, &(from, to)) in entries.iter().zip(&bounds) {
         let precedence = entry.precedence; // Option<u8> — transmis tel quel
 
         // V2-Bis — garanti par deserialize_precedence_opt (domaine 0–12 interne).
@@ -359,29 +425,11 @@ fn parse_history(
             period,
             has_vigil_mass,
             transfers,
+            specificity,
         });
     }
 
-    // V2d — chevauchement temporel : tri par `from`, détection intervalle
-    check_temporal_overlap(slug, &result)?;
-
     Ok(result)
-}
-
-fn check_temporal_overlap(slug: &str, entries: &[FeastHistoryEntry]) -> Result<(), ForgeError> {
-    let mut sorted: Vec<&FeastHistoryEntry> = entries.iter().collect();
-    sorted.sort_by_key(|e| e.from);
-    for i in 1..sorted.len() {
-        if sorted[i].from <= sorted[i - 1].to {
-            eprintln!(
-                "[DEBUG] TemporalOverlap : slug={slug}  from[i]={} <= to[i-1]={}",
-                sorted[i].from,
-                sorted[i - 1].to
-            );
-            return Err(RegistryError::TemporalOverlap.into());
-        }
-    }
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -578,11 +626,12 @@ pub fn parse_feast_from_yaml(
         .into());
     }
 
-    let history = parse_history(slug, &yaml.history, temporality)?;
+    // Lot 3d (D3d-4) : spécificité legacy = rang historique du scope.
+    let history = parse_history(slug, &yaml.history, temporality, legacy_specificity(&scope))?;
 
     Ok(FeastDef {
         slug: slug.to_string(),
-        scope,
+        scope: Some(scope),
         category: Some(yaml.category),
         class,
         history,
@@ -725,12 +774,11 @@ pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, Forg
         }
         Some(entries) => {
             let mut out: Vec<SourceHistoryEntry> = Vec::with_capacity(entries.len());
-            for e in &entries {
-                let from = e.from.unwrap_or(1969);
-                let to = e.to.unwrap_or(2399);
-                if from < 1969 || to > 2399 || from > to {
-                    return Err(RegistryError::InvalidTemporalRange { from, to }.into());
-                }
+            // V3b / V2d — bornes (modèle temporel uniforme).
+            let raw: Vec<(Option<u16>, Option<u16>)> =
+                entries.iter().map(|e| (e.from, e.to)).collect();
+            let bounds = resolve_history_bounds(slug, &raw)?;
+            for (e, &(from, to)) in entries.iter().zip(&bounds) {
                 let temporality =
                     parse_entry_temporality(slug, e.date.as_ref(), e.mobile.as_ref())?;
                 let nature = e.nature.as_deref().map(parse_nature).transpose()?;
@@ -759,12 +807,6 @@ pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, Forg
                     has_vigil_mass: e.has_vigil_mass,
                     transfers,
                 });
-            }
-            // V2d — chevauchement
-            let mut ranges: Vec<(u16, u16)> = out.iter().map(|e| (e.from, e.to)).collect();
-            ranges.sort_unstable();
-            if ranges.windows(2).any(|w| w[1].0 <= w[0].1) {
-                return Err(RegistryError::TemporalOverlap.into());
             }
             Some(out)
         }
@@ -891,6 +933,42 @@ history:
             matches!(&err, ForgeError::Parse(ParseError::MalformedYaml(m)) if m.contains("id")),
             "{err:?}"
         );
+    }
+
+    /// Lot 3d (D3d-4) : spécificité legacy = rang historique de `Scope`
+    /// (0, 1, 2), propagée à toutes les tranches au merge legacy comme l'est
+    /// le scope du delta.
+    #[test]
+    fn legacy_specificity_is_scope_rank() {
+        let two = "version: 1\ncategory: 1\ndate:\n  month: 5\n  day: 1\nhistory:\n  - from: 1969\n    to: 1999\n    precedence: 10\n    nature: memoria\n    color: albus\n  - from: 2000\n    precedence: 10\n    nature: memoria\n    color: albus\n";
+        let spec = |d: &FeastDef| d.history.iter().map(|e| e.specificity).collect::<Vec<_>>();
+        let u = parse_feast_from_yaml("s", Scope::Universal, two).unwrap();
+        let n = parse_feast_from_yaml("s", Scope::National("fr".into()), two).unwrap();
+        let d = parse_feast_from_yaml("s", Scope::Diocesan("x".into()), two).unwrap();
+        assert_eq!(
+            (spec(&u), spec(&n), spec(&d)),
+            (vec![0, 0], vec![1, 1], vec![2, 2])
+        );
+        assert_eq!(u.scope, Some(Scope::Universal));
+
+        // Delta avec historique : remplace l'historique, spécificité du delta.
+        let mut reg = crate::registry::FeastRegistry::new();
+        reg.insert(u.clone());
+        reg.merge(d);
+        let m = reg.get("s").unwrap();
+        assert_eq!(spec(m), vec![2, 2]);
+        assert_eq!(m.scope, Some(Scope::Diocesan("x".into())));
+
+        // Delta sans historique : historique hérité, spécificité recalculée
+        // depuis le scope du delta (comportement historique de `scope_bits`).
+        let mut reg = crate::registry::FeastRegistry::new();
+        reg.insert(u);
+        let mut delta = n;
+        delta.history.clear();
+        reg.merge(delta);
+        let m = reg.get("s").unwrap();
+        assert_eq!(spec(m), vec![1, 1]);
+        assert_eq!(m.scope, Some(Scope::National("fr".into())));
     }
 
     /// La valeur limite basse YAML 1 (→ 0 interne) doit être acceptée.
@@ -1655,7 +1733,8 @@ history:
 
     #[test]
     fn v1_overlap_rejected() {
-        let yaml = "version: 1\ncategory: 1\nhistory:\n  - to: 2000\n  - from: 2000\n";
+        let yaml =
+            "version: 1\ncategory: 1\nhistory:\n  - from: 1969\n    to: 2000\n  - from: 2000\n";
         let err = parse_source_feast("x", yaml).unwrap_err();
         assert!(matches!(
             err,
@@ -1689,6 +1768,191 @@ history:
         assert!(matches!(
             err,
             ForgeError::Parse(ParseError::InvalidSlugSyntax(_))
+        ));
+    }
+
+    // ── Lot 3d — modèle temporel uniforme `from`/`to` (célébrations) ──────────
+
+    /// Issue normalisée d'un parseur : bornes ou nature de l'erreur.
+    #[derive(Debug, PartialEq)]
+    enum Bounds {
+        Ok(Vec<(u16, u16)>),
+        Missing(usize),
+        Unordered(usize),
+        Overlap,
+        Range,
+    }
+
+    fn classify(r: Result<Vec<(u16, u16)>, ForgeError>) -> Bounds {
+        match r {
+            Ok(b) => Bounds::Ok(b),
+            Err(ForgeError::Registry(RegistryError::HistoryMissingFrom { index, .. })) => {
+                Bounds::Missing(index)
+            }
+            Err(ForgeError::Registry(RegistryError::HistoryPeriodsUnordered { index, .. })) => {
+                Bounds::Unordered(index)
+            }
+            Err(ForgeError::Registry(RegistryError::TemporalOverlap)) => Bounds::Overlap,
+            Err(ForgeError::Registry(RegistryError::InvalidTemporalRange { .. })) => Bounds::Range,
+            Err(e) => panic!("erreur inattendue : {e:?}"),
+        }
+    }
+
+    fn entries_yaml(raw: &[(Option<u16>, Option<u16>)]) -> String {
+        let mut y = String::new();
+        for (from, to) in raw {
+            y.push_str("  - precedence: 10\n    nature: memoria\n    color: albus\n");
+            if let Some(f) = from {
+                y.push_str(&format!("    from: {f}\n"));
+            }
+            if let Some(t) = to {
+                y.push_str(&format!("    to: {t}\n"));
+            }
+        }
+        y
+    }
+
+    /// Même cas, trois chemins : la fonction pure, `parse_source_feast`
+    /// (contrat effectif) et `parse_history` (legacy, via
+    /// `parse_feast_from_yaml`). Les trois issues doivent être identiques.
+    fn bounds_on_all_parsers(raw: &[(Option<u16>, Option<u16>)]) -> Bounds {
+        let pure = classify(resolve_history_bounds("s", raw));
+        let body = entries_yaml(raw);
+        let source = classify(
+            parse_source_feast("s", &format!("version: 1\ncategory: 1\nhistory:\n{body}"))
+                .map(|f| f.history.unwrap().iter().map(|e| (e.from, e.to)).collect()),
+        );
+        let legacy = classify(
+            parse_feast_from_yaml(
+                "s",
+                Scope::Universal,
+                &format!("version: 1\ncategory: 1\ndate:\n  month: 5\n  day: 1\nhistory:\n{body}"),
+            )
+            .map(|f| f.history.iter().map(|e| (e.from, e.to)).collect()),
+        );
+        assert_eq!(pure, source, "parse_source_feast diverge : {raw:?}");
+        assert_eq!(pure, legacy, "parse_history diverge : {raw:?}");
+        pure
+    }
+
+    #[test]
+    fn history_bounds_uniform_model_on_both_parsers() {
+        use Bounds::*;
+        let n = None;
+        type RawEntries = Vec<(Option<u16>, Option<u16>)>;
+        let cases: Vec<(RawEntries, Bounds)> = vec![
+            // Entrée unique : `from` absent = 1969, `to` absent = 2399.
+            (vec![(n, n)], Ok(vec![(1969, 2399)])),
+            (vec![(Some(1980), n)], Ok(vec![(1980, 2399)])),
+            (vec![(n, Some(2000))], Ok(vec![(1969, 2000)])),
+            // Inférence : `to` = `from` suivant − 1 ; dernière ouverte.
+            (
+                vec![(Some(1969), n), (Some(2008), n)],
+                Ok(vec![(1969, 2007), (2008, 2399)]),
+            ),
+            (
+                vec![(Some(1969), n), (Some(1990), n), (Some(2020), Some(2030))],
+                Ok(vec![(1969, 1989), (1990, 2019), (2020, 2030)]),
+            ),
+            // `to` explicite respecté ; lacune autorisée ; borne contiguë.
+            (
+                vec![(Some(1969), Some(1975)), (Some(1990), n)],
+                Ok(vec![(1969, 1975), (1990, 2399)]),
+            ),
+            (
+                vec![(Some(1969), Some(1989)), (Some(1990), n)],
+                Ok(vec![(1969, 1989), (1990, 2399)]),
+            ),
+            // Chevauchement : `to` explicite ≥ `from` suivant.
+            (vec![(Some(1969), Some(1990)), (Some(1990), n)], Overlap),
+            (vec![(Some(1969), Some(2000)), (Some(1990), n)], Overlap),
+            // Multi-entrées : `from` obligatoire partout.
+            (vec![(n, n), (Some(2008), n)], Missing(0)),
+            (vec![(Some(1969), n), (n, n)], Missing(1)),
+            // Ordre du document, strictement croissant.
+            (vec![(Some(2000), n), (Some(1990), n)], Unordered(1)),
+            (vec![(Some(1990), n), (Some(1990), n)], Unordered(1)),
+            (
+                vec![(Some(1969), n), (Some(2000), n), (Some(1990), n)],
+                Unordered(2),
+            ),
+            // Domaine et `from ≤ to`.
+            (vec![(Some(1968), n)], Range),
+            (vec![(n, Some(2400))], Range),
+            (vec![(Some(2000), Some(1999))], Range),
+        ];
+        for (raw, expected) in cases {
+            assert_eq!(bounds_on_all_parsers(&raw), expected, "{raw:?}");
+        }
+    }
+
+    /// Cohérence avec `composition.yaml` : mêmes bornes, mêmes classes
+    /// d'erreur, pour chaque cas de la matrice ci-dessus.
+    #[test]
+    fn history_bounds_match_composition_semantics() {
+        use crate::composition::{CompositionError, SourceId, parse_composition};
+        let owner = SourceId::parse("dioecesana/x").unwrap();
+        let n = None;
+        let cases: Vec<Vec<(Option<u16>, Option<u16>)>> = vec![
+            vec![(n, n)],
+            vec![(Some(1980), n)],
+            vec![(n, Some(2000))],
+            vec![(Some(1969), n), (Some(2008), n)],
+            vec![(Some(1969), n), (Some(1990), n), (Some(2020), Some(2030))],
+            vec![(Some(1969), Some(1975)), (Some(1990), n)],
+            vec![(Some(1969), Some(1990)), (Some(1990), n)],
+            vec![(n, n), (Some(2008), n)],
+            vec![(Some(1969), n), (n, n)],
+            vec![(Some(2000), n), (Some(1990), n)],
+            vec![(Some(1990), n), (Some(1990), n)],
+            vec![(Some(1968), n)],
+            vec![(n, Some(2400))],
+            vec![(Some(2000), Some(1999))],
+        ];
+        for raw in cases {
+            let mut y = String::from("version: 1\nhistory:\n");
+            for (f, t) in &raw {
+                y.push_str("  - {");
+                let mut parts = Vec::new();
+                if let Some(f) = f {
+                    parts.push(format!("from: {f}"));
+                }
+                if let Some(t) = t {
+                    parts.push(format!("to: {t}"));
+                }
+                y.push_str(&parts.join(", "));
+                y.push_str("}\n");
+            }
+            let comp = match parse_composition(&owner, &y) {
+                Ok(p) => Bounds::Ok(p.iter().map(|p| (p.from, p.to)).collect()),
+                Err(CompositionError::MissingFrom { index, .. }) => Bounds::Missing(index),
+                Err(CompositionError::UnorderedPeriods { index, .. }) => Bounds::Unordered(index),
+                Err(CompositionError::OverlappingPeriods { .. }) => Bounds::Overlap,
+                Err(CompositionError::InvalidRange { .. }) => Bounds::Range,
+                Err(e) => panic!("{e:?}"),
+            };
+            assert_eq!(classify(resolve_history_bounds("s", &raw)), comp, "{raw:?}");
+        }
+    }
+
+    /// Forme réelle des historiques migrés (ex. `ioseph_sponsi_beatae_mariae_virginis`,
+    /// première entrée `from: 1969`, sans `to`) : plus de `TemporalOverlap`.
+    #[test]
+    fn migrated_two_entry_history_infers_to() {
+        let yaml = "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - from: 1969\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n  - from: 2008\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n";
+        let f = parse_source_feast("ioseph", yaml).unwrap();
+        let b: Vec<(u16, u16)> = f.history.unwrap().iter().map(|e| (e.from, e.to)).collect();
+        assert_eq!(b, vec![(1969, 2007), (2008, 2399)]);
+
+        // Forme antérieure à la migration (premier `from` absent) : rejetée
+        // explicitement, et non plus par un chevauchement implicite.
+        let unmigrated = yaml.replacen("  - from: 1969\n    date", "  - date", 1);
+        assert!(matches!(
+            parse_source_feast("ioseph", &unmigrated),
+            Err(ForgeError::Registry(RegistryError::HistoryMissingFrom {
+                index: 0,
+                ..
+            }))
         ));
     }
 }

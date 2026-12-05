@@ -2,7 +2,8 @@ version: 1
 category: 1
 class: saint
 history:
-  - date:
+  - from: 1969
+    date:
       month: 3
       day: 19
     precedence: 3

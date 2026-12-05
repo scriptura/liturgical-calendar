@@ -42,7 +42,7 @@ use crate::{
     },
     error::ForgeError,
     registry::{
-        FeastHistoryEntry, FeastRegistry, LiturgicalPeriod as RegistryPeriod, Scope,
+        FeastHistoryEntry, FeastRegistry, LiturgicalPeriod as RegistryPeriod,
         Temporality as RegistryTemporality, TransferTarget,
     },
 };
@@ -104,10 +104,31 @@ pub(crate) enum Cycle {
 
 // ─── ResolutionKey ────────────────────────────────────────────────────────────
 
+/// Clé de classement général (Lot 3d) — ordre total, lexicographique :
+///
+/// 1. `sort_weight` = `(precedence << 2) | class` (ADR-012) : la précédence
+///    domine toujours, puis la classe ;
+/// 2. spécificité **décroissante** (source la plus spécifique d'abord) ;
+/// 3. `slug` croissant (déterminisme final, A7).
+///
+/// Aucun FeastID : le classement est indépendant de l'allocation et de
+/// l'ordre d'insertion des candidats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct ResolutionKey {
-    pub sort_weight: u16,
-    pub feast_id: u16,
+pub(crate) struct ResolutionKey<'a> {
+    pub sort_weight: u8,
+    pub specificity: std::cmp::Reverse<usize>,
+    pub slug: &'a str,
+}
+
+/// Poids de tri composite — ADR-012 §2.2 :
+/// `sort_weight = (internal_precedence << 2) | class_weight` (6 bits).
+///
+/// Valeur plus faible = priorité plus haute. Domaine : `precedence ∈ [0, 15]`,
+/// `class ∈ [0, 3]` ; aucune troncature silencieuse en debug.
+#[inline]
+pub(crate) const fn sort_weight(precedence: u8, class: u8) -> u8 {
+    debug_assert!(precedence <= 15 && class <= 3);
+    (precedence << 2) | class
 }
 
 // ─── PlacedFeast ──────────────────────────────────────────────────────────────
@@ -116,7 +137,16 @@ pub(crate) struct ResolutionKey {
 pub(crate) struct PlacedFeast {
     pub slug: String,
     pub feast_id: u16,
-    pub scope_bits: u8,
+    /// Spécificité de la source effective (tranche active) — Lot 3d. Relative
+    /// à la chaîne de la cible pour l'année résolue ; plus grand = plus
+    /// spécifique. Jamais dérivée du FeastID.
+    pub specificity: usize,
+    /// Date naturelle (pseudo-DOY) fixée au placement de la passe 1 et
+    /// conservée à travers tous les déplacements (Lot 3d). Distincte de
+    /// `TransferEntry::doy_current` (position courante dans la file) et de
+    /// la date finale, qui est la clé du jour dans `ResolvedCalendar::days`.
+    /// Interne à la Forge : jamais sérialisée.
+    pub origin_doy: u16,
     pub precedence: u8,
     pub class: u8,
     pub nature: CoreNature,
@@ -128,10 +158,11 @@ pub(crate) struct PlacedFeast {
 
 impl PlacedFeast {
     #[inline]
-    fn key(&self) -> ResolutionKey {
+    fn key(&self) -> ResolutionKey<'_> {
         ResolutionKey {
-            sort_weight: (self.precedence as u16) * 256 + (self.class as u16),
-            feast_id: self.feast_id,
+            sort_weight: sort_weight(self.precedence, self.class),
+            specificity: std::cmp::Reverse(self.specificity),
+            slug: &self.slug,
         }
     }
 }
@@ -162,17 +193,19 @@ pub(crate) struct ResolvedCalendar {
 
 // ─── TransferQueue ────────────────────────────────────────────────────────────
 
+/// Entrée de la file générique. Ordre de traitement `(doy_current, slug)`
+/// (Lot 3d, A7) : indépendant des FeastID et de l'ordre d'insertion.
 #[derive(Debug, Clone, Eq, PartialEq)]
 struct TransferEntry {
     doy_current: u16,
-    feast_id: u16,
     depth: u8,
     feast: PlacedFeast,
 }
 
 impl Ord for TransferEntry {
     fn cmp(&self, other: &Self) -> Ordering {
-        (self.doy_current, self.feast_id).cmp(&(other.doy_current, other.feast_id))
+        (self.doy_current, self.feast.slug.as_str())
+            .cmp(&(other.doy_current, other.feast.slug.as_str()))
     }
 }
 impl PartialOrd for TransferEntry {
@@ -204,14 +237,13 @@ impl TransferQueue {
         if depth > MAX_TRANSFER_DEPTH {
             return Err(ForgeError::TransferFailed {
                 slug: feast.slug.clone(),
-                origin_doy: doy_src.saturating_sub(depth as u16),
+                origin_doy: feast.origin_doy,
                 blocked_at: doy_src,
                 year,
             });
         }
         self.pending.insert(TransferEntry {
             doy_current: doy_src,
-            feast_id: feast.feast_id,
             depth,
             feast,
         });
@@ -330,11 +362,23 @@ fn feast_cycle(version: &FeastHistoryEntry) -> Cycle {
 
 // ─── Élection canonique ───────────────────────────────────────────────────────
 
-fn elect(
-    mut candidates: Vec<PlacedFeast>,
-    period: CorePeriod,
-    doy: u16,
-) -> (PlacedFeast, Vec<PlacedFeast>, Vec<PlacedFeast>) {
+/// Résultat d'`elect`. Tout candidat d'entrée se retrouve dans exactement un
+/// des quatre champs.
+#[derive(Debug)]
+struct Election {
+    primary: PlacedFeast,
+    /// Précédence ≥ 6, ordre canonique ascendant.
+    secondaries: Vec<PlacedFeast>,
+    /// Précédence < 6 hors `Dominica`/`Feria` : à transférer par l'appelant.
+    displaced: Vec<PlacedFeast>,
+    /// Exception D1 (arbitrage Lot 3d) : `Dominica` / `Feria` de précédence
+    /// < 6 évincées. Intentionnellement ni transférées ni secondaires ; seule
+    /// exception à l'invariant de conservation. Restituées à l'appelant pour
+    /// que la postcondition les compte comme omissions attendues.
+    omitted: Vec<PlacedFeast>,
+}
+
+fn elect(mut candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Election {
     // §3.4 — Mutation in-place avant tri canonique.
     for feast in &mut candidates {
         if should_demote_to_commemoratio(feast, period, doy) {
@@ -345,27 +389,106 @@ fn elect(
 
     // Tri descendant : le candidat de clé minimale (priorité canonique maximale)
     // se retrouve en queue — extraction via .pop() en O(1) strict, zéro memmove.
-    candidates.sort_unstable_by_key(|b| std::cmp::Reverse(b.key()));
+    candidates.sort_unstable_by(|a, b| b.key().cmp(&a.key()));
     let primary = candidates.pop().expect("elect: vecteur de candidats vide");
 
     // Avec tri descendant, secondaires (prec. ≥ 6, clé haute) précèdent
     // les candidats au transfert (prec. 0–5, clé basse).
     // partition_point est valide : le prédicat prec >= 6 est vrai sur un
-    // préfixe contigu après tri descendant par clé (prec * 256 + class).
+    // préfixe contigu après tri descendant par clé (`sort_weight` ADR-012,
+    // monotone en précédence).
     let split = candidates.partition_point(|f| f.precedence >= 6);
 
     // Drain depuis la queue (split..) : zéro déplacement des secondaires.
-    // Vide si split == len (cas majoritaire) : aucune allocation.
-    let to_transfer: Vec<PlacedFeast> = candidates
+    // Vides si split == len (cas majoritaire) : aucune allocation.
+    //
+    // Exception D1 (intentionnelle, arbitrage Lot 3d) : un `Dominica` ou une
+    // `Feria` de précédence < 6 qui perd sa place n'est ni transféré ni
+    // conservé en secondaire ; il est restitué dans `omitted`. L'exception ne
+    // s'applique à aucune autre nature.
+    let (omitted, displaced): (Vec<PlacedFeast>, Vec<PlacedFeast>) = candidates
         .drain(split..)
-        .filter(|f| f.nature != CoreNature::Dominica && f.nature != CoreNature::Feria)
-        .collect();
+        .partition(|f| f.nature == CoreNature::Dominica || f.nature == CoreNature::Feria);
 
     // Inversion O(n) in-place : restitue l'ordre canonique ascendant
     // (clé minimale en tête) attendu par le sérialiseur .kald.
     candidates.reverse();
 
-    (primary, candidates, to_transfer)
+    Election {
+        primary,
+        secondaries: candidates,
+        displaced,
+        omitted,
+    }
+}
+
+// ─── Postcondition de conservation ───────────────────────────────────────────
+
+/// Invariant de conservation (Lot 3d) : toute célébration placée en passe 1
+/// apparaît exactement une fois dans `days` (primaire ou secondaire), sauf
+/// les omissions D1 (`Dominica` / `Feria` évincées), attendues à zéro.
+///
+/// `placed` : `(slug, origin_doy)` de la passe 1 (slugs uniques par année).
+/// `omitted` : slugs écartés par l'exception D1. Coût O(n log n) par année,
+/// sur des vecteurs de références empruntées.
+fn check_conservation(
+    year: u16,
+    placed: &mut [(&str, u16)],
+    omitted: &mut [&str],
+    days: &BTreeMap<u16, ResolvedDay>,
+) -> Result<(), ForgeError> {
+    let mut found: Vec<&str> = days
+        .values()
+        .flat_map(|d| {
+            std::iter::once(d.primary.slug.as_str())
+                .chain(d.secondary_feasts.iter().map(|f| f.slug.as_str()))
+        })
+        .collect();
+    found.sort_unstable();
+    placed.sort_unstable();
+    omitted.sort_unstable();
+
+    let count = |slug: &str| {
+        let lo = found.partition_point(|s| *s < slug);
+        let hi = found.partition_point(|s| *s <= slug);
+        hi - lo
+    };
+    for &(slug, origin_doy) in placed.iter() {
+        let expected = usize::from(omitted.binary_search(&slug).is_err());
+        let occurrences = count(slug);
+        if occurrences != expected {
+            return Err(ForgeError::CelebrationLost {
+                slug: slug.to_string(),
+                year,
+                origin_doy,
+                occurrences,
+            });
+        }
+    }
+    // Aucune célébration hors passe 1 ne peut apparaître.
+    if let Some(extra) = found
+        .iter()
+        .find(|s| placed.binary_search_by(|(p, _)| p.cmp(s)).is_err())
+    {
+        return Err(ForgeError::CelebrationLost {
+            slug: (*extra).to_string(),
+            year,
+            origin_doy: u16::MAX,
+            occurrences: count(extra),
+        });
+    }
+    Ok(())
+}
+
+/// Slugs empruntés au registre (durée de vie de `resolve_year`) pour des
+/// célébrations omises par l'exception D1.
+fn registry_slugs<'r>(
+    registry: &'r FeastRegistry,
+    feasts: &[PlacedFeast],
+) -> impl Iterator<Item = &'r str> {
+    feasts
+        .iter()
+        .filter_map(move |f| registry.get(&f.slug).map(|d| d.slug.as_str()))
 }
 
 // ─── resolve_year ─────────────────────────────────────────────────────────────
@@ -381,6 +504,9 @@ pub(crate) fn resolve_year(
     // ── PASSE 1 ───────────────────────────────────────────────────────────────
 
     let mut slots: BTreeMap<u16, Vec<PlacedFeast>> = BTreeMap::new();
+    // Postcondition de conservation : célébrations effectivement placées.
+    let mut placed: Vec<(&str, u16)> = Vec::new();
+    let mut omitted: Vec<&str> = Vec::new();
 
     for feast_def in registry.iter() {
         let version = match feast_def.active_version_for(year) {
@@ -404,12 +530,6 @@ pub(crate) fn resolve_year(
         let feast_id = match feast_ids.get(&feast_def.slug) {
             Some(&id) => id,
             None => continue,
-        };
-
-        let scope_bits: u8 = match &feast_def.scope {
-            Scope::Universal => 0,
-            Scope::National(_) => 1,
-            Scope::Diocesan(_) => 2,
         };
 
         let cycle = feast_cycle(version);
@@ -466,10 +586,12 @@ pub(crate) fn resolve_year(
             }
         })? as u8;
 
+        placed.push((feast_def.slug.as_str(), doy));
         slots.entry(doy).or_default().push(PlacedFeast {
             slug: feast_def.slug.clone(),
             feast_id,
-            scope_bits,
+            specificity: version.specificity,
+            origin_doy: doy,
             precedence,
             class,
             nature: nature_to_core(nature_val),
@@ -498,6 +620,10 @@ pub(crate) fn resolve_year(
         }
 
         // V7b : SollemnitatesGenerales (2) et SollemnitatesPropria (3).
+        // Collision si et seulement si même précédence exacte, même classe et
+        // même source effective (même spécificité ; dans une année, position
+        // et source sont en bijection). Toute autre différence est ordonnée
+        // par la hiérarchie precedence → class → specificity.
         {
             let solemn: Vec<_> = candidates
                 .iter()
@@ -505,8 +631,9 @@ pub(crate) fn resolve_year(
                 .collect();
             for i in 0..solemn.len() {
                 for j in (i + 1)..solemn.len() {
-                    if solemn[i].scope_bits == solemn[j].scope_bits
+                    if solemn[i].precedence == solemn[j].precedence
                         && solemn[i].class == solemn[j].class
+                        && solemn[i].specificity == solemn[j].specificity
                     {
                         return Err(ForgeError::SolemnityCollision {
                             slug_a: solemn[i].slug.clone(),
@@ -520,16 +647,10 @@ pub(crate) fn resolve_year(
             }
         }
 
-        // §3.1 — scope le plus local prime pour les Solennités.
-        if candidates.iter().filter(|f| f.precedence <= 3).count() >= 2 {
-            let max_scope = candidates
-                .iter()
-                .filter(|f| f.precedence <= 3)
-                .map(|f| f.scope_bits)
-                .max()
-                .unwrap_or(0);
-            candidates.retain(|f| !(f.precedence <= 3 && f.scope_bits < max_scope));
-        }
+        // Lot 3d : aucun filtre préalable par spécificité (ancien §3.1
+        // supprimé). Les surcharges d'une même célébration sont fusionnées en
+        // amont (registre effectif) ; des célébrations distinctes passent
+        // toutes par le classement général puis `elect`.
     }
 
     // ── PASSE 3 ───────────────────────────────────────────────────────────────
@@ -549,7 +670,13 @@ pub(crate) fn resolve_year(
         }
 
         let period = canonicalized.season_boundaries.period_of(doy);
-        let (primary, secondary_feasts, to_transfer) = elect(candidates, period, doy);
+        let Election {
+            primary,
+            secondaries: secondary_feasts,
+            displaced: to_transfer,
+            omitted: dropped,
+        } = elect(candidates, period, doy);
+        omitted.extend(registry_slugs(registry, &dropped));
 
         for feast in to_transfer {
             let active_rule = registry
@@ -608,15 +735,28 @@ pub(crate) fn resolve_year(
         );
     }
 
-    retrograde_inserts.sort_unstable_by_key(|(d, _)| *d);
+    // Ordre `(doy_dst, slug)` : indépendant des FeastID et de l'ordre
+    // d'insertion (Lot 3d).
+    retrograde_inserts.sort_unstable_by(|(da, fa), (db, fb)| {
+        (*da, fa.slug.as_str()).cmp(&(*db, fb.slug.as_str()))
+    });
     for (doy_dst, feast) in retrograde_inserts {
         let period = canonicalized.season_boundaries.period_of(doy_dst);
         if let Some(day) = resolved_days.get_mut(&doy_dst) {
             let mut all = vec![day.primary.clone(), feast];
             all.extend(day.secondary_feasts.clone());
-            let (new_primary, new_secondary, _) = elect(all, period, doy_dst);
-            day.primary = new_primary;
-            day.secondary_feasts = new_secondary;
+            let election = elect(all, period, doy_dst);
+            day.primary = election.primary;
+            day.secondary_feasts = election.secondaries;
+            // R-a (Lot 3d) : tout perdant de précédence < 6 — l'entrante
+            // battue par le primaire existant, ou l'ancien primaire battu par
+            // l'entrante — est réinjecté dans la file générique depuis
+            // `doy_dst`, profondeur 1 (l'insertion rétrograde compte comme
+            // premier déplacement).
+            for d in election.displaced {
+                transfer_queue.enqueue(doy_dst, d, 1, year)?;
+            }
+            omitted.extend(registry_slugs(registry, &election.omitted));
         } else {
             resolved_days.insert(
                 doy_dst,
@@ -655,15 +795,16 @@ pub(crate) fn resolve_year(
                 all.push(existing.primary);
                 all.extend(existing.secondary_feasts);
             }
-            let (new_primary, new_secondary, displaced) = elect(all, period, doy_dst);
-            for d in displaced {
+            let election = elect(all, period, doy_dst);
+            for d in election.displaced {
                 transfer_queue.enqueue(doy_dst, d, depth + 1, year)?;
             }
+            omitted.extend(registry_slugs(registry, &election.omitted));
             resolved_days.insert(
                 doy_dst,
                 ResolvedDay {
-                    primary: new_primary,
-                    secondary_feasts: new_secondary,
+                    primary: election.primary,
+                    secondary_feasts: election.secondaries,
                 },
             );
             placed = true;
@@ -673,7 +814,7 @@ pub(crate) fn resolve_year(
         if !placed {
             return Err(ForgeError::TransferFailed {
                 slug: feast.slug.clone(),
-                origin_doy: doy_current.saturating_sub(depth as u16),
+                origin_doy: feast.origin_doy,
                 blocked_at: doy_current,
                 year,
             });
@@ -684,6 +825,14 @@ pub(crate) fn resolve_year(
         transfer_queue.is_empty(),
         "TransferQueue non vide après Passe 4"
     );
+
+    // ── Postcondition de conservation (Lot 3d) ───────────────────────────────
+    //
+    // Après consommation de toutes les insertions et de la file. Détecte les
+    // pertes silencieuses (insertion non consommée, réélection) et les
+    // duplications. `TransferFailed` reste une erreur distincte, levée plus
+    // tôt.
+    check_conservation(year, &mut placed, &mut omitted, &resolved_days)?;
 
     // ── PASSE 5 ───────────────────────────────────────────────────────────────
     //
@@ -725,7 +874,8 @@ mod tests {
         PlacedFeast {
             slug: slug.to_string(),
             feast_id,
-            scope_bits: 0,
+            specificity: 0,
+            origin_doy: 0,
             precedence,
             class: 0,
             nature: CoreNature::Memoria,
@@ -747,7 +897,7 @@ mod tests {
         let doy_dec_14 = MONTH_STARTS[11] + 14 - 1;
 
         let ioannis = make_memoria("ioannis_a_cruce", 1, 9);
-        let (primary, _, _) = elect(vec![ioannis], CorePeriod::TempusAdventus, doy_dec_14);
+        let primary = elect(vec![ioannis], CorePeriod::TempusAdventus, doy_dec_14).primary;
 
         assert_eq!(
             primary.precedence, 9u8,
@@ -767,7 +917,7 @@ mod tests {
     fn test_adventus_tardivus_dec17_demoted() {
         let doy_dec_17 = MONTH_STARTS[11] + 17 - 1; // borne inférieure inclusive
         let feast = make_memoria("o_sapientia", 2, 9);
-        let (primary, _, _) = elect(vec![feast], CorePeriod::TempusAdventus, doy_dec_17);
+        let primary = elect(vec![feast], CorePeriod::TempusAdventus, doy_dec_17).primary;
 
         assert_eq!(
             primary.precedence, 11u8,
@@ -789,7 +939,7 @@ mod tests {
         // DOY = MONTH_STARTS[2] + 7 - 1 = 66. Pas de correction bissextile.
         let doy_mar_7 = MONTH_STARTS[2] + 7 - 1;
         let perpetua = make_memoria("perpetua_et_felicitas", 3, 9);
-        let (primary, _, _) = elect(vec![perpetua], CorePeriod::TempusQuadragesimae, doy_mar_7);
+        let primary = elect(vec![perpetua], CorePeriod::TempusQuadragesimae, doy_mar_7).primary;
 
         assert_eq!(
             primary.precedence, 11u8,
@@ -809,7 +959,7 @@ mod tests {
     fn test_quadragesimae_demotion_propria() {
         let doy_mar_7 = MONTH_STARTS[2] + 7 - 1;
         let feast = make_memoria("test_propria", 4, 10);
-        let (primary, _, _) = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7);
+        let primary = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7).primary;
 
         assert_eq!(
             primary.precedence, 11u8,
@@ -825,7 +975,7 @@ mod tests {
     fn test_ad_libitum_becomes_commemoratio_in_lnt() {
         let doy_mar_7 = MONTH_STARTS[2] + 7 - 1;
         let feast = make_memoria("test_ad_libitum", 5, 11);
-        let (primary, _, _) = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7);
+        let primary = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7).primary;
 
         assert_eq!(
             primary.precedence, 11u8,
@@ -862,6 +1012,7 @@ mod tests {
             period: None,
             has_vigil_mass: false,
             transfers: Vec::new(), // Zéro-allocation à l'initialisation
+            specificity: 0,
         };
 
         // 2. Assemblage de l'entité avec ses métadonnées
@@ -869,7 +1020,7 @@ mod tests {
             slug: "sacratissimi_cordis_iesu".to_string(), // Identifiant textuel
             category: Some(1),
             class: Some(crate::registry::LiturgicalClass::Lord),
-            scope: Scope::Universal,
+            scope: Some(Scope::Universal),
             history: vec![sc_history],
         };
         registry.insert(sc_def);
@@ -888,6 +1039,7 @@ mod tests {
                 collides: vec!["sacratissimi_cordis_iesu".to_string()],
                 target: TransferTarget::Offset(-1),
             }],
+            specificity: 0,
         };
 
         // 2. Assemblage de l'entité avec ses métadonnées
@@ -895,7 +1047,7 @@ mod tests {
             slug: "nativitas_ioannis_baptistae".to_string(),
             category: Some(1),
             class: Some(crate::registry::LiturgicalClass::Saint),
-            scope: Scope::Universal,
+            scope: Some(Scope::Universal),
             history: vec![jb_history],
         };
         registry.insert(jb_def);
@@ -934,5 +1086,935 @@ mod tests {
             day_175.primary.slug, "sacratissimi_cordis_iesu",
             "Invariant brisé : Le Sacré-Cœur doit dominer le DOY 175"
         );
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // Lot 3d — hiérarchie precedence → class → specificity → slug,
+    // filtre §3.1 (préséances 2–3, même classe), V7b, indépendance FeastID.
+    // ═════════════════════════════════════════════════════════════════════════
+    mod lot3d {
+        use super::super::*;
+        use crate::canonicalization::canonicalize_year;
+        use crate::registry::{
+            Color, FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass, Nature,
+            Temporality, TransferDef, TransferTarget,
+        };
+
+        const YEAR: u16 = 2025; // Pâques le 20 avril.
+
+        /// Pseudo-DOY d'une date fixe.
+        fn doy(month: u8, day: u8) -> u16 {
+            MONTH_STARTS[month as usize - 1] + day as u16 - 1
+        }
+
+        /// Fête synthétique ; `prec` en précédence interne, `spec` en
+        /// position dans la chaîne effective.
+        fn feast(
+            slug: &str,
+            t: Temporality,
+            prec: u8,
+            class: LiturgicalClass,
+            nature: Nature,
+            spec: usize,
+        ) -> FeastDef {
+            FeastDef {
+                slug: slug.to_string(),
+                scope: None,
+                category: None,
+                class: Some(class),
+                history: vec![FeastHistoryEntry {
+                    from: 1969,
+                    to: 2399,
+                    temporality: Some(t),
+                    precedence: Some(prec),
+                    nature: Some(nature),
+                    color: Some(Color::Albus),
+                    period: None,
+                    has_vigil_mass: false,
+                    transfers: Vec::new(),
+                    specificity: spec,
+                }],
+            }
+        }
+
+        fn fixed(month: u8, day: u8) -> Temporality {
+            Temporality::Fixed { month, day }
+        }
+
+        fn registry(defs: &[FeastDef]) -> FeastRegistry {
+            let mut r = FeastRegistry::new();
+            for d in defs {
+                r.insert(d.clone());
+            }
+            r
+        }
+
+        /// IDs séquentiels dans l'ordre des slugs (valeurs arbitraires).
+        fn ids_sequential(reg: &FeastRegistry) -> FeastIdMap {
+            reg.iter()
+                .enumerate()
+                .map(|(i, f)| (f.slug.clone(), 0x0100 + i as u16))
+                .collect()
+        }
+
+        fn resolve(reg: &FeastRegistry) -> Result<ResolvedCalendar, ForgeError> {
+            let ids = ids_sequential(reg);
+            resolve_year(canonicalize_year(YEAR, reg)?, reg, &ids)
+        }
+
+        /// Résultat normalisé par slug : DOY → (primaire, secondaires ordonnées),
+        /// sans FeastID. L'égalité de deux vues implique l'égalité des
+        /// transferts (dates finales).
+        type View = BTreeMap<u16, (String, Vec<String>)>;
+        fn view(cal: &ResolvedCalendar) -> View {
+            cal.days
+                .iter()
+                .map(|(d, day)| {
+                    (
+                        *d,
+                        (
+                            day.primary.slug.clone(),
+                            day.secondary_feasts
+                                .iter()
+                                .map(|f| f.slug.clone())
+                                .collect(),
+                        ),
+                    )
+                })
+                .collect()
+        }
+
+        fn primary_at(cal: &ResolvedCalendar, d: u16) -> &str {
+            &cal.days[&d].primary.slug
+        }
+        fn secondaries_at(cal: &ResolvedCalendar, d: u16) -> Vec<&str> {
+            cal.days[&d]
+                .secondary_feasts
+                .iter()
+                .map(|f| f.slug.as_str())
+                .collect()
+        }
+        /// Tous les DOY où le slug apparaît (primaire ou secondaire).
+        fn days_of(cal: &ResolvedCalendar, slug: &str) -> Vec<u16> {
+            cal.days
+                .iter()
+                .filter(|(_, day)| {
+                    day.primary.slug == slug || day.secondary_feasts.iter().any(|f| f.slug == slug)
+                })
+                .map(|(d, _)| *d)
+                .collect()
+        }
+
+        use LiturgicalClass::{Lord, Proper, Saint};
+        use Nature::{Dominica, Festum, Memoria, Sollemnitas};
+
+        // ── 8.1 Clé et P2 ──────────────────────────────────────────────────────
+
+        #[test]
+        fn sort_weight_adr_012_values() {
+            // Table ADR-012 §5 (précédence interne, classe).
+            assert_eq!(sort_weight(0, 0), 0x00);
+            assert_eq!(sort_weight(2, 0), 0x08);
+            assert_eq!(sort_weight(2, 1), 0x09);
+            assert_eq!(sort_weight(2, 2), 0x0A);
+            assert_eq!(sort_weight(5, 0), 0x14);
+            assert_eq!(sort_weight(15, 3), 63, "6 bits, tient dans u8");
+        }
+
+        #[test]
+        fn sort_weight_order_equivalent_exhaustive() {
+            let old = |p: u8, c: u8| (p as u16) * 256 + c as u16;
+            let domain: Vec<(u8, u8)> = (0u8..=15)
+                .flat_map(|p| (0u8..=3).map(move |c| (p, c)))
+                .collect();
+            let mut seen = std::collections::BTreeSet::new();
+            for &(p1, c1) in &domain {
+                assert!(seen.insert(sort_weight(p1, c1)), "formule injective");
+                for &(p2, c2) in &domain {
+                    assert_eq!(
+                        sort_weight(p1, c1).cmp(&sort_weight(p2, c2)),
+                        old(p1, c1).cmp(&old(p2, c2)),
+                        "({p1},{c1}) vs ({p2},{c2})"
+                    );
+                }
+            }
+            assert_eq!(seen.len(), 64);
+        }
+
+        // ── 8.2 Mécanisme A — classement général ───────────────────────────────
+
+        #[test]
+        fn precedence_dominates_class() {
+            // Précédence 2 en `proper` contre précédence 3 en `lord`.
+            let d = doy(7, 10);
+            let reg = registry(&[
+                feast("a_p3_lord", fixed(7, 10), 3, Lord, Sollemnitas, 0),
+                feast("z_p2_proper", fixed(7, 10), 2, Proper, Sollemnitas, 0),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, d), "z_p2_proper");
+            let moved = days_of(&cal, "a_p3_lord");
+            assert_eq!(moved.len(), 1);
+            assert_ne!(moved[0], d, "perdant transféré (elect), pas exclu");
+        }
+
+        #[test]
+        fn precedence_dominates_specificity() {
+            // Générale de précédence 2 contre locale plus spécifique de 3.
+            let d = doy(7, 10);
+            let reg = registry(&[
+                feast("general_p2", fixed(7, 10), 2, Saint, Sollemnitas, 0),
+                feast("local_p3", fixed(7, 10), 3, Saint, Sollemnitas, 2),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, d), "general_p2");
+            assert_eq!(days_of(&cal, "local_p3").len(), 1, "transférée, pas exclue");
+        }
+
+        #[test]
+        fn class_dominates_specificity_at_equal_precedence() {
+            // Même précédence ; la générale a la classe la plus prioritaire,
+            // la locale une classe moindre mais une spécificité supérieure.
+            for (prec, nature) in [(3u8, Sollemnitas), (4, Festum)] {
+                let d = doy(7, 10);
+                let reg = registry(&[
+                    feast("general_lord", fixed(7, 10), prec, Lord, nature.clone(), 0),
+                    feast("local_saint", fixed(7, 10), prec, Saint, nature.clone(), 2),
+                ]);
+                let cal = resolve(&reg).unwrap();
+                assert_eq!(primary_at(&cal, d), "general_lord", "précédence {prec}");
+                let moved = days_of(&cal, "local_saint");
+                assert_eq!(moved.len(), 1, "précédence {prec} : transférée, pas exclue");
+                assert_ne!(moved[0], d);
+            }
+        }
+
+        /// Précédence 4 : à classe égale, la plus spécifique gagne ; la
+        /// perdante est **transférée** (elect, précédence ≤ 5).
+        #[test]
+        fn specificity_orders_above_precedence_3_transfer_at_4() {
+            let d = doy(7, 10);
+            let reg = registry(&[
+                feast("a_general", fixed(7, 10), 4, Saint, Festum, 0),
+                feast("z_local", fixed(7, 10), 4, Saint, Festum, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, d), "z_local", "spécificité avant slug");
+            assert!(secondaries_at(&cal, d).is_empty());
+            let moved = days_of(&cal, "a_general");
+            assert_eq!(moved.len(), 1);
+            assert!(moved[0] > d, "transférée vers un jour ultérieur");
+        }
+
+        /// Précédence 9 : à classe égale, la plus spécifique gagne ; la
+        /// perdante devient **secondaire** (elect, précédence ≥ 6).
+        #[test]
+        fn specificity_orders_above_precedence_3_secondary_at_9() {
+            let d = doy(7, 10);
+            let reg = registry(&[
+                feast("a_general", fixed(7, 10), 9, Saint, Memoria, 0),
+                feast("z_local", fixed(7, 10), 9, Saint, Memoria, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, d), "z_local", "spécificité avant slug");
+            assert_eq!(secondaries_at(&cal, d), vec!["a_general"]);
+            assert_eq!(
+                days_of(&cal, "a_general"),
+                vec![d],
+                "ni transfert ni exclusion"
+            );
+        }
+
+        #[test]
+        fn specificity_orders_secondaries() {
+            // Primaire de précédence 2 ; deux mémoires égales en précédence et
+            // classe : la plus spécifique d'abord, malgré l'ordre des slugs.
+            let d = doy(7, 10);
+            let reg = registry(&[
+                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
+                feast("a_general", fixed(7, 10), 9, Saint, Memoria, 0),
+                feast("z_local", fixed(7, 10), 9, Saint, Memoria, 2),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, d), "p");
+            assert_eq!(secondaries_at(&cal, d), vec!["z_local", "a_general"]);
+        }
+
+        #[test]
+        fn slug_decides_last() {
+            let d = doy(7, 10);
+            let reg = registry(&[
+                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
+                feast("c", fixed(7, 10), 9, Saint, Memoria, 1),
+                feast("b", fixed(7, 10), 9, Saint, Memoria, 1),
+                feast("a", fixed(7, 10), 10, Saint, Memoria, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(secondaries_at(&cal, d), vec!["b", "c", "a"]);
+
+            let reg = registry(&[
+                feast("y", fixed(7, 11), 9, Saint, Memoria, 1),
+                feast("x", fixed(7, 11), 9, Saint, Memoria, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 11)), "x");
+            assert_eq!(secondaries_at(&cal, doy(7, 11)), vec!["y"]);
+        }
+
+        /// Les ré-élections (insertion rétrograde, Passe 4) appliquent la même
+        /// clé : l'ordre des secondaires du jour d'arrivée suit la spécificité.
+        #[test]
+        fn reelection_uses_same_key() {
+            // Rétrograde : `r` (4) chassée du 25/07 par `p25` (2), règle
+            // Offset(-1) → 24/07, où `m_a` (spéc. 0) et `m_z` (spéc. 1) existent.
+            let mut r = feast("r", fixed(7, 25), 4, Saint, Festum, 0);
+            r.history[0].transfers = vec![TransferDef {
+                collides: vec!["p25".into()],
+                target: TransferTarget::Offset(-1),
+            }];
+            // Passe 4 : `q` (4) chassée du 10/08 par `p10` (2), sans règle →
+            // file générique → 11/08, où `n_a` (spéc. 0) et `n_z` (spéc. 1).
+            let reg = registry(&[
+                r,
+                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
+                feast("m_a", fixed(7, 24), 9, Saint, Memoria, 0),
+                feast("m_z", fixed(7, 24), 9, Saint, Memoria, 1),
+                feast("q", fixed(8, 10), 4, Saint, Festum, 0),
+                feast("p10", fixed(8, 10), 2, Lord, Sollemnitas, 0),
+                feast("n_a", fixed(8, 11), 9, Saint, Memoria, 0),
+                feast("n_z", fixed(8, 11), 9, Saint, Memoria, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 24)), "r");
+            assert_eq!(secondaries_at(&cal, doy(7, 24)), vec!["m_z", "m_a"]);
+            assert_eq!(primary_at(&cal, doy(8, 11)), "q");
+            assert_eq!(secondaries_at(&cal, doy(8, 11)), vec!["n_z", "n_a"]);
+        }
+
+        // ── 8.3 Ancien §3.1 supprimé : aucune exclusion par spécificité ───────
+
+        /// Même précédence ∈ {2, 3}, même classe : la plus spécifique gagne par
+        /// le classement ; la moins spécifique est **transférée** (elect) et
+        /// présente exactement une fois à sa destination.
+        #[test]
+        fn less_specific_same_precedence_same_class_is_transferred() {
+            for prec in [2u8, 3] {
+                let d = doy(7, 10);
+                let reg = registry(&[
+                    feast("a_general", fixed(7, 10), prec, Saint, Sollemnitas, 0),
+                    feast("z_local", fixed(7, 10), prec, Saint, Sollemnitas, 1),
+                ]);
+                let cal = resolve(&reg).unwrap();
+                assert_eq!(primary_at(&cal, d), "z_local", "précédence {prec}");
+                assert_eq!(
+                    days_of(&cal, "a_general"),
+                    vec![doy(7, 11)],
+                    "précédence {prec} : transférée au premier jour libre"
+                );
+                assert_eq!(primary_at(&cal, doy(7, 11)), "a_general");
+                let moved = &cal.days[&doy(7, 11)].primary;
+                assert_eq!(moved.origin_doy, d, "origin_doy conservé");
+            }
+        }
+
+        /// Même cas, avec une règle de transfert déclarée visant le gagnant :
+        /// la règle s'applique (aucun filtre préalable ne l'intercepte).
+        #[test]
+        fn less_specific_follows_declared_transfer_rule() {
+            let mut g = feast("a_general", fixed(7, 10), 3, Saint, Sollemnitas, 0);
+            g.history[0].transfers = vec![TransferDef {
+                collides: vec!["z_local".into()],
+                target: TransferTarget::Offset(-1),
+            }];
+            let reg = registry(&[g, feast("z_local", fixed(7, 10), 3, Saint, Sollemnitas, 1)]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 10)), "z_local");
+            assert_eq!(days_of(&cal, "a_general"), vec![doy(7, 9)]);
+        }
+
+        #[test]
+        fn no_exclusion_different_classes() {
+            // Précédence 3 ; la plus spécifique a la classe la plus
+            // prioritaire : elle gagne par la classe, l'autre est transférée.
+            let d = doy(7, 10);
+            let reg = registry(&[
+                feast("general_saint", fixed(7, 10), 3, Saint, Sollemnitas, 0),
+                feast("local_lord", fixed(7, 10), 3, Lord, Sollemnitas, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, d), "local_lord");
+            let moved = days_of(&cal, "general_saint");
+            assert_eq!(moved.len(), 1, "non exclue");
+            assert_ne!(moved[0], d);
+        }
+
+        #[test]
+        fn no_exclusion_different_precedences() {
+            // Générale de précédence 3 contre locale de 2 plus spécifique : la
+            // locale gagne par la précédence ; la générale n'est pas exclue.
+            let d = doy(7, 10);
+            let reg = registry(&[
+                feast("general_p3", fixed(7, 10), 3, Saint, Sollemnitas, 0),
+                feast("local_p2", fixed(7, 10), 2, Saint, Sollemnitas, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, d), "local_p2");
+            assert_eq!(
+                days_of(&cal, "general_p3").len(),
+                1,
+                "transférée, pas exclue"
+            );
+        }
+
+        #[test]
+        fn no_exclusion_at_precedences_0_and_1() {
+            // Pâques (précédence 0, mobile) et dimanche de Carême (1) face à
+            // une solennité propre locale (3, spécificité 2) le même jour.
+            let easter = doy(4, 20);
+            let lent_v = doy(4, 6);
+            let reg = registry(&[
+                feast(
+                    "pascha",
+                    Temporality::Mobile {
+                        anchor: "pascha".into(),
+                        offset: 0,
+                    },
+                    0,
+                    Lord,
+                    Sollemnitas,
+                    0,
+                ),
+                feast(
+                    "dominica_v_quadragesimae",
+                    Temporality::Mobile {
+                        anchor: "pascha".into(),
+                        offset: -14,
+                    },
+                    1,
+                    Lord,
+                    Dominica,
+                    0,
+                ),
+                feast("local_easter", fixed(4, 20), 3, Proper, Sollemnitas, 2),
+                feast("local_lent", fixed(4, 6), 3, Proper, Sollemnitas, 2),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, easter), "pascha");
+            assert_eq!(primary_at(&cal, lent_v), "dominica_v_quadragesimae");
+            for local in ["local_easter", "local_lent"] {
+                assert_eq!(
+                    days_of(&cal, local).len(),
+                    1,
+                    "{local} transférée, pas exclue"
+                );
+            }
+        }
+
+        #[test]
+        fn no_exclusion_above_3() {
+            for (prec, nature) in [(4u8, Festum), (9, Memoria)] {
+                let reg = registry(&[
+                    feast("a_general", fixed(7, 10), prec, Saint, nature.clone(), 0),
+                    feast("z_local", fixed(7, 10), prec, Saint, nature.clone(), 1),
+                ]);
+                let cal = resolve(&reg).unwrap();
+                assert_eq!(
+                    days_of(&cal, "a_general").len(),
+                    1,
+                    "précédence {prec} : jamais exclue"
+                );
+            }
+        }
+
+        // ── Lot 3d rev. — réélection rétrograde (R-a) ─────────────────────────
+
+        fn retro(slug: &str, prec: u8, class: LiturgicalClass, nature: Nature) -> FeastDef {
+            let mut r = feast(slug, fixed(7, 25), prec, class, nature, 0);
+            r.history[0].transfers = vec![TransferDef {
+                collides: vec!["p25".into()],
+                target: TransferTarget::Offset(-1),
+            }];
+            r
+        }
+
+        /// Scénario A : l'entrante (Festum, 4) perd au 24/07 face au primaire
+        /// existant (solennité propre, 3) ; elle est réinjectée dans la file
+        /// depuis le 24/07 et placée au premier jour libre (26/07).
+        #[test]
+        fn retrograde_incoming_loser_is_requeued() {
+            let reg = registry(&[
+                retro("r", 4, Saint, Festum),
+                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
+                feast("s24", fixed(7, 24), 3, Proper, Sollemnitas, 0),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 24)), "s24");
+            assert_eq!(primary_at(&cal, doy(7, 25)), "p25");
+            assert_eq!(days_of(&cal, "r"), vec![doy(7, 26)]);
+            assert_eq!(cal.days[&doy(7, 26)].primary.origin_doy, doy(7, 25));
+        }
+
+        /// Scénario B : l'entrante (solennité, 2) gagne au 24/07 ; l'ancien
+        /// primaire (Festum, 4) est réinjecté et placé au premier jour libre.
+        #[test]
+        fn retrograde_displaced_primary_is_requeued() {
+            let reg = registry(&[
+                retro("r", 2, Saint, Sollemnitas),
+                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
+                feast("f24", fixed(7, 24), 4, Saint, Festum, 0),
+                feast("m24", fixed(7, 24), 9, Saint, Memoria, 0),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 24)), "r");
+            assert_eq!(
+                secondaries_at(&cal, doy(7, 24)),
+                vec!["m24"],
+                "secondaire conservée"
+            );
+            assert_eq!(days_of(&cal, "f24"), vec![doy(7, 26)]);
+            assert_eq!(cal.days[&doy(7, 26)].primary.origin_doy, doy(7, 24));
+        }
+
+        /// Tous les perdants sont réinjectés : deux insertions rétrogrades
+        /// visent le même jour (24/07) occupé par une Festum. Chaque réélection
+        /// produit un perdant (f24, puis la moins prioritaire des deux
+        /// entrantes) ; les deux sont placés par la file.
+        #[test]
+        fn retrograde_requeues_every_loser() {
+            let reg = registry(&[
+                retro("r1", 2, Saint, Sollemnitas),
+                retro("r2", 3, Saint, Sollemnitas),
+                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
+                feast("f24", fixed(7, 24), 4, Saint, Festum, 0),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 24)), "r1");
+            assert_eq!(
+                days_of(&cal, "r2"),
+                vec![doy(7, 26)],
+                "r2 (3) avant f24 (4)"
+            );
+            assert_eq!(days_of(&cal, "f24"), vec![doy(7, 27)]);
+            assert_eq!(cal.days[&doy(7, 26)].primary.origin_doy, doy(7, 25));
+            assert_eq!(cal.days[&doy(7, 27)].primary.origin_doy, doy(7, 24));
+        }
+
+        /// `MAX_TRANSFER_DEPTH` et `TransferFailed` conservés ; l'erreur porte
+        /// la date naturelle (`origin_doy`), pas une estimation.
+        #[test]
+        fn transfer_failed_reports_origin_doy() {
+            // 28/12 : `f` (4) chassée par `p` (2) ; 29–31/12 occupés par des
+            // solennités : aucune place avant la fin d'année.
+            let reg = registry(&[
+                feast("p", fixed(12, 28), 2, Lord, Sollemnitas, 0),
+                feast("f", fixed(12, 28), 4, Saint, Festum, 0),
+                feast("s29", fixed(12, 29), 3, Proper, Sollemnitas, 1),
+                feast("s30", fixed(12, 30), 3, Proper, Sollemnitas, 1),
+                feast("s31", fixed(12, 31), 3, Proper, Sollemnitas, 1),
+            ]);
+            match resolve(&reg) {
+                Err(ForgeError::TransferFailed {
+                    slug, origin_doy, ..
+                }) => {
+                    assert_eq!(slug, "f");
+                    assert_eq!(origin_doy, doy(12, 28));
+                }
+                other => panic!("TransferFailed attendu, obtenu {:?}", other.err()),
+            }
+        }
+
+        // ── Lot 3d rev. — exception D1 (Dominica / Feria) ─────────────────────
+
+        /// D1 positif : un `Dominica` ou une `Feria` de précédence < 6 évincé
+        /// n'est ni transféré ni secondaire, et la postcondition l'accepte.
+        #[test]
+        fn dominica_and_feria_below_6_are_intentionally_omitted() {
+            let reg = registry(&[
+                feast("sol", fixed(7, 13), 2, Lord, Sollemnitas, 0),
+                feast("dominica", fixed(7, 13), 5, Lord, Dominica, 0),
+                feast("sol2", fixed(7, 14), 2, Lord, Sollemnitas, 0),
+                feast("feria", fixed(7, 14), 5, Lord, Nature::Feria, 0),
+            ]);
+            let cal = resolve(&reg).expect("omission D1 attendue, pas CelebrationLost");
+            assert!(days_of(&cal, "dominica").is_empty());
+            assert!(days_of(&cal, "feria").is_empty());
+        }
+
+        /// L'exception ne se généralise pas : une mémoire (ou une Festum)
+        /// supplantée par un dimanche reste secondaire (ou est transférée).
+        #[test]
+        fn d1_exception_does_not_extend_to_other_natures() {
+            let reg = registry(&[
+                feast("dominica", fixed(7, 13), 5, Lord, Dominica, 0),
+                feast("memoria_ad_lib", fixed(7, 13), 11, Saint, Memoria, 0),
+                feast("memoria_obl", fixed(7, 13), 9, Saint, Memoria, 0),
+                feast("festum", fixed(7, 13), 6, Saint, Festum, 0),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 13)), "dominica");
+            assert_eq!(
+                secondaries_at(&cal, doy(7, 13)),
+                vec!["festum", "memoria_obl", "memoria_ad_lib"]
+            );
+        }
+
+        // ── Lot 3d rev. — postcondition de conservation ───────────────────────
+
+        fn day(primary: PlacedFeast, secondaries: Vec<PlacedFeast>) -> ResolvedDay {
+            ResolvedDay {
+                primary,
+                secondary_feasts: secondaries,
+            }
+        }
+
+        fn pf(slug: &str) -> PlacedFeast {
+            super::make_memoria(slug, 1, 9)
+        }
+
+        /// Mutation simulée : retirer une secondaire, dupliquer une
+        /// célébration, ou faire apparaître une omission D1 fait échouer le
+        /// contrôle ; l'état conforme passe.
+        #[test]
+        fn conservation_check_detects_loss_and_duplication() {
+            let ok = || {
+                let mut d = BTreeMap::new();
+                d.insert(10, day(pf("a"), vec![pf("b")]));
+                d.insert(11, day(pf("c"), vec![]));
+                d
+            };
+            let placed = || vec![("a", 10u16), ("b", 10), ("c", 9), ("dom", 10)];
+            let run = |days: &BTreeMap<u16, ResolvedDay>, omitted: &mut Vec<&str>| {
+                check_conservation(2025, &mut placed(), omitted, days)
+            };
+            run(&ok(), &mut vec!["dom"]).expect("état conforme");
+
+            // Perte : `b` retirée.
+            let mut lost = ok();
+            lost.get_mut(&10).unwrap().secondary_feasts.clear();
+            match run(&lost, &mut vec!["dom"]) {
+                Err(ForgeError::CelebrationLost {
+                    slug,
+                    occurrences: 0,
+                    origin_doy: 10,
+                    year: 2025,
+                }) => assert_eq!(slug, "b"),
+                other => panic!("{other:?}"),
+            }
+            // Perte non déclarée D1 : `dom` sans omission enregistrée.
+            assert!(matches!(
+                run(&ok(), &mut vec![]),
+                Err(ForgeError::CelebrationLost { occurrences: 0, .. })
+            ));
+            // Duplication (cardinalité 2).
+            let mut dup = ok();
+            dup.get_mut(&11).unwrap().secondary_feasts.push(pf("a"));
+            assert!(matches!(
+                run(&dup, &mut vec!["dom"]),
+                Err(ForgeError::CelebrationLost { occurrences: 2, .. })
+            ));
+            // Omission D1 qui réapparaît.
+            let mut back = ok();
+            back.get_mut(&11).unwrap().secondary_feasts.push(pf("dom"));
+            assert!(matches!(
+                run(&back, &mut vec!["dom"]),
+                Err(ForgeError::CelebrationLost { occurrences: 1, .. })
+            ));
+        }
+
+        /// Insertion déclarée hors de l'année (offset au-delà du 31/12) :
+        /// jamais consommée ; la postcondition la signale explicitement.
+        #[test]
+        fn unconsumed_insertion_is_reported() {
+            let mut f = feast("f", fixed(12, 28), 4, Saint, Festum, 0);
+            f.history[0].transfers = vec![TransferDef {
+                collides: vec!["p".into()],
+                target: TransferTarget::Offset(10),
+            }];
+            let reg = registry(&[f, feast("p", fixed(12, 28), 2, Lord, Sollemnitas, 0)]);
+            match resolve(&reg) {
+                Err(ForgeError::CelebrationLost {
+                    slug,
+                    occurrences: 0,
+                    origin_doy,
+                    ..
+                }) => {
+                    assert_eq!(slug, "f");
+                    assert_eq!(origin_doy, doy(12, 28));
+                }
+                other => panic!("CelebrationLost attendu, obtenu {:?}", other.err()),
+            }
+        }
+
+        // ── Lot 3d rev. — YAML réels (tests/fixtures/lot3d_rite) ──────────────
+
+        const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/lot3d_rite");
+
+        fn resolve_fixture(target: &str, year: u16) -> ResolvedCalendar {
+            let root = std::path::Path::new(FIXTURE);
+            let target = crate::composition::SourceId::parse(target).unwrap();
+            let reg = crate::effective::build_effective_registry(root, &target).unwrap();
+            let ids = ids_sequential(&reg);
+            resolve_year(canonicalize_year(year, &reg).unwrap(), &reg, &ids).unwrap()
+        }
+
+        /// 2027 : mémoires empêchées par un dimanche, conservées en secondaires
+        /// au même jour (ni exclues, ni déplacées).
+        #[test]
+        fn impeded_memorials_2027_are_kept_as_secondaries() {
+            let g = resolve_fixture("generale", 2027);
+            let (jan3, jan31) = (doy(1, 3), doy(1, 31));
+            assert_eq!(primary_at(&g, jan3), "dominica_ii_post_nativitatem");
+            assert_eq!(secondaries_at(&g, jan3), vec!["sanctissimi_nominis_iesu"]);
+            assert_eq!(days_of(&g, "sanctissimi_nominis_iesu"), vec![jan3]);
+            assert_eq!(primary_at(&g, jan31), "dominica_iv_per_annum");
+            assert_eq!(secondaries_at(&g, jan31), vec!["ioannis_bosco"]);
+            assert_eq!(days_of(&g, "ioannis_bosco"), vec![jan31]);
+
+            // `galliae` : Épiphanie le dimanche 3/01 ; le dimanche II après la
+            // Nativité est omis (D1), le Saint Nom reste secondaire.
+            let c = resolve_fixture("conferentiarum/galliae", 2027);
+            assert_eq!(primary_at(&c, jan3), "in_epiphania_domini");
+            assert_eq!(secondaries_at(&c, jan3), vec!["sanctissimi_nominis_iesu"]);
+            assert!(days_of(&c, "dominica_ii_post_nativitatem").is_empty());
+        }
+
+        /// Nativité de saint Jean-Baptiste (YAML réel) : la règle déclarée vise
+        /// le Sacré-Cœur (2022 → 23/06), pas le Saint-Sacrement ; une collision
+        /// avec ce dernier suit la file générique (→ 25/06), sans exclusion.
+        #[test]
+        fn nativity_of_john_declared_transfer_and_corpus_christi_collision() {
+            let ioannis = "in_nativitate_ioannis_baptistae";
+            for target in ["generale", "conferentiarum/galliae"] {
+                let cal = resolve_fixture(target, 2022);
+                assert_eq!(primary_at(&cal, doy(6, 24)), "sacratissimi_cordis_iesu");
+                assert_eq!(
+                    days_of(&cal, ioannis),
+                    vec![doy(6, 23)],
+                    "{target} : règle déclarée"
+                );
+                assert_eq!(cal.days[&doy(6, 23)].primary.origin_doy, doy(6, 24));
+            }
+            // 1973 : Saint-Sacrement reporté au dimanche 24/06 par `galliae`.
+            let c = resolve_fixture("conferentiarum/galliae", 1973);
+            assert_eq!(
+                primary_at(&c, doy(6, 24)),
+                "sanctissimi_corporis_et_sanguinis_christi"
+            );
+            assert_eq!(days_of(&c, ioannis), vec![doy(6, 25)], "file générique");
+            let g = resolve_fixture("generale", 1973);
+            assert_eq!(days_of(&g, ioannis), vec![doy(6, 24)], "pas de collision");
+            // 2038 : Saint-Sacrement (jeudi) le 24/06 au calendrier général.
+            let g = resolve_fixture("generale", 2038);
+            assert_eq!(
+                primary_at(&g, doy(6, 24)),
+                "sanctissimi_corporis_et_sanguinis_christi"
+            );
+            assert_eq!(days_of(&g, ioannis), vec![doy(6, 25)]);
+        }
+
+        // ── 8.4 V7b ─────────────────────────────────────────────────────────────
+
+        #[test]
+        fn v7b_same_precedence_class_source_collides() {
+            for prec in [2u8, 3] {
+                let reg = registry(&[
+                    feast("a", fixed(7, 10), prec, Saint, Sollemnitas, 1),
+                    feast("b", fixed(7, 10), prec, Saint, Sollemnitas, 1),
+                ]);
+                assert!(
+                    matches!(resolve(&reg), Err(ForgeError::SolemnityCollision { .. })),
+                    "précédence {prec}"
+                );
+            }
+        }
+
+        #[test]
+        fn v7b_distinct_sources_no_collision() {
+            let reg = registry(&[
+                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 0),
+                feast("b", fixed(7, 10), 3, Saint, Sollemnitas, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(
+                primary_at(&cal, doy(7, 10)),
+                "b",
+                "la spécificité départage"
+            );
+        }
+
+        #[test]
+        fn v7b_distinct_classes_no_collision() {
+            let reg = registry(&[
+                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 1),
+                feast("b", fixed(7, 10), 3, Lord, Sollemnitas, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 10)), "b", "la classe départage");
+        }
+
+        #[test]
+        fn v7b_distinct_precedences_no_collision() {
+            let reg = registry(&[
+                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 1),
+                feast("b", fixed(7, 10), 2, Saint, Sollemnitas, 1),
+            ]);
+            let cal = resolve(&reg).unwrap();
+            assert_eq!(primary_at(&cal, doy(7, 10)), "b", "la précédence départage");
+        }
+
+        // ── 8.5 Indépendance FeastID et ordre d'insertion (R1) ─────────────────
+
+        /// Scénario : deux transferts depuis le même DOY (file générique),
+        /// une cascade (déplacement d'un jour déjà occupé), une insertion
+        /// rétrograde et des secondaires à départager.
+        fn permutation_scenario() -> Vec<FeastDef> {
+            let mut r = feast("r", fixed(7, 25), 4, Saint, Festum, 0);
+            r.history[0].transfers = vec![TransferDef {
+                collides: vec!["p25".into()],
+                target: TransferTarget::Offset(-1),
+            }];
+            vec![
+                // 10/07 : f_a et f_b (4, même classe, même spécificité)
+                // chassées par p (2) → file : (doy, slug) → f_a 11/07, f_b 12/07.
+                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
+                feast("f_a", fixed(7, 10), 4, Saint, Festum, 1),
+                feast("f_b", fixed(7, 10), 4, Saint, Festum, 1),
+                feast("m1", fixed(7, 10), 9, Saint, Memoria, 0),
+                feast("m2", fixed(7, 10), 9, Saint, Memoria, 0),
+                // Cascade : s3 (3) chassée du 20/07 arrive le 21/07 et en
+                // déplace fe4 (4), réinjectée dans la file.
+                feast("p20", fixed(7, 20), 2, Lord, Sollemnitas, 0),
+                feast("s3", fixed(7, 20), 3, Saint, Sollemnitas, 0),
+                feast("fe4", fixed(7, 21), 4, Saint, Festum, 0),
+                // Rétrograde vers le 24/07, déjà occupé par deux mémoires.
+                r,
+                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
+                feast("m_a", fixed(7, 24), 9, Saint, Memoria, 0),
+                feast("m_b", fixed(7, 24), 9, Saint, Memoria, 0),
+            ]
+        }
+
+        #[test]
+        fn resolution_invariant_under_feast_id_permutation() {
+            let defs = permutation_scenario();
+            let reg = registry(&defs);
+            let slugs: Vec<String> = reg.iter().map(|f| f.slug.clone()).collect();
+            let n = slugs.len() as u16;
+
+            // Trois tables : séquentielle, inversée, mélangée (LCG).
+            let seq: FeastIdMap = slugs.iter().cloned().zip(1u16..).collect();
+            let rev: FeastIdMap = slugs.iter().cloned().zip((1..=n).rev()).collect();
+            let mut perm: Vec<u16> = (1..=n).collect();
+            let mut x: u32 = 0x2545_F491;
+            for i in (1..perm.len()).rev() {
+                x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                perm.swap(i, (x as usize) % (i + 1));
+            }
+            let shuffled: FeastIdMap = slugs.iter().cloned().zip(perm).collect();
+
+            let run = |ids: &FeastIdMap| {
+                view(&resolve_year(canonicalize_year(YEAR, &reg).unwrap(), &reg, ids).unwrap())
+            };
+            let reference = run(&seq);
+            assert_eq!(run(&rev), reference, "IDs inversés");
+            assert_eq!(run(&shuffled), reference, "IDs mélangés");
+
+            // Résultat attendu (dates finales et ordres), indépendant des IDs.
+            let at = |m, d| reference[&doy(m, d)].clone();
+            assert_eq!(at(7, 10), ("p".into(), vec!["m1".into(), "m2".into()]));
+            assert_eq!(at(7, 11).0, "f_a");
+            assert_eq!(at(7, 12).0, "f_b");
+            assert_eq!(at(7, 21).0, "s3");
+            assert_eq!(at(7, 22).0, "fe4", "cascade");
+            assert_eq!(at(7, 24), ("r".into(), vec!["m_a".into(), "m_b".into()]));
+
+            // Indépendance 2 : ordre initial d'insertion, croisé avec chaque
+            // table d'IDs. L'ordre d'arrivée des candidats *dans un jour* est
+            // couvert exhaustivement par `day_pipeline_invariant_under_candidate_permutation`.
+            let mut reversed = defs.clone();
+            reversed.reverse();
+            let mut rotated = defs.clone();
+            rotated.rotate_left(5);
+            for order in [&reversed, &rotated] {
+                let reg2 = registry(order);
+                for ids in [&seq, &rev, &shuffled] {
+                    let v = view(
+                        &resolve_year(canonicalize_year(YEAR, &reg2).unwrap(), &reg2, ids).unwrap(),
+                    );
+                    assert_eq!(v, reference, "ordre d'insertion × table d'IDs");
+                }
+            }
+        }
+
+        /// Permutation exhaustive de l'ordre d'arrivée des candidats d'un jour
+        /// (Passe 2 + elect) : la clé `(sort_weight, Reverse(spec), slug)`
+        /// est un ordre total.
+        #[test]
+        fn day_pipeline_invariant_under_candidate_permutation() {
+            let mk = |slug: &str, id: u16, prec: u8, class: u8, spec: usize| PlacedFeast {
+                slug: slug.into(),
+                feast_id: id,
+                specificity: spec,
+                origin_doy: doy(7, 10),
+                precedence: prec,
+                class,
+                nature: if prec <= 3 {
+                    CoreNature::Sollemnitas
+                } else {
+                    CoreNature::Memoria
+                },
+                color: CoreColor::Albus,
+                period: None,
+                has_vigil_mass: false,
+                cycle: Cycle::Sanctoral,
+            };
+            let base = vec![
+                mk("s_general", 9, 3, 2, 0), // moins spécifique : transférée, jamais exclue
+                mk("s_local", 1, 3, 2, 2),
+                mk("lord_p3", 5, 3, 0, 0),
+                mk("m_x", 7, 9, 2, 1),
+                mk("m_y", 2, 9, 2, 1),
+                mk("m_local", 8, 9, 2, 3),
+            ];
+            let run = |c: Vec<PlacedFeast>| {
+                let e = elect(c, CorePeriod::TempusOrdinarium, doy(7, 10));
+                let names =
+                    |v: &[PlacedFeast]| v.iter().map(|f| f.slug.clone()).collect::<Vec<_>>();
+                assert!(e.omitted.is_empty());
+                (e.primary.slug, names(&e.secondaries), names(&e.displaced))
+            };
+            let expected = run(base.clone());
+            assert_eq!(
+                expected,
+                (
+                    "lord_p3".to_string(),
+                    vec!["m_local".to_string(), "m_x".to_string(), "m_y".to_string()],
+                    vec!["s_general".to_string(), "s_local".to_string()],
+                )
+            );
+            // Heap : les 720 permutations.
+            let mut a = base;
+            let n = a.len();
+            let mut c = vec![0usize; n];
+            let mut i = 0;
+            let mut count = 1;
+            while i < n {
+                if c[i] < i {
+                    if i % 2 == 0 {
+                        a.swap(0, i)
+                    } else {
+                        a.swap(c[i], i)
+                    }
+                    assert_eq!(run(a.clone()), expected);
+                    count += 1;
+                    c[i] += 1;
+                    i = 0;
+                } else {
+                    c[i] = 0;
+                    i += 1;
+                }
+            }
+            assert_eq!(count, 720);
+        }
     }
 }

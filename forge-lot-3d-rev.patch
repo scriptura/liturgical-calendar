@@ -1,0 +1,3207 @@
+diff --git a/crates/forge/src/effective.rs b/crates/forge/src/effective.rs
+index 4ef3c25..bc381cf 100644
+--- a/crates/forge/src/effective.rs
++++ b/crates/forge/src/effective.rs
+@@ -18,12 +18,15 @@
+ //! - **Segmentation (sweep)** : points de rupture = bornes des époques et
+ //!   bornes `from` / `to + 1` des entrées des sources qui définissent le slug.
+ //!   Deux intervalles adjacents sont réunis si et seulement si leur ensemble
+-//!   actif de couples `(SourceId, indice d'entrée)` est identique — jamais sur
+-//!   la seule égalité des valeurs fusionnées.
++//!   actif de couples `(SourceId, indice d'entrée)` **et** leur spécificité
++//!   sont identiques — jamais sur la seule égalité des valeurs fusionnées.
++//! - **Spécificité** (Lot 3d, A5) : par segment, position dans la chaîne de
++//!   l'époque (`generale` = 0) de la source active la plus spécifique. Toute
++//!   entrée d'historique active contribue, même sans champ surchargé (D3d-2).
+ //! - **Racine** : `class` immuable (déclarations explicites identiques
+-//!   exigées) ; `category` fixée par la première source introductrice
+-//!   (général → spécifique) ; `scope` technique dérivé de la source
+-//!   contributrice la plus spécifique (provisoire jusqu'au Lot 3).
++//!   exigées). Ni `category` ni `scope` ne sont portés par le registre
++//!   effectif (`None`) : identité globale dans `identity.rs` (Lot 3b/3c),
++//!   spécificité par tranche (Lot 3d).
+ //!
+ //! # Responsabilités
+ //!
+@@ -34,13 +37,11 @@
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::path::Path;
+ 
+-use crate::composition::{
+-    CompositionError, CompositionGraph, SourceCategory, SourceId, YEAR_MAX, YEAR_MIN,
+-};
++use crate::composition::{CompositionError, CompositionGraph, SourceId, YEAR_MAX, YEAR_MIN};
+ use crate::error::{ForgeError, ParseError};
+ use crate::ingestion::{SourceRegistry, load_source, validate_collides_targets};
+ use crate::parsing::{SourceFeast, SourceHistoryEntry, validate_field_combination};
+-use crate::registry::{FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass, Scope};
++use crate::registry::{FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass};
+ 
+ // ---------------------------------------------------------------------------
+ // Époques de composition
+@@ -173,33 +174,6 @@ pub fn merge_effective(
+ /// Couple actif : (source, indice de l'entrée dans `history` de la source).
+ type Active<'a> = Vec<(&'a SourceId, usize)>;
+ 
+-fn scope_rank(id: &SourceId) -> u8 {
+-    match id.category() {
+-        SourceCategory::Generale => 0,
+-        SourceCategory::Conferentiarum => 1,
+-        SourceCategory::Dioecesana | SourceCategory::Alia => 2,
+-    }
+-}
+-
+-/// Compartiment **provisoire de résolution** (`FeastDef.scope`, lu par
+-/// `resolution.rs` pour V7b et §3.1) jusqu'à la spécificité par segment du
+-/// Lot 3d. Ne participe pas à l'identité : le compartiment des FeastID est
+-/// établi par l'univers global (`identity.rs`). Pour `alia/`, `Diocesan`
+-/// n'est qu'un compartiment technique.
+-fn technical_scope(id: &SourceId) -> Scope {
+-    let slug = || {
+-        id.as_str()
+-            .split_once('/')
+-            .map(|(_, s)| s.to_string())
+-            .unwrap_or_default()
+-    };
+-    match id.category() {
+-        SourceCategory::Generale => Scope::Universal,
+-        SourceCategory::Conferentiarum => Scope::National(slug()),
+-        SourceCategory::Dioecesana | SourceCategory::Alia => Scope::Diocesan(slug()),
+-    }
+-}
+-
+ fn merge_feast(
+     slug: &str,
+     epochs: &[CompositionEpoch],
+@@ -283,29 +257,37 @@ fn merge_feast(
+     }
+     let cuts: Vec<u16> = cuts.into_iter().collect();
+ 
+-    // Intervalles élémentaires → segments (réunion sur ensemble actif identique).
+-    let mut segments: Vec<(u16, u16, Active<'_>)> = Vec::new();
++    // Intervalles élémentaires → segments. Réunion si ensemble actif ET
++    // spécificité identiques : une même source peut changer de position quand
++    // la chaîne change à ensemble actif constant (Lot 3d, E1).
++    let mut segments: Vec<(u16, u16, Active<'_>, usize)> = Vec::new();
+     for w in cuts.windows(2) {
+         let (from, to) = (w[0], w[1] - 1);
+         let Some(epoch) = epochs.iter().find(|e| e.from <= from && from <= e.to) else {
+             continue;
+         };
+-        let active: Active<'_> = epoch
+-            .chain
+-            .iter()
+-            .filter_map(|id| {
+-                history_in(id)?
+-                    .iter()
+-                    .position(|e| e.from <= from && from <= e.to)
+-                    .map(|idx| (id, idx))
+-            })
+-            .collect();
++        let mut active: Active<'_> = Vec::new();
++        let mut specificity = 0usize;
++        for (position, id) in epoch.chain.iter().enumerate() {
++            let Some(idx) =
++                history_in(id).and_then(|h| h.iter().position(|e| e.from <= from && from <= e.to))
++            else {
++                continue;
++            };
++            active.push((id, idx));
++            // Chaîne ordonnée général → spécifique : la dernière source
++            // active est la plus spécifique (D3d-2 : toute entrée active
++            // contribue, même sans champ surchargé).
++            specificity = position;
++        }
+         if active.is_empty() {
+             continue;
+         }
+         match segments.last_mut() {
+-            Some(last) if last.1 + 1 == from && last.2 == active => last.1 = to,
+-            _ => segments.push((from, to, active)),
++            Some(last) if last.1 + 1 == from && last.2 == active && last.3 == specificity => {
++                last.1 = to
++            }
++            _ => segments.push((from, to, active, specificity)),
+         }
+     }
+ 
+@@ -321,12 +303,11 @@ fn merge_feast(
+         .into());
+     };
+ 
+-    // ── Fusion champ par champ, validation, scope ───────────────────────────
++    // ── Fusion champ par champ, validation ──────────────────────────────────
+     let mut history: Vec<FeastHistoryEntry> = Vec::with_capacity(segments.len());
+-    let mut scope_src: Option<&SourceId> = None;
+ 
+-    for (from, to, active) in &segments {
+-        let (from, to) = (*from, *to);
++    for (from, to, active, specificity) in &segments {
++        let (from, to, specificity) = (*from, *to, *specificity);
+         let mut temporality = None;
+         let mut precedence = None;
+         let mut nature = None;
+@@ -382,17 +363,6 @@ fn merge_feast(
+         // V-Natura-Memoria / V-Vigilia rejouées sur les valeurs fusionnées.
+         validate_field_combination(slug, from, Some(precedence), Some(&nature), has_vigil_mass)?;
+ 
+-        // Scope technique (arbitrage Lot 2, Q2) : rang maximal parmi les
+-        // sources contributrices ; à rang égal, la première chronologiquement
+-        // puis, dans une même époque, la première dans l'ordre de la chaîne
+-        // (général → spécifique). Comparaison stricte : une source de même
+-        // rang rencontrée plus tard ne remplace jamais la valeur retenue.
+-        for &(id, _) in active {
+-            if scope_src.is_none_or(|s| scope_rank(id) > scope_rank(s)) {
+-                scope_src = Some(id);
+-            }
+-        }
+-
+         history.push(FeastHistoryEntry {
+             from,
+             to,
+@@ -403,14 +373,13 @@ fn merge_feast(
+             period,
+             has_vigil_mass,
+             transfers,
++            specificity,
+         });
+     }
+ 
+-    let scope = technical_scope(scope_src.expect("au moins un segment"));
+-
+     Ok(Some(FeastDef {
+         slug: slug.to_string(),
+-        scope,
++        scope: None,
+         category: None,
+         class: Some(class),
+         history,
+@@ -466,6 +435,11 @@ mod tests {
+         def.history.iter().map(|e| (e.from, e.to)).collect()
+     }
+ 
++    /// Spécificité de chaque segment (Lot 3d).
++    fn spec(def: &FeastDef) -> Vec<usize> {
++        def.history.iter().map(|e| e.specificity).collect()
++    }
++
+     /// Precedence YAML (1–13) → interne.
+     fn p(yaml: u8) -> Option<u8> {
+         Some(yaml - 1)
+@@ -511,7 +485,9 @@ history:
+         let reg = merge_effective(&whole(&[G]), &srcs).unwrap();
+         let f = reg.get("iosephi").unwrap();
+         assert_eq!(bounds(f), vec![(1969, 2007), (2008, 2399)]);
+-        assert_eq!(f.scope, Scope::Universal);
++        // Lot 3d : pas de scope effectif ; `generale` = position 0.
++        assert_eq!(f.scope, None);
++        assert_eq!(spec(f), vec![0, 0]);
+         // Lot 3c : le registre effectif ne porte pas de catégorie.
+         assert_eq!(f.category, None);
+         assert_eq!(f.history[0].transfers.len(), 1);
+@@ -536,7 +512,8 @@ history:
+         ); // G
+         let f = reg.get("s").unwrap();
+         assert_eq!(f.category, None, "catégorie : univers global (Lot 3c)");
+-        assert_eq!(f.scope, Scope::Diocesan("d".into()));
++        assert_eq!(f.scope, None);
++        assert_eq!(spec(f), vec![2], "D en position 2 de [G, C, D]");
+     }
+ 
+     #[test]
+@@ -553,10 +530,11 @@ history:
+ "#;
+         let srcs = sources(&[(G, &[("g_only", FULL_G)]), (D, &[("local", local)])]);
+         let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
+-        assert_eq!(reg.get("g_only").unwrap().scope, Scope::Universal);
++        assert_eq!(spec(reg.get("g_only").unwrap()), vec![0]);
+         let l = reg.get("local").unwrap();
+         assert_eq!(l.category, None);
+-        assert_eq!(l.scope, Scope::Diocesan("d".into()));
++        assert_eq!(l.scope, None);
++        assert_eq!(spec(l), vec![1], "D en position 1 de [G, D]");
+         assert_eq!(bounds(l), vec![(1969, 2399)]);
+     }
+ 
+@@ -844,7 +822,7 @@ history:
+             Some(Temporality::Mobile { .. })
+         ));
+         assert_eq!(epi.history[1].precedence, p(2), "hérité de generale");
+-        assert_eq!(epi.scope, Scope::National("c".into()));
++        assert_eq!(spec(epi), vec![0, 1], "C contribue à partir de 1970");
+ 
+         let ben = reg.get("ben").unwrap();
+         assert_eq!(bounds(ben), vec![(1969, 1969), (1970, 2399)]);
+@@ -854,10 +832,11 @@ history:
+             Some(Temporality::Fixed { month: 5, day: 1 })
+         );
+ 
+-        // Aucune coupure en 1970 : ensemble actif inchangé pour ce slug.
++        // Aucune coupure en 1970 : ensemble actif et spécificité (G en
++        // position 0 dans les deux chaînes) inchangés pour ce slug.
+         let adal = reg.get("adal").unwrap();
+         assert_eq!(bounds(adal), vec![(1996, 2399)]);
+-        assert_eq!(adal.scope, Scope::Universal);
++        assert_eq!(spec(adal), vec![0]);
+     }
+ 
+     #[test]
+@@ -989,7 +968,7 @@ history:
+             .clone();
+         assert_eq!(f.category, None);
+         // Le delta sans historique ne contribue à aucun segment.
+-        assert_eq!(f.scope, Scope::Universal);
++        assert_eq!(spec(&f), vec![0]);
+     }
+ 
+     #[test]
+@@ -1102,37 +1081,66 @@ history:
+         ));
+     }
+ 
+-    // ── Scope technique provisoire ──────────────────────────────────────────
++    // ── Spécificité par segment (Lot 3d, A5) ────────────────────────────────
+ 
++    /// Remplace `scope_is_most_specific_contributor_over_whole_range` : la
++    /// spécificité n'est plus le maximum sur toute la plage mais la position
++    /// du contributeur le plus spécifique de chaque segment (E2).
+     #[test]
+-    fn technical_scope_mapping() {
+-        assert_eq!(technical_scope(&sid(G)), Scope::Universal);
+-        assert_eq!(technical_scope(&sid(C)), Scope::National("c".into()));
+-        assert_eq!(technical_scope(&sid(D)), Scope::Diocesan("d".into()));
+-        assert_eq!(technical_scope(&sid("alia/z")), Scope::Diocesan("z".into()));
+-    }
+-
+-    #[test]
+-    fn scope_is_most_specific_contributor_over_whole_range() {
+-        // D ne contribue qu'en 2050–2060 : scope Diocesan pour tout le slug.
++    fn specificity_is_per_segment_max_chain_position() {
+         let d =
+             "version: 1\ncategory: 1\nhistory:\n  - from: 2050\n    to: 2060\n    color: rubeus\n";
+-        let srcs = sources(&[(G, &[("f", FULL_G)]), (D, &[("f", d)])]);
+-        let f = merge_effective(&whole(&[G, D]), &srcs)
++        let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("f", d)])]);
++        let f = merge_effective(&whole(&[G, C, D]), &srcs)
+             .unwrap()
+             .get("f")
+             .unwrap()
+             .clone();
+-        assert_eq!(f.scope, Scope::Diocesan("d".into()));
+         assert_eq!(bounds(&f), vec![(1969, 2049), (2050, 2060), (2061, 2399)]);
++        assert_eq!(
++            spec(&f),
++            vec![0, 2, 0],
++            "D (position 2) seulement en 2050–2060"
++        );
++        assert_eq!(f.scope, None);
+     }
+ 
+-    /// Q2 — même rang à des époques différentes : la première
+-    /// chronologiquement est conservée.
++    /// E1 — la chaîne change sans que l'ensemble actif du slug change : la
++    /// position de D passe de 1 à 2 ; le segment est coupé.
+     #[test]
+-    fn scope_same_rank_across_epochs_first_chronologically() {
+-        let c2 = "conferentiarum/c2";
++    fn chain_change_shifts_position_and_splits_segment() {
++        let delta = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
++        let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("f", delta)])]);
++        let epochs = vec![ep(1969, 1999, &[G, D]), ep(2000, 2399, &[G, C, D])];
++        let f = merge_effective(&epochs, &srcs)
++            .unwrap()
++            .get("f")
++            .unwrap()
++            .clone();
++        assert_eq!(bounds(&f), vec![(1969, 1999), (2000, 2399)]);
++        assert_eq!(spec(&f), vec![1, 2]);
++        // Valeurs fusionnées identiques : seule la spécificité justifie la coupure.
++        assert_eq!(f.history[0].color, f.history[1].color);
++    }
++
++    /// E4 — remplace `technical_scope_mapping` et `scope_same_rank_*` : deux
++    /// sources de même catégorie ont des spécificités distinctes, données par
++    /// leur position dans la chaîne (jamais par leur catégorie).
++    #[test]
++    fn same_category_sources_have_distinct_specificity() {
++        let d2 = "dioecesana/d2";
+         let delta = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
++        let srcs = sources(&[
++            (G, &[("f", FULL_G), ("g", FULL_G)]),
++            (D, &[("f", delta)]),
++            (d2, &[("g", delta)]),
++        ]);
++        let reg = merge_effective(&whole(&[G, D, d2]), &srcs).unwrap();
++        assert_eq!(spec(reg.get("f").unwrap()), vec![1]);
++        assert_eq!(spec(reg.get("g").unwrap()), vec![2]);
++
++        // Même catégorie à des époques différentes : position de l'époque.
++        let c2 = "conferentiarum/c2";
+         let srcs = sources(&[
+             (G, &[("f", FULL_G)]),
+             (C, &[("f", delta)]),
+@@ -1145,26 +1153,38 @@ history:
+             .get("f")
+             .unwrap()
+             .clone();
+-        assert_eq!(f.scope, Scope::National("c".into()));
++        assert_eq!(spec(&f), vec![1, 1]);
++        assert_eq!(
++            bounds(&f),
++            vec![(1969, 1999), (2000, 2399)],
++            "sources actives différentes"
++        );
+     }
+ 
+-    /// Q2 — même rang dans une même époque : ordre de la chaîne,
+-    /// général → spécifique (la première rencontrée est conservée).
++    /// D3d-2 — une entrée active sans aucun champ surchargé contribue.
+     #[test]
+-    fn scope_same_rank_within_epoch_follows_chain_order() {
+-        let alia = "alia/x";
+-        let delta = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
+-        let srcs = sources(&[
+-            (G, &[("f", FULL_G)]),
+-            (alia, &[("f", delta)]),
+-            (D, &[("f", delta)]),
+-        ]);
+-        let f = merge_effective(&whole(&[G, alia, D]), &srcs)
++    fn empty_local_entry_counts_as_contribution() {
++        let empty = "version: 1\ncategory: 1\nhistory:\n  - from: 1990\n";
++        let srcs = sources(&[(G, &[("f", FULL_G)]), (D, &[("f", empty)])]);
++        let f = merge_effective(&whole(&[G, D]), &srcs)
+             .unwrap()
+             .get("f")
+             .unwrap()
+             .clone();
+-        assert_eq!(f.scope, Scope::Diocesan("x".into()));
++        assert_eq!(bounds(&f), vec![(1969, 1989), (1990, 2399)]);
++        assert_eq!(spec(&f), vec![0, 1]);
++        assert_eq!(
++            f.history[0].color, f.history[1].color,
++            "aucune valeur surchargée"
++        );
++    }
++
++    /// D3d-3 — aucun scope dans le registre effectif.
++    #[test]
++    fn effective_registry_has_no_scope() {
++        let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("l", FULL_G)])]);
++        let reg = merge_effective(&whole(&[G, C, D]), &srcs).unwrap();
++        assert!(reg.iter().all(|f| f.scope.is_none()));
+     }
+ 
+     // ── Q1 — stabilité de category entre époques (règles 1 à 3) ─────────────
+diff --git a/crates/forge/src/error.rs b/crates/forge/src/error.rs
+index c6e9bff..176ba75 100644
+--- a/crates/forge/src/error.rs
++++ b/crates/forge/src/error.rs
+@@ -113,6 +113,12 @@ pub enum RegistryError {
+     InvalidTemporalRange { from: u16, to: u16 },
+     /// V2d — deux entrées history actives la même année
+     TemporalOverlap,
++    /// Historique multi-entrées : `from` absent sur l'entrée `index`
++    /// (obligatoire dès qu'il y a plusieurs entrées, comme `composition.yaml`).
++    HistoryMissingFrom { slug: String, index: usize },
++    /// Historique multi-entrées : `from` de l'entrée `index` non strictement
++    /// supérieur au précédent (ordre du document).
++    HistoryPeriodsUnordered { slug: String, index: usize },
+ }
+ 
+ // ForgeError — enveloppe top-level
+@@ -199,6 +205,18 @@ pub enum ForgeError {
+         blocked_at: u16,
+         year: u16,
+     },
++    /// Lot 3d — postcondition de conservation : une célébration placée en
++    /// passe 1 n'apparaît pas exactement une fois (primaire ou secondaire,
++    /// à sa date naturelle ou à sa destination de transfert) dans le
++    /// calendrier résolu. `occurrences` : nombre trouvé (0 = perte
++    /// silencieuse, ≥ 2 = duplication). Seule exception : `Dominica` /
++    /// `Feria` de précédence < 6 évincées dans `elect` (attendues à 0).
++    CelebrationLost {
++        slug: String,
++        year: u16,
++        origin_doy: u16,
++        occurrences: usize,
++    },
+     /// V9 — FeastID muté entre élection et packing (corruption pipeline).
+     FeastIDMutated {
+         slug: String,
+@@ -260,6 +278,13 @@ pub enum ForgeError {
+     LegacyCategoryMissing {
+         slug: String,
+     },
++    /// Chemin legacy (`allocate_feast_ids`) : fête sans `scope` legacy,
++    /// typiquement un registre effectif (`scope: None`). Détecté dans la même
++    /// pré-passe que `LegacyCategoryMissing`, avant toute mutation ou écriture
++    /// du lock.
++    LegacyScopeMissing {
++        slug: String,
++    },
+     /// Composante de FeastID hors plage (`scope > 2`, `category > 3`,
+     /// séquence hors `1..=4095`) : jamais tronquée.
+     FeastIdComponentOutOfRange {
+diff --git a/crates/forge/src/id_alloc.rs b/crates/forge/src/id_alloc.rs
+index 6744315..89a3b27 100644
+--- a/crates/forge/src/id_alloc.rs
++++ b/crates/forge/src/id_alloc.rs
+@@ -20,9 +20,10 @@ fn scope_to_bits(scope: &Scope) -> u8 {
+ 
+ /// Allocation **legacy**, par cible (chemin `compile()` / CLI).
+ ///
+-/// Exige une catégorie legacy (`Some`) pour chaque fête : un registre
+-/// effectif (`category: None`) est refusé par `LegacyCategoryMissing` avant
+-/// tout tombstoning, toute allocation et toute écriture du lock. Les registres
++/// Exige une catégorie et un scope legacy (`Some`) pour chaque fête : un
++/// registre effectif (`category: None`, `scope: None`) est refusé par
++/// `LegacyCategoryMissing` / `LegacyScopeMissing` avant tout tombstoning,
++/// toute allocation et toute écriture du lock. Les registres
+ /// effectifs reçoivent leurs IDs de `identity::FeastIdTable::ids_for`.
+ ///
+ /// Tombstone les slugs absents du registre reçu : à ne pas exécuter sur un
+@@ -32,11 +33,20 @@ pub fn allocate_feast_ids(
+     lock: &mut FeastRegistryLock,
+     lock_path: &Path,
+ ) -> Result<BTreeMap<String, u16>, ForgeError> {
+-    // Pré-passe : aucune mutation tant qu'une catégorie legacy manque.
+-    if let Some(feast) = registry.iter().find(|f| f.category.is_none()) {
+-        return Err(ForgeError::LegacyCategoryMissing {
+-            slug: feast.slug.clone(),
+-        });
++    // Pré-passe transactionnelle : aucune mutation du lock, aucun tombstoning,
++    // aucune allocation ni écriture tant qu'une précondition legacy manque.
++    // Premier slug fautif en ordre lexicographique ; catégorie avant scope.
++    for feast in registry.iter() {
++        if feast.category.is_none() {
++            return Err(ForgeError::LegacyCategoryMissing {
++                slug: feast.slug.clone(),
++            });
++        }
++        if feast.scope.is_none() {
++            return Err(ForgeError::LegacyScopeMissing {
++                slug: feast.slug.clone(),
++            });
++        }
+     }
+ 
+     let mut id_map: BTreeMap<String, u16> = BTreeMap::new();
+@@ -62,7 +72,8 @@ pub fn allocate_feast_ids(
+             id_map.insert(slug.clone(), revived);
+         } else {
+             // Nouveau slug — allocation monotone dans (scope, category).
+-            let scope_bits = scope_to_bits(&feast.scope); // 0=Universal, 1=National, 2=Diocesan
++            let scope = feast.scope.as_ref().expect("vérifié par la pré-passe");
++            let scope_bits = scope_to_bits(scope); // 0=Universal, 1=National, 2=Diocesan
+             let category = feast.category.expect("vérifié par la pré-passe");
+             let next = lock.allocate_new(slug, scope_bits, category)?;
+             id_map.insert(slug.clone(), next);
+@@ -85,7 +96,7 @@ mod tests {
+     fn feast(slug: &str, category: u8) -> FeastDef {
+         FeastDef {
+             slug: slug.to_string(),
+-            scope: Scope::Universal,
++            scope: Some(Scope::Universal),
+             category: Some(category),
+             class: None,
+             history: Vec::new(),
+@@ -244,4 +255,87 @@ mod tests {
+         assert_eq!(lock, before, "aucun tombstone en mémoire");
+         assert!(t.lock().tombstones.is_empty(), "aucun tombstone écrit");
+     }
++
++    // ── Lot 3d (D3d-3) : précondition `scope` legacy ─────────────────────────
++
++    /// Registre legacy auquel s'ajoute `eff` : catégorie présente, scope absent.
++    fn scope_missing_like(slugs: &[&str]) -> FeastRegistry {
++        let mut r = registry(slugs);
++        let mut f = feast("eff", 1);
++        f.scope = None;
++        r.insert(f);
++        r
++    }
++
++    #[test]
++    fn legacy_allocation_rejects_missing_scope_without_writing_lock() {
++        // Lock absent : il n'est pas créé ; lock en mémoire inchangé.
++        let t = TempLock::new("missing_scope_absent");
++        let mut lock = FeastRegistryLock::default();
++        let err =
++            allocate_feast_ids(&scope_missing_like(&["a"]), &mut lock, &t.path()).unwrap_err();
++        assert!(matches!(err, ForgeError::LegacyScopeMissing { slug } if slug == "eff"));
++        assert!(!t.path().exists());
++        assert_eq!(lock, FeastRegistryLock::default());
++
++        // Lock existant : octets inchangés, lock en mémoire inchangé.
++        let t = TempLock::new("missing_scope_existing");
++        t.build(&["a", "b"]);
++        let before = std::fs::read(t.path()).unwrap();
++        let mut lock = t.lock();
++        let mem_before = lock.clone();
++        assert!(matches!(
++            allocate_feast_ids(&scope_missing_like(&["a", "b"]), &mut lock, &t.path()),
++            Err(ForgeError::LegacyScopeMissing { .. })
++        ));
++        assert_eq!(std::fs::read(t.path()).unwrap(), before);
++        assert_eq!(lock, mem_before);
++    }
++
++    #[test]
++    fn legacy_scope_check_precedes_tombstoning() {
++        // `b` est absent du registre : sans la pré-passe, il serait tombstoné.
++        let t = TempLock::new("missing_scope_tombstone");
++        t.build(&["a", "b"]);
++        let mut lock = t.lock();
++        let before = lock.clone();
++        assert!(allocate_feast_ids(&scope_missing_like(&["a"]), &mut lock, &t.path()).is_err());
++        assert_eq!(lock, before, "aucun tombstone en mémoire");
++        assert!(t.lock().tombstones.is_empty(), "aucun tombstone écrit");
++    }
++
++    /// Ordre de la pré-passe : premier slug fautif en ordre lexicographique ;
++    /// pour un même slug, la catégorie avant le scope.
++    #[test]
++    fn legacy_precheck_order_is_deterministic() {
++        let mut lock = FeastRegistryLock::default();
++        let path = std::path::Path::new("/nonexistent/lot3d/never_written.lock");
++
++        // Même slug, les deux manquent : catégorie d'abord.
++        let mut r = registry(&["a"]);
++        let mut both = feast("m", 1);
++        both.category = None;
++        both.scope = None;
++        r.insert(both);
++        assert!(matches!(
++            allocate_feast_ids(&r, &mut lock, path),
++            Err(ForgeError::LegacyCategoryMissing { slug }) if slug == "m"
++        ));
++
++        // Slugs différents : le premier en ordre lexicographique, quel que
++        // soit le type de précondition manquante.
++        let mut r = registry(&["a"]);
++        let mut scope_first = feast("b_scope", 1);
++        scope_first.scope = None;
++        let mut cat_later = feast("c_category", 1);
++        cat_later.category = None;
++        r.insert(cat_later);
++        r.insert(scope_first);
++        assert!(matches!(
++            allocate_feast_ids(&r, &mut lock, path),
++            Err(ForgeError::LegacyScopeMissing { slug }) if slug == "b_scope"
++        ));
++        assert!(!path.exists());
++        assert_eq!(lock, FeastRegistryLock::default());
++    }
+ }
+diff --git a/crates/forge/src/identity.rs b/crates/forge/src/identity.rs
+index 5aecc1b..c828d01 100644
+--- a/crates/forge/src/identity.rs
++++ b/crates/forge/src/identity.rs
+@@ -893,7 +893,7 @@ mod tests {
+         let mut reg = FeastRegistry::new();
+         reg.insert(crate::registry::FeastDef {
+             slug: "zz".into(),
+-            scope: crate::registry::Scope::Universal,
++            scope: None,
+             category: None,
+             class: None,
+             history: vec![],
+diff --git a/crates/forge/src/parsing.rs b/crates/forge/src/parsing.rs
+index 0648648..59eff03 100644
+--- a/crates/forge/src/parsing.rs
++++ b/crates/forge/src/parsing.rs
+@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
+ use crate::error::{ForgeError, ParseError, RegistryError};
+ use crate::registry::{
+     Color, FeastDef, FeastHistoryEntry, LiturgicalClass, LiturgicalPeriod, Nature, Scope,
+-    Temporality, TransferDef, TransferTarget,
++    Temporality, TransferDef, TransferTarget, legacy_specificity,
+ };
+ 
+ // ---------------------------------------------------------------------------
+@@ -303,6 +303,75 @@ fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, F
+     }
+ }
+ 
++// ---------------------------------------------------------------------------
++// Bornes d'historique — modèle temporel uniforme (célébrations et
++// `composition.yaml`, voir `composition::parse_composition`)
++// ---------------------------------------------------------------------------
++
++/// Résout les bornes inclusives `(from, to)` d'un historique, dans l'ordre du
++/// document. Fonction pure partagée par `parse_source_feast` et
++/// `parse_history`.
++///
++/// - `from` : absent ⇒ 1969 si l'historique a une seule entrée ; obligatoire
++///   sinon (`HistoryMissingFrom`) ; strictement croissant
++///   (`HistoryPeriodsUnordered`).
++/// - `to` : absent ⇒ `from` suivant − 1, ou 2399 sur la dernière entrée ;
++///   explicite ⇒ respecté, mais `to ≥ from` suivant est un chevauchement
++///   (`TemporalOverlap`). Les lacunes sont autorisées.
++/// - Domaine [1969, 2399] et `from ≤ to` (`InvalidTemporalRange`).
++pub(crate) fn resolve_history_bounds(
++    slug: &str,
++    raw: &[(Option<u16>, Option<u16>)],
++) -> Result<Vec<(u16, u16)>, ForgeError> {
++    const MIN: u16 = 1969;
++    const MAX: u16 = 2399;
++    let single = raw.len() == 1;
++
++    // Passe 1 : `from`, domaine, ordre strict.
++    let mut froms: Vec<u16> = Vec::with_capacity(raw.len());
++    for (index, &(from, to)) in raw.iter().enumerate() {
++        let from = match (from, single) {
++            (Some(f), _) => f,
++            (None, true) => MIN,
++            (None, false) => {
++                return Err(RegistryError::HistoryMissingFrom {
++                    slug: slug.to_string(),
++                    index,
++                }
++                .into());
++            }
++        };
++        let to_check = to.unwrap_or(MAX);
++        if !(MIN..=MAX).contains(&from) || to_check > MAX || from > to_check {
++            return Err(RegistryError::InvalidTemporalRange { from, to: to_check }.into());
++        }
++        if froms.last().is_some_and(|&prev| from <= prev) {
++            return Err(RegistryError::HistoryPeriodsUnordered {
++                slug: slug.to_string(),
++                index,
++            }
++            .into());
++        }
++        froms.push(from);
++    }
++
++    // Passe 2 : `to` inféré, ouvert ou explicite ; chevauchement.
++    let mut bounds: Vec<(u16, u16)> = Vec::with_capacity(raw.len());
++    for (index, &(_, to)) in raw.iter().enumerate() {
++        let next = froms.get(index + 1).copied();
++        let to = match (to, next) {
++            (Some(to), Some(next)) if to >= next => {
++                return Err(RegistryError::TemporalOverlap.into());
++            }
++            (Some(to), _) => to,
++            (None, Some(next)) => next - 1,
++            (None, None) => MAX,
++        };
++        bounds.push((froms[index], to));
++    }
++    Ok(bounds)
++}
++
+ // ---------------------------------------------------------------------------
+ // Parsing history (V2-Bis, V3b, V2d, V5, V-Natura-Memoria, V-Vigilia)
+ // ---------------------------------------------------------------------------
+@@ -311,18 +380,15 @@ fn parse_history(
+     slug: &str,
+     entries: &[YamlHistoryEntry],
+     temporality: Option<Temporality>,
++    specificity: usize,
+ ) -> Result<Vec<FeastHistoryEntry>, ForgeError> {
+     let mut result: Vec<FeastHistoryEntry> = Vec::with_capacity(entries.len());
+ 
+-    for entry in entries {
+-        let from = entry.from.unwrap_or(1969);
+-        let to = entry.to.unwrap_or(2399);
+-
+-        // V3b — plages temporelles
+-        if from < 1969 || to > 2399 || from > to {
+-            return Err(RegistryError::InvalidTemporalRange { from, to }.into());
+-        }
++    // V3b / V2d — bornes (modèle temporel uniforme).
++    let raw: Vec<(Option<u16>, Option<u16>)> = entries.iter().map(|e| (e.from, e.to)).collect();
++    let bounds = resolve_history_bounds(slug, &raw)?;
+ 
++    for (entry, &(from, to)) in entries.iter().zip(&bounds) {
+         let precedence = entry.precedence; // Option<u8> — transmis tel quel
+ 
+         // V2-Bis — garanti par deserialize_precedence_opt (domaine 0–12 interne).
+@@ -359,31 +425,13 @@ fn parse_history(
+             period,
+             has_vigil_mass,
+             transfers,
++            specificity,
+         });
+     }
+ 
+-    // V2d — chevauchement temporel : tri par `from`, détection intervalle
+-    check_temporal_overlap(slug, &result)?;
+-
+     Ok(result)
+ }
+ 
+-fn check_temporal_overlap(slug: &str, entries: &[FeastHistoryEntry]) -> Result<(), ForgeError> {
+-    let mut sorted: Vec<&FeastHistoryEntry> = entries.iter().collect();
+-    sorted.sort_by_key(|e| e.from);
+-    for i in 1..sorted.len() {
+-        if sorted[i].from <= sorted[i - 1].to {
+-            eprintln!(
+-                "[DEBUG] TemporalOverlap : slug={slug}  from[i]={} <= to[i-1]={}",
+-                sorted[i].from,
+-                sorted[i - 1].to
+-            );
+-            return Err(RegistryError::TemporalOverlap.into());
+-        }
+-    }
+-    Ok(())
+-}
+-
+ // ---------------------------------------------------------------------------
+ // V-Natura-Memoria / V-Vigilia — partagées par le parsing (champs présents
+ // dans une même entrée) et par le registre effectif (champs après fusion).
+@@ -578,11 +626,12 @@ pub fn parse_feast_from_yaml(
+         .into());
+     }
+ 
+-    let history = parse_history(slug, &yaml.history, temporality)?;
++    // Lot 3d (D3d-4) : spécificité legacy = rang historique du scope.
++    let history = parse_history(slug, &yaml.history, temporality, legacy_specificity(&scope))?;
+ 
+     Ok(FeastDef {
+         slug: slug.to_string(),
+-        scope,
++        scope: Some(scope),
+         category: Some(yaml.category),
+         class,
+         history,
+@@ -725,12 +774,11 @@ pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, Forg
+         }
+         Some(entries) => {
+             let mut out: Vec<SourceHistoryEntry> = Vec::with_capacity(entries.len());
+-            for e in &entries {
+-                let from = e.from.unwrap_or(1969);
+-                let to = e.to.unwrap_or(2399);
+-                if from < 1969 || to > 2399 || from > to {
+-                    return Err(RegistryError::InvalidTemporalRange { from, to }.into());
+-                }
++            // V3b / V2d — bornes (modèle temporel uniforme).
++            let raw: Vec<(Option<u16>, Option<u16>)> =
++                entries.iter().map(|e| (e.from, e.to)).collect();
++            let bounds = resolve_history_bounds(slug, &raw)?;
++            for (e, &(from, to)) in entries.iter().zip(&bounds) {
+                 let temporality =
+                     parse_entry_temporality(slug, e.date.as_ref(), e.mobile.as_ref())?;
+                 let nature = e.nature.as_deref().map(parse_nature).transpose()?;
+@@ -760,12 +808,6 @@ pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, Forg
+                     transfers,
+                 });
+             }
+-            // V2d — chevauchement
+-            let mut ranges: Vec<(u16, u16)> = out.iter().map(|e| (e.from, e.to)).collect();
+-            ranges.sort_unstable();
+-            if ranges.windows(2).any(|w| w[1].0 <= w[0].1) {
+-                return Err(RegistryError::TemporalOverlap.into());
+-            }
+             Some(out)
+         }
+     };
+@@ -893,6 +935,42 @@ history:
+         );
+     }
+ 
++    /// Lot 3d (D3d-4) : spécificité legacy = rang historique de `Scope`
++    /// (0, 1, 2), propagée à toutes les tranches au merge legacy comme l'est
++    /// le scope du delta.
++    #[test]
++    fn legacy_specificity_is_scope_rank() {
++        let two = "version: 1\ncategory: 1\ndate:\n  month: 5\n  day: 1\nhistory:\n  - from: 1969\n    to: 1999\n    precedence: 10\n    nature: memoria\n    color: albus\n  - from: 2000\n    precedence: 10\n    nature: memoria\n    color: albus\n";
++        let spec = |d: &FeastDef| d.history.iter().map(|e| e.specificity).collect::<Vec<_>>();
++        let u = parse_feast_from_yaml("s", Scope::Universal, two).unwrap();
++        let n = parse_feast_from_yaml("s", Scope::National("fr".into()), two).unwrap();
++        let d = parse_feast_from_yaml("s", Scope::Diocesan("x".into()), two).unwrap();
++        assert_eq!(
++            (spec(&u), spec(&n), spec(&d)),
++            (vec![0, 0], vec![1, 1], vec![2, 2])
++        );
++        assert_eq!(u.scope, Some(Scope::Universal));
++
++        // Delta avec historique : remplace l'historique, spécificité du delta.
++        let mut reg = crate::registry::FeastRegistry::new();
++        reg.insert(u.clone());
++        reg.merge(d);
++        let m = reg.get("s").unwrap();
++        assert_eq!(spec(m), vec![2, 2]);
++        assert_eq!(m.scope, Some(Scope::Diocesan("x".into())));
++
++        // Delta sans historique : historique hérité, spécificité recalculée
++        // depuis le scope du delta (comportement historique de `scope_bits`).
++        let mut reg = crate::registry::FeastRegistry::new();
++        reg.insert(u);
++        let mut delta = n;
++        delta.history.clear();
++        reg.merge(delta);
++        let m = reg.get("s").unwrap();
++        assert_eq!(spec(m), vec![1, 1]);
++        assert_eq!(m.scope, Some(Scope::National("fr".into())));
++    }
++
+     /// La valeur limite basse YAML 1 (→ 0 interne) doit être acceptée.
+     #[test]
+     fn precedence_yaml_one_maps_to_zero_internal() {
+@@ -1655,7 +1733,8 @@ history:
+ 
+     #[test]
+     fn v1_overlap_rejected() {
+-        let yaml = "version: 1\ncategory: 1\nhistory:\n  - to: 2000\n  - from: 2000\n";
++        let yaml =
++            "version: 1\ncategory: 1\nhistory:\n  - from: 1969\n    to: 2000\n  - from: 2000\n";
+         let err = parse_source_feast("x", yaml).unwrap_err();
+         assert!(matches!(
+             err,
+@@ -1691,4 +1770,189 @@ history:
+             ForgeError::Parse(ParseError::InvalidSlugSyntax(_))
+         ));
+     }
++
++    // ── Lot 3d — modèle temporel uniforme `from`/`to` (célébrations) ──────────
++
++    /// Issue normalisée d'un parseur : bornes ou nature de l'erreur.
++    #[derive(Debug, PartialEq)]
++    enum Bounds {
++        Ok(Vec<(u16, u16)>),
++        Missing(usize),
++        Unordered(usize),
++        Overlap,
++        Range,
++    }
++
++    fn classify(r: Result<Vec<(u16, u16)>, ForgeError>) -> Bounds {
++        match r {
++            Ok(b) => Bounds::Ok(b),
++            Err(ForgeError::Registry(RegistryError::HistoryMissingFrom { index, .. })) => {
++                Bounds::Missing(index)
++            }
++            Err(ForgeError::Registry(RegistryError::HistoryPeriodsUnordered { index, .. })) => {
++                Bounds::Unordered(index)
++            }
++            Err(ForgeError::Registry(RegistryError::TemporalOverlap)) => Bounds::Overlap,
++            Err(ForgeError::Registry(RegistryError::InvalidTemporalRange { .. })) => Bounds::Range,
++            Err(e) => panic!("erreur inattendue : {e:?}"),
++        }
++    }
++
++    fn entries_yaml(raw: &[(Option<u16>, Option<u16>)]) -> String {
++        let mut y = String::new();
++        for (from, to) in raw {
++            y.push_str("  - precedence: 10\n    nature: memoria\n    color: albus\n");
++            if let Some(f) = from {
++                y.push_str(&format!("    from: {f}\n"));
++            }
++            if let Some(t) = to {
++                y.push_str(&format!("    to: {t}\n"));
++            }
++        }
++        y
++    }
++
++    /// Même cas, trois chemins : la fonction pure, `parse_source_feast`
++    /// (contrat effectif) et `parse_history` (legacy, via
++    /// `parse_feast_from_yaml`). Les trois issues doivent être identiques.
++    fn bounds_on_all_parsers(raw: &[(Option<u16>, Option<u16>)]) -> Bounds {
++        let pure = classify(resolve_history_bounds("s", raw));
++        let body = entries_yaml(raw);
++        let source = classify(
++            parse_source_feast("s", &format!("version: 1\ncategory: 1\nhistory:\n{body}"))
++                .map(|f| f.history.unwrap().iter().map(|e| (e.from, e.to)).collect()),
++        );
++        let legacy = classify(
++            parse_feast_from_yaml(
++                "s",
++                Scope::Universal,
++                &format!("version: 1\ncategory: 1\ndate:\n  month: 5\n  day: 1\nhistory:\n{body}"),
++            )
++            .map(|f| f.history.iter().map(|e| (e.from, e.to)).collect()),
++        );
++        assert_eq!(pure, source, "parse_source_feast diverge : {raw:?}");
++        assert_eq!(pure, legacy, "parse_history diverge : {raw:?}");
++        pure
++    }
++
++    #[test]
++    fn history_bounds_uniform_model_on_both_parsers() {
++        use Bounds::*;
++        let n = None;
++        type RawEntries = Vec<(Option<u16>, Option<u16>)>;
++        let cases: Vec<(RawEntries, Bounds)> = vec![
++            // Entrée unique : `from` absent = 1969, `to` absent = 2399.
++            (vec![(n, n)], Ok(vec![(1969, 2399)])),
++            (vec![(Some(1980), n)], Ok(vec![(1980, 2399)])),
++            (vec![(n, Some(2000))], Ok(vec![(1969, 2000)])),
++            // Inférence : `to` = `from` suivant − 1 ; dernière ouverte.
++            (
++                vec![(Some(1969), n), (Some(2008), n)],
++                Ok(vec![(1969, 2007), (2008, 2399)]),
++            ),
++            (
++                vec![(Some(1969), n), (Some(1990), n), (Some(2020), Some(2030))],
++                Ok(vec![(1969, 1989), (1990, 2019), (2020, 2030)]),
++            ),
++            // `to` explicite respecté ; lacune autorisée ; borne contiguë.
++            (
++                vec![(Some(1969), Some(1975)), (Some(1990), n)],
++                Ok(vec![(1969, 1975), (1990, 2399)]),
++            ),
++            (
++                vec![(Some(1969), Some(1989)), (Some(1990), n)],
++                Ok(vec![(1969, 1989), (1990, 2399)]),
++            ),
++            // Chevauchement : `to` explicite ≥ `from` suivant.
++            (vec![(Some(1969), Some(1990)), (Some(1990), n)], Overlap),
++            (vec![(Some(1969), Some(2000)), (Some(1990), n)], Overlap),
++            // Multi-entrées : `from` obligatoire partout.
++            (vec![(n, n), (Some(2008), n)], Missing(0)),
++            (vec![(Some(1969), n), (n, n)], Missing(1)),
++            // Ordre du document, strictement croissant.
++            (vec![(Some(2000), n), (Some(1990), n)], Unordered(1)),
++            (vec![(Some(1990), n), (Some(1990), n)], Unordered(1)),
++            (
++                vec![(Some(1969), n), (Some(2000), n), (Some(1990), n)],
++                Unordered(2),
++            ),
++            // Domaine et `from ≤ to`.
++            (vec![(Some(1968), n)], Range),
++            (vec![(n, Some(2400))], Range),
++            (vec![(Some(2000), Some(1999))], Range),
++        ];
++        for (raw, expected) in cases {
++            assert_eq!(bounds_on_all_parsers(&raw), expected, "{raw:?}");
++        }
++    }
++
++    /// Cohérence avec `composition.yaml` : mêmes bornes, mêmes classes
++    /// d'erreur, pour chaque cas de la matrice ci-dessus.
++    #[test]
++    fn history_bounds_match_composition_semantics() {
++        use crate::composition::{CompositionError, SourceId, parse_composition};
++        let owner = SourceId::parse("dioecesana/x").unwrap();
++        let n = None;
++        let cases: Vec<Vec<(Option<u16>, Option<u16>)>> = vec![
++            vec![(n, n)],
++            vec![(Some(1980), n)],
++            vec![(n, Some(2000))],
++            vec![(Some(1969), n), (Some(2008), n)],
++            vec![(Some(1969), n), (Some(1990), n), (Some(2020), Some(2030))],
++            vec![(Some(1969), Some(1975)), (Some(1990), n)],
++            vec![(Some(1969), Some(1990)), (Some(1990), n)],
++            vec![(n, n), (Some(2008), n)],
++            vec![(Some(1969), n), (n, n)],
++            vec![(Some(2000), n), (Some(1990), n)],
++            vec![(Some(1990), n), (Some(1990), n)],
++            vec![(Some(1968), n)],
++            vec![(n, Some(2400))],
++            vec![(Some(2000), Some(1999))],
++        ];
++        for raw in cases {
++            let mut y = String::from("version: 1\nhistory:\n");
++            for (f, t) in &raw {
++                y.push_str("  - {");
++                let mut parts = Vec::new();
++                if let Some(f) = f {
++                    parts.push(format!("from: {f}"));
++                }
++                if let Some(t) = t {
++                    parts.push(format!("to: {t}"));
++                }
++                y.push_str(&parts.join(", "));
++                y.push_str("}\n");
++            }
++            let comp = match parse_composition(&owner, &y) {
++                Ok(p) => Bounds::Ok(p.iter().map(|p| (p.from, p.to)).collect()),
++                Err(CompositionError::MissingFrom { index, .. }) => Bounds::Missing(index),
++                Err(CompositionError::UnorderedPeriods { index, .. }) => Bounds::Unordered(index),
++                Err(CompositionError::OverlappingPeriods { .. }) => Bounds::Overlap,
++                Err(CompositionError::InvalidRange { .. }) => Bounds::Range,
++                Err(e) => panic!("{e:?}"),
++            };
++            assert_eq!(classify(resolve_history_bounds("s", &raw)), comp, "{raw:?}");
++        }
++    }
++
++    /// Forme réelle des historiques migrés (ex. `ioseph_sponsi_beatae_mariae_virginis`,
++    /// première entrée `from: 1969`, sans `to`) : plus de `TemporalOverlap`.
++    #[test]
++    fn migrated_two_entry_history_infers_to() {
++        let yaml = "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - from: 1969\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n  - from: 2008\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n";
++        let f = parse_source_feast("ioseph", yaml).unwrap();
++        let b: Vec<(u16, u16)> = f.history.unwrap().iter().map(|e| (e.from, e.to)).collect();
++        assert_eq!(b, vec![(1969, 2007), (2008, 2399)]);
++
++        // Forme antérieure à la migration (premier `from` absent) : rejetée
++        // explicitement, et non plus par un chevauchement implicite.
++        let unmigrated = yaml.replacen("  - from: 1969\n    date", "  - date", 1);
++        assert!(matches!(
++            parse_source_feast("ioseph", &unmigrated),
++            Err(ForgeError::Registry(RegistryError::HistoryMissingFrom {
++                index: 0,
++                ..
++            }))
++        ));
++    }
+ }
+diff --git a/crates/forge/src/registry.rs b/crates/forge/src/registry.rs
+index 1ad12d9..c50da7e 100644
+--- a/crates/forge/src/registry.rs
++++ b/crates/forge/src/registry.rs
+@@ -127,6 +127,27 @@ pub struct FeastHistoryEntry {
+     pub has_vigil_mass: bool,
+     /// Règles de transfert scoped à cette tranche temporelle (vide si absent dans le YAML)
+     pub transfers: Vec<TransferDef>,
++    /// Spécificité de la source effective de la tranche (Lot 3d, A5) — 3ᵉ
++    /// critère de résolution après `precedence` et `class`, et critère de
++    /// V7b / §3.1. Plus grand = plus spécifique.
++    ///
++    /// - registre effectif : position, dans la chaîne de composition de
++    ///   l'époque du segment (`generale` = 0), de la source active la plus
++    ///   spécifique. Valeur **relative au couple cible/année**, jamais une
++    ///   donnée d'identité ;
++    /// - chemin legacy : rang historique de `Scope` ([`legacy_specificity`]).
++    pub specificity: usize,
++}
++
++/// Spécificité du chemin **legacy** : rang historique de `Scope`
++/// (`Universal` 0, `National` 1, `Diocesan` 2). Jamais utilisée par le
++/// registre effectif (D3d-4).
++pub fn legacy_specificity(scope: &Scope) -> usize {
++    match scope {
++        Scope::Universal => 0,
++        Scope::National(_) => 1,
++        Scope::Diocesan(_) => 2,
++    }
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -136,12 +157,14 @@ pub struct FeastHistoryEntry {
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub struct FeastDef {
+     pub slug: String,
+-    /// Donnée technique **provisoire** de résolution (Lot 3c) : alimente
+-    /// `PlacedFeast.scope_bits` dans `resolution.rs` (V7b, §3.1) jusqu'à son
+-    /// remplacement par la spécificité effective par segment (Lot 3d).
+-    /// Ne participe pas à l'identité globale ni à l'allocation globale des
+-    /// FeastID (`identity.rs`).
+-    pub scope: Scope,
++    /// Scope **legacy** (Lot 3d, D3d-3) :
++    ///
++    /// - `Some` : registre du chemin legacy (`parse_feast_from_yaml`) ; seule
++    ///   entrée de `allocate_feast_ids` (compartiment legacy du FeastID) ;
++    /// - `None` : registre effectif (`effective.rs`). Ni la résolution ni le
++    ///   chemin effectif ne lisent ce champ ; la spécificité est portée par
++    ///   chaque tranche (`FeastHistoryEntry::specificity`).
++    pub scope: Option<Scope>,
+     /// Catégorie **legacy** (0 = temporale universel, 1 = sanctorale, …).
+     ///
+     /// - `Some` : registre du chemin legacy (`parse_feast_from_yaml`), seule
+@@ -217,7 +240,9 @@ impl FeastRegistry {
+     /// - `history`     : remplace si le delta en fournit une (non-vide).
+     /// - `class`       : delta prime si `Some` — None = héritage de l'universale.
+     /// - `id`          : delta prime si `Some`.
+-    /// - `scope`       : toujours celui du delta (plus local).
++    /// - `scope`       : toujours celui du delta (plus local) ; la spécificité
++    ///   legacy de toutes les tranches résultantes est recalculée depuis ce
++    ///   scope (comportement historique de `scope_bits`, D3d-4).
+     ///
+     /// Lot 2 : la temporalité legacy (bloc racine du YAML) est recopiée
+     /// uniformément dans chaque tranche par `parse_feast_from_yaml`. Le merge
+@@ -243,6 +268,10 @@ impl FeastRegistry {
+                 if delta.class.is_some() {
+                     existing.class = delta.class;
+                 }
++                let specificity = delta.scope.as_ref().map_or(0, legacy_specificity);
++                for entry in &mut existing.history {
++                    entry.specificity = specificity;
++                }
+                 existing.scope = delta.scope;
+             }
+         }
+diff --git a/crates/forge/src/resolution.rs b/crates/forge/src/resolution.rs
+index 3188b12..dc5e858 100644
+--- a/crates/forge/src/resolution.rs
++++ b/crates/forge/src/resolution.rs
+@@ -42,7 +42,7 @@ use crate::{
+     },
+     error::ForgeError,
+     registry::{
+-        FeastHistoryEntry, FeastRegistry, LiturgicalPeriod as RegistryPeriod, Scope,
++        FeastHistoryEntry, FeastRegistry, LiturgicalPeriod as RegistryPeriod,
+         Temporality as RegistryTemporality, TransferTarget,
+     },
+ };
+@@ -104,10 +104,31 @@ pub(crate) enum Cycle {
+ 
+ // ─── ResolutionKey ────────────────────────────────────────────────────────────
+ 
++/// Clé de classement général (Lot 3d) — ordre total, lexicographique :
++///
++/// 1. `sort_weight` = `(precedence << 2) | class` (ADR-012) : la précédence
++///    domine toujours, puis la classe ;
++/// 2. spécificité **décroissante** (source la plus spécifique d'abord) ;
++/// 3. `slug` croissant (déterminisme final, A7).
++///
++/// Aucun FeastID : le classement est indépendant de l'allocation et de
++/// l'ordre d'insertion des candidats.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+-pub(crate) struct ResolutionKey {
+-    pub sort_weight: u16,
+-    pub feast_id: u16,
++pub(crate) struct ResolutionKey<'a> {
++    pub sort_weight: u8,
++    pub specificity: std::cmp::Reverse<usize>,
++    pub slug: &'a str,
++}
++
++/// Poids de tri composite — ADR-012 §2.2 :
++/// `sort_weight = (internal_precedence << 2) | class_weight` (6 bits).
++///
++/// Valeur plus faible = priorité plus haute. Domaine : `precedence ∈ [0, 15]`,
++/// `class ∈ [0, 3]` ; aucune troncature silencieuse en debug.
++#[inline]
++pub(crate) const fn sort_weight(precedence: u8, class: u8) -> u8 {
++    debug_assert!(precedence <= 15 && class <= 3);
++    (precedence << 2) | class
+ }
+ 
+ // ─── PlacedFeast ──────────────────────────────────────────────────────────────
+@@ -116,7 +137,16 @@ pub(crate) struct ResolutionKey {
+ pub(crate) struct PlacedFeast {
+     pub slug: String,
+     pub feast_id: u16,
+-    pub scope_bits: u8,
++    /// Spécificité de la source effective (tranche active) — Lot 3d. Relative
++    /// à la chaîne de la cible pour l'année résolue ; plus grand = plus
++    /// spécifique. Jamais dérivée du FeastID.
++    pub specificity: usize,
++    /// Date naturelle (pseudo-DOY) fixée au placement de la passe 1 et
++    /// conservée à travers tous les déplacements (Lot 3d). Distincte de
++    /// `TransferEntry::doy_current` (position courante dans la file) et de
++    /// la date finale, qui est la clé du jour dans `ResolvedCalendar::days`.
++    /// Interne à la Forge : jamais sérialisée.
++    pub origin_doy: u16,
+     pub precedence: u8,
+     pub class: u8,
+     pub nature: CoreNature,
+@@ -128,10 +158,11 @@ pub(crate) struct PlacedFeast {
+ 
+ impl PlacedFeast {
+     #[inline]
+-    fn key(&self) -> ResolutionKey {
++    fn key(&self) -> ResolutionKey<'_> {
+         ResolutionKey {
+-            sort_weight: (self.precedence as u16) * 256 + (self.class as u16),
+-            feast_id: self.feast_id,
++            sort_weight: sort_weight(self.precedence, self.class),
++            specificity: std::cmp::Reverse(self.specificity),
++            slug: &self.slug,
+         }
+     }
+ }
+@@ -162,17 +193,19 @@ pub(crate) struct ResolvedCalendar {
+ 
+ // ─── TransferQueue ────────────────────────────────────────────────────────────
+ 
++/// Entrée de la file générique. Ordre de traitement `(doy_current, slug)`
++/// (Lot 3d, A7) : indépendant des FeastID et de l'ordre d'insertion.
+ #[derive(Debug, Clone, Eq, PartialEq)]
+ struct TransferEntry {
+     doy_current: u16,
+-    feast_id: u16,
+     depth: u8,
+     feast: PlacedFeast,
+ }
+ 
+ impl Ord for TransferEntry {
+     fn cmp(&self, other: &Self) -> Ordering {
+-        (self.doy_current, self.feast_id).cmp(&(other.doy_current, other.feast_id))
++        (self.doy_current, self.feast.slug.as_str())
++            .cmp(&(other.doy_current, other.feast.slug.as_str()))
+     }
+ }
+ impl PartialOrd for TransferEntry {
+@@ -204,14 +237,13 @@ impl TransferQueue {
+         if depth > MAX_TRANSFER_DEPTH {
+             return Err(ForgeError::TransferFailed {
+                 slug: feast.slug.clone(),
+-                origin_doy: doy_src.saturating_sub(depth as u16),
++                origin_doy: feast.origin_doy,
+                 blocked_at: doy_src,
+                 year,
+             });
+         }
+         self.pending.insert(TransferEntry {
+             doy_current: doy_src,
+-            feast_id: feast.feast_id,
+             depth,
+             feast,
+         });
+@@ -330,11 +362,23 @@ fn feast_cycle(version: &FeastHistoryEntry) -> Cycle {
+ 
+ // ─── Élection canonique ───────────────────────────────────────────────────────
+ 
+-fn elect(
+-    mut candidates: Vec<PlacedFeast>,
+-    period: CorePeriod,
+-    doy: u16,
+-) -> (PlacedFeast, Vec<PlacedFeast>, Vec<PlacedFeast>) {
++/// Résultat d'`elect`. Tout candidat d'entrée se retrouve dans exactement un
++/// des quatre champs.
++#[derive(Debug)]
++struct Election {
++    primary: PlacedFeast,
++    /// Précédence ≥ 6, ordre canonique ascendant.
++    secondaries: Vec<PlacedFeast>,
++    /// Précédence < 6 hors `Dominica`/`Feria` : à transférer par l'appelant.
++    displaced: Vec<PlacedFeast>,
++    /// Exception D1 (arbitrage Lot 3d) : `Dominica` / `Feria` de précédence
++    /// < 6 évincées. Intentionnellement ni transférées ni secondaires ; seule
++    /// exception à l'invariant de conservation. Restituées à l'appelant pour
++    /// que la postcondition les compte comme omissions attendues.
++    omitted: Vec<PlacedFeast>,
++}
++
++fn elect(mut candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Election {
+     // §3.4 — Mutation in-place avant tri canonique.
+     for feast in &mut candidates {
+         if should_demote_to_commemoratio(feast, period, doy) {
+@@ -345,27 +389,106 @@ fn elect(
+ 
+     // Tri descendant : le candidat de clé minimale (priorité canonique maximale)
+     // se retrouve en queue — extraction via .pop() en O(1) strict, zéro memmove.
+-    candidates.sort_unstable_by_key(|b| std::cmp::Reverse(b.key()));
++    candidates.sort_unstable_by(|a, b| b.key().cmp(&a.key()));
+     let primary = candidates.pop().expect("elect: vecteur de candidats vide");
+ 
+     // Avec tri descendant, secondaires (prec. ≥ 6, clé haute) précèdent
+     // les candidats au transfert (prec. 0–5, clé basse).
+     // partition_point est valide : le prédicat prec >= 6 est vrai sur un
+-    // préfixe contigu après tri descendant par clé (prec * 256 + class).
++    // préfixe contigu après tri descendant par clé (`sort_weight` ADR-012,
++    // monotone en précédence).
+     let split = candidates.partition_point(|f| f.precedence >= 6);
+ 
+     // Drain depuis la queue (split..) : zéro déplacement des secondaires.
+-    // Vide si split == len (cas majoritaire) : aucune allocation.
+-    let to_transfer: Vec<PlacedFeast> = candidates
++    // Vides si split == len (cas majoritaire) : aucune allocation.
++    //
++    // Exception D1 (intentionnelle, arbitrage Lot 3d) : un `Dominica` ou une
++    // `Feria` de précédence < 6 qui perd sa place n'est ni transféré ni
++    // conservé en secondaire ; il est restitué dans `omitted`. L'exception ne
++    // s'applique à aucune autre nature.
++    let (omitted, displaced): (Vec<PlacedFeast>, Vec<PlacedFeast>) = candidates
+         .drain(split..)
+-        .filter(|f| f.nature != CoreNature::Dominica && f.nature != CoreNature::Feria)
+-        .collect();
++        .partition(|f| f.nature == CoreNature::Dominica || f.nature == CoreNature::Feria);
+ 
+     // Inversion O(n) in-place : restitue l'ordre canonique ascendant
+     // (clé minimale en tête) attendu par le sérialiseur .kald.
+     candidates.reverse();
+ 
+-    (primary, candidates, to_transfer)
++    Election {
++        primary,
++        secondaries: candidates,
++        displaced,
++        omitted,
++    }
++}
++
++// ─── Postcondition de conservation ───────────────────────────────────────────
++
++/// Invariant de conservation (Lot 3d) : toute célébration placée en passe 1
++/// apparaît exactement une fois dans `days` (primaire ou secondaire), sauf
++/// les omissions D1 (`Dominica` / `Feria` évincées), attendues à zéro.
++///
++/// `placed` : `(slug, origin_doy)` de la passe 1 (slugs uniques par année).
++/// `omitted` : slugs écartés par l'exception D1. Coût O(n log n) par année,
++/// sur des vecteurs de références empruntées.
++fn check_conservation(
++    year: u16,
++    placed: &mut [(&str, u16)],
++    omitted: &mut [&str],
++    days: &BTreeMap<u16, ResolvedDay>,
++) -> Result<(), ForgeError> {
++    let mut found: Vec<&str> = days
++        .values()
++        .flat_map(|d| {
++            std::iter::once(d.primary.slug.as_str())
++                .chain(d.secondary_feasts.iter().map(|f| f.slug.as_str()))
++        })
++        .collect();
++    found.sort_unstable();
++    placed.sort_unstable();
++    omitted.sort_unstable();
++
++    let count = |slug: &str| {
++        let lo = found.partition_point(|s| *s < slug);
++        let hi = found.partition_point(|s| *s <= slug);
++        hi - lo
++    };
++    for &(slug, origin_doy) in placed.iter() {
++        let expected = usize::from(omitted.binary_search(&slug).is_err());
++        let occurrences = count(slug);
++        if occurrences != expected {
++            return Err(ForgeError::CelebrationLost {
++                slug: slug.to_string(),
++                year,
++                origin_doy,
++                occurrences,
++            });
++        }
++    }
++    // Aucune célébration hors passe 1 ne peut apparaître.
++    if let Some(extra) = found
++        .iter()
++        .find(|s| placed.binary_search_by(|(p, _)| p.cmp(s)).is_err())
++    {
++        return Err(ForgeError::CelebrationLost {
++            slug: (*extra).to_string(),
++            year,
++            origin_doy: u16::MAX,
++            occurrences: count(extra),
++        });
++    }
++    Ok(())
++}
++
++/// Slugs empruntés au registre (durée de vie de `resolve_year`) pour des
++/// célébrations omises par l'exception D1.
++fn registry_slugs<'r>(
++    registry: &'r FeastRegistry,
++    feasts: &[PlacedFeast],
++) -> impl Iterator<Item = &'r str> {
++    feasts
++        .iter()
++        .filter_map(move |f| registry.get(&f.slug).map(|d| d.slug.as_str()))
+ }
+ 
+ // ─── resolve_year ─────────────────────────────────────────────────────────────
+@@ -381,6 +504,9 @@ pub(crate) fn resolve_year(
+     // ── PASSE 1 ───────────────────────────────────────────────────────────────
+ 
+     let mut slots: BTreeMap<u16, Vec<PlacedFeast>> = BTreeMap::new();
++    // Postcondition de conservation : célébrations effectivement placées.
++    let mut placed: Vec<(&str, u16)> = Vec::new();
++    let mut omitted: Vec<&str> = Vec::new();
+ 
+     for feast_def in registry.iter() {
+         let version = match feast_def.active_version_for(year) {
+@@ -406,12 +532,6 @@ pub(crate) fn resolve_year(
+             None => continue,
+         };
+ 
+-        let scope_bits: u8 = match &feast_def.scope {
+-            Scope::Universal => 0,
+-            Scope::National(_) => 1,
+-            Scope::Diocesan(_) => 2,
+-        };
+-
+         let cycle = feast_cycle(version);
+ 
+         let precedence = version.precedence.ok_or_else(|| {
+@@ -466,10 +586,12 @@ pub(crate) fn resolve_year(
+             }
+         })? as u8;
+ 
++        placed.push((feast_def.slug.as_str(), doy));
+         slots.entry(doy).or_default().push(PlacedFeast {
+             slug: feast_def.slug.clone(),
+             feast_id,
+-            scope_bits,
++            specificity: version.specificity,
++            origin_doy: doy,
+             precedence,
+             class,
+             nature: nature_to_core(nature_val),
+@@ -498,6 +620,10 @@ pub(crate) fn resolve_year(
+         }
+ 
+         // V7b : SollemnitatesGenerales (2) et SollemnitatesPropria (3).
++        // Collision si et seulement si même précédence exacte, même classe et
++        // même source effective (même spécificité ; dans une année, position
++        // et source sont en bijection). Toute autre différence est ordonnée
++        // par la hiérarchie precedence → class → specificity.
+         {
+             let solemn: Vec<_> = candidates
+                 .iter()
+@@ -505,8 +631,9 @@ pub(crate) fn resolve_year(
+                 .collect();
+             for i in 0..solemn.len() {
+                 for j in (i + 1)..solemn.len() {
+-                    if solemn[i].scope_bits == solemn[j].scope_bits
++                    if solemn[i].precedence == solemn[j].precedence
+                         && solemn[i].class == solemn[j].class
++                        && solemn[i].specificity == solemn[j].specificity
+                     {
+                         return Err(ForgeError::SolemnityCollision {
+                             slug_a: solemn[i].slug.clone(),
+@@ -520,16 +647,10 @@ pub(crate) fn resolve_year(
+             }
+         }
+ 
+-        // §3.1 — scope le plus local prime pour les Solennités.
+-        if candidates.iter().filter(|f| f.precedence <= 3).count() >= 2 {
+-            let max_scope = candidates
+-                .iter()
+-                .filter(|f| f.precedence <= 3)
+-                .map(|f| f.scope_bits)
+-                .max()
+-                .unwrap_or(0);
+-            candidates.retain(|f| !(f.precedence <= 3 && f.scope_bits < max_scope));
+-        }
++        // Lot 3d : aucun filtre préalable par spécificité (ancien §3.1
++        // supprimé). Les surcharges d'une même célébration sont fusionnées en
++        // amont (registre effectif) ; des célébrations distinctes passent
++        // toutes par le classement général puis `elect`.
+     }
+ 
+     // ── PASSE 3 ───────────────────────────────────────────────────────────────
+@@ -549,7 +670,13 @@ pub(crate) fn resolve_year(
+         }
+ 
+         let period = canonicalized.season_boundaries.period_of(doy);
+-        let (primary, secondary_feasts, to_transfer) = elect(candidates, period, doy);
++        let Election {
++            primary,
++            secondaries: secondary_feasts,
++            displaced: to_transfer,
++            omitted: dropped,
++        } = elect(candidates, period, doy);
++        omitted.extend(registry_slugs(registry, &dropped));
+ 
+         for feast in to_transfer {
+             let active_rule = registry
+@@ -608,15 +735,28 @@ pub(crate) fn resolve_year(
+         );
+     }
+ 
+-    retrograde_inserts.sort_unstable_by_key(|(d, _)| *d);
++    // Ordre `(doy_dst, slug)` : indépendant des FeastID et de l'ordre
++    // d'insertion (Lot 3d).
++    retrograde_inserts.sort_unstable_by(|(da, fa), (db, fb)| {
++        (*da, fa.slug.as_str()).cmp(&(*db, fb.slug.as_str()))
++    });
+     for (doy_dst, feast) in retrograde_inserts {
+         let period = canonicalized.season_boundaries.period_of(doy_dst);
+         if let Some(day) = resolved_days.get_mut(&doy_dst) {
+             let mut all = vec![day.primary.clone(), feast];
+             all.extend(day.secondary_feasts.clone());
+-            let (new_primary, new_secondary, _) = elect(all, period, doy_dst);
+-            day.primary = new_primary;
+-            day.secondary_feasts = new_secondary;
++            let election = elect(all, period, doy_dst);
++            day.primary = election.primary;
++            day.secondary_feasts = election.secondaries;
++            // R-a (Lot 3d) : tout perdant de précédence < 6 — l'entrante
++            // battue par le primaire existant, ou l'ancien primaire battu par
++            // l'entrante — est réinjecté dans la file générique depuis
++            // `doy_dst`, profondeur 1 (l'insertion rétrograde compte comme
++            // premier déplacement).
++            for d in election.displaced {
++                transfer_queue.enqueue(doy_dst, d, 1, year)?;
++            }
++            omitted.extend(registry_slugs(registry, &election.omitted));
+         } else {
+             resolved_days.insert(
+                 doy_dst,
+@@ -655,15 +795,16 @@ pub(crate) fn resolve_year(
+                 all.push(existing.primary);
+                 all.extend(existing.secondary_feasts);
+             }
+-            let (new_primary, new_secondary, displaced) = elect(all, period, doy_dst);
+-            for d in displaced {
++            let election = elect(all, period, doy_dst);
++            for d in election.displaced {
+                 transfer_queue.enqueue(doy_dst, d, depth + 1, year)?;
+             }
++            omitted.extend(registry_slugs(registry, &election.omitted));
+             resolved_days.insert(
+                 doy_dst,
+                 ResolvedDay {
+-                    primary: new_primary,
+-                    secondary_feasts: new_secondary,
++                    primary: election.primary,
++                    secondary_feasts: election.secondaries,
+                 },
+             );
+             placed = true;
+@@ -673,7 +814,7 @@ pub(crate) fn resolve_year(
+         if !placed {
+             return Err(ForgeError::TransferFailed {
+                 slug: feast.slug.clone(),
+-                origin_doy: doy_current.saturating_sub(depth as u16),
++                origin_doy: feast.origin_doy,
+                 blocked_at: doy_current,
+                 year,
+             });
+@@ -685,6 +826,14 @@ pub(crate) fn resolve_year(
+         "TransferQueue non vide après Passe 4"
+     );
+ 
++    // ── Postcondition de conservation (Lot 3d) ───────────────────────────────
++    //
++    // Après consommation de toutes les insertions et de la file. Détecte les
++    // pertes silencieuses (insertion non consommée, réélection) et les
++    // duplications. `TransferFailed` reste une erreur distincte, levée plus
++    // tôt.
++    check_conservation(year, &mut placed, &mut omitted, &resolved_days)?;
++
+     // ── PASSE 5 ───────────────────────────────────────────────────────────────
+     //
+     // v6 : inter-passe 4/5 supprimée.
+@@ -725,7 +874,8 @@ mod tests {
+         PlacedFeast {
+             slug: slug.to_string(),
+             feast_id,
+-            scope_bits: 0,
++            specificity: 0,
++            origin_doy: 0,
+             precedence,
+             class: 0,
+             nature: CoreNature::Memoria,
+@@ -747,7 +897,7 @@ mod tests {
+         let doy_dec_14 = MONTH_STARTS[11] + 14 - 1;
+ 
+         let ioannis = make_memoria("ioannis_a_cruce", 1, 9);
+-        let (primary, _, _) = elect(vec![ioannis], CorePeriod::TempusAdventus, doy_dec_14);
++        let primary = elect(vec![ioannis], CorePeriod::TempusAdventus, doy_dec_14).primary;
+ 
+         assert_eq!(
+             primary.precedence, 9u8,
+@@ -767,7 +917,7 @@ mod tests {
+     fn test_adventus_tardivus_dec17_demoted() {
+         let doy_dec_17 = MONTH_STARTS[11] + 17 - 1; // borne inférieure inclusive
+         let feast = make_memoria("o_sapientia", 2, 9);
+-        let (primary, _, _) = elect(vec![feast], CorePeriod::TempusAdventus, doy_dec_17);
++        let primary = elect(vec![feast], CorePeriod::TempusAdventus, doy_dec_17).primary;
+ 
+         assert_eq!(
+             primary.precedence, 11u8,
+@@ -789,7 +939,7 @@ mod tests {
+         // DOY = MONTH_STARTS[2] + 7 - 1 = 66. Pas de correction bissextile.
+         let doy_mar_7 = MONTH_STARTS[2] + 7 - 1;
+         let perpetua = make_memoria("perpetua_et_felicitas", 3, 9);
+-        let (primary, _, _) = elect(vec![perpetua], CorePeriod::TempusQuadragesimae, doy_mar_7);
++        let primary = elect(vec![perpetua], CorePeriod::TempusQuadragesimae, doy_mar_7).primary;
+ 
+         assert_eq!(
+             primary.precedence, 11u8,
+@@ -809,7 +959,7 @@ mod tests {
+     fn test_quadragesimae_demotion_propria() {
+         let doy_mar_7 = MONTH_STARTS[2] + 7 - 1;
+         let feast = make_memoria("test_propria", 4, 10);
+-        let (primary, _, _) = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7);
++        let primary = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7).primary;
+ 
+         assert_eq!(
+             primary.precedence, 11u8,
+@@ -825,7 +975,7 @@ mod tests {
+     fn test_ad_libitum_becomes_commemoratio_in_lnt() {
+         let doy_mar_7 = MONTH_STARTS[2] + 7 - 1;
+         let feast = make_memoria("test_ad_libitum", 5, 11);
+-        let (primary, _, _) = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7);
++        let primary = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7).primary;
+ 
+         assert_eq!(
+             primary.precedence, 11u8,
+@@ -862,6 +1012,7 @@ mod tests {
+             period: None,
+             has_vigil_mass: false,
+             transfers: Vec::new(), // Zéro-allocation à l'initialisation
++            specificity: 0,
+         };
+ 
+         // 2. Assemblage de l'entité avec ses métadonnées
+@@ -869,7 +1020,7 @@ mod tests {
+             slug: "sacratissimi_cordis_iesu".to_string(), // Identifiant textuel
+             category: Some(1),
+             class: Some(crate::registry::LiturgicalClass::Lord),
+-            scope: Scope::Universal,
++            scope: Some(Scope::Universal),
+             history: vec![sc_history],
+         };
+         registry.insert(sc_def);
+@@ -888,6 +1039,7 @@ mod tests {
+                 collides: vec!["sacratissimi_cordis_iesu".to_string()],
+                 target: TransferTarget::Offset(-1),
+             }],
++            specificity: 0,
+         };
+ 
+         // 2. Assemblage de l'entité avec ses métadonnées
+@@ -895,7 +1047,7 @@ mod tests {
+             slug: "nativitas_ioannis_baptistae".to_string(),
+             category: Some(1),
+             class: Some(crate::registry::LiturgicalClass::Saint),
+-            scope: Scope::Universal,
++            scope: Some(Scope::Universal),
+             history: vec![jb_history],
+         };
+         registry.insert(jb_def);
+@@ -935,4 +1087,934 @@ mod tests {
+             "Invariant brisé : Le Sacré-Cœur doit dominer le DOY 175"
+         );
+     }
++
++    // ═════════════════════════════════════════════════════════════════════════
++    // Lot 3d — hiérarchie precedence → class → specificity → slug,
++    // filtre §3.1 (préséances 2–3, même classe), V7b, indépendance FeastID.
++    // ═════════════════════════════════════════════════════════════════════════
++    mod lot3d {
++        use super::super::*;
++        use crate::canonicalization::canonicalize_year;
++        use crate::registry::{
++            Color, FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass, Nature,
++            Temporality, TransferDef, TransferTarget,
++        };
++
++        const YEAR: u16 = 2025; // Pâques le 20 avril.
++
++        /// Pseudo-DOY d'une date fixe.
++        fn doy(month: u8, day: u8) -> u16 {
++            MONTH_STARTS[month as usize - 1] + day as u16 - 1
++        }
++
++        /// Fête synthétique ; `prec` en précédence interne, `spec` en
++        /// position dans la chaîne effective.
++        fn feast(
++            slug: &str,
++            t: Temporality,
++            prec: u8,
++            class: LiturgicalClass,
++            nature: Nature,
++            spec: usize,
++        ) -> FeastDef {
++            FeastDef {
++                slug: slug.to_string(),
++                scope: None,
++                category: None,
++                class: Some(class),
++                history: vec![FeastHistoryEntry {
++                    from: 1969,
++                    to: 2399,
++                    temporality: Some(t),
++                    precedence: Some(prec),
++                    nature: Some(nature),
++                    color: Some(Color::Albus),
++                    period: None,
++                    has_vigil_mass: false,
++                    transfers: Vec::new(),
++                    specificity: spec,
++                }],
++            }
++        }
++
++        fn fixed(month: u8, day: u8) -> Temporality {
++            Temporality::Fixed { month, day }
++        }
++
++        fn registry(defs: &[FeastDef]) -> FeastRegistry {
++            let mut r = FeastRegistry::new();
++            for d in defs {
++                r.insert(d.clone());
++            }
++            r
++        }
++
++        /// IDs séquentiels dans l'ordre des slugs (valeurs arbitraires).
++        fn ids_sequential(reg: &FeastRegistry) -> FeastIdMap {
++            reg.iter()
++                .enumerate()
++                .map(|(i, f)| (f.slug.clone(), 0x0100 + i as u16))
++                .collect()
++        }
++
++        fn resolve(reg: &FeastRegistry) -> Result<ResolvedCalendar, ForgeError> {
++            let ids = ids_sequential(reg);
++            resolve_year(canonicalize_year(YEAR, reg)?, reg, &ids)
++        }
++
++        /// Résultat normalisé par slug : DOY → (primaire, secondaires ordonnées),
++        /// sans FeastID. L'égalité de deux vues implique l'égalité des
++        /// transferts (dates finales).
++        type View = BTreeMap<u16, (String, Vec<String>)>;
++        fn view(cal: &ResolvedCalendar) -> View {
++            cal.days
++                .iter()
++                .map(|(d, day)| {
++                    (
++                        *d,
++                        (
++                            day.primary.slug.clone(),
++                            day.secondary_feasts
++                                .iter()
++                                .map(|f| f.slug.clone())
++                                .collect(),
++                        ),
++                    )
++                })
++                .collect()
++        }
++
++        fn primary_at(cal: &ResolvedCalendar, d: u16) -> &str {
++            &cal.days[&d].primary.slug
++        }
++        fn secondaries_at(cal: &ResolvedCalendar, d: u16) -> Vec<&str> {
++            cal.days[&d]
++                .secondary_feasts
++                .iter()
++                .map(|f| f.slug.as_str())
++                .collect()
++        }
++        /// Tous les DOY où le slug apparaît (primaire ou secondaire).
++        fn days_of(cal: &ResolvedCalendar, slug: &str) -> Vec<u16> {
++            cal.days
++                .iter()
++                .filter(|(_, day)| {
++                    day.primary.slug == slug || day.secondary_feasts.iter().any(|f| f.slug == slug)
++                })
++                .map(|(d, _)| *d)
++                .collect()
++        }
++
++        use LiturgicalClass::{Lord, Proper, Saint};
++        use Nature::{Dominica, Festum, Memoria, Sollemnitas};
++
++        // ── 8.1 Clé et P2 ──────────────────────────────────────────────────────
++
++        #[test]
++        fn sort_weight_adr_012_values() {
++            // Table ADR-012 §5 (précédence interne, classe).
++            assert_eq!(sort_weight(0, 0), 0x00);
++            assert_eq!(sort_weight(2, 0), 0x08);
++            assert_eq!(sort_weight(2, 1), 0x09);
++            assert_eq!(sort_weight(2, 2), 0x0A);
++            assert_eq!(sort_weight(5, 0), 0x14);
++            assert_eq!(sort_weight(15, 3), 63, "6 bits, tient dans u8");
++        }
++
++        #[test]
++        fn sort_weight_order_equivalent_exhaustive() {
++            let old = |p: u8, c: u8| (p as u16) * 256 + c as u16;
++            let domain: Vec<(u8, u8)> = (0u8..=15)
++                .flat_map(|p| (0u8..=3).map(move |c| (p, c)))
++                .collect();
++            let mut seen = std::collections::BTreeSet::new();
++            for &(p1, c1) in &domain {
++                assert!(seen.insert(sort_weight(p1, c1)), "formule injective");
++                for &(p2, c2) in &domain {
++                    assert_eq!(
++                        sort_weight(p1, c1).cmp(&sort_weight(p2, c2)),
++                        old(p1, c1).cmp(&old(p2, c2)),
++                        "({p1},{c1}) vs ({p2},{c2})"
++                    );
++                }
++            }
++            assert_eq!(seen.len(), 64);
++        }
++
++        // ── 8.2 Mécanisme A — classement général ───────────────────────────────
++
++        #[test]
++        fn precedence_dominates_class() {
++            // Précédence 2 en `proper` contre précédence 3 en `lord`.
++            let d = doy(7, 10);
++            let reg = registry(&[
++                feast("a_p3_lord", fixed(7, 10), 3, Lord, Sollemnitas, 0),
++                feast("z_p2_proper", fixed(7, 10), 2, Proper, Sollemnitas, 0),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, d), "z_p2_proper");
++            let moved = days_of(&cal, "a_p3_lord");
++            assert_eq!(moved.len(), 1);
++            assert_ne!(moved[0], d, "perdant transféré (elect), pas exclu");
++        }
++
++        #[test]
++        fn precedence_dominates_specificity() {
++            // Générale de précédence 2 contre locale plus spécifique de 3.
++            let d = doy(7, 10);
++            let reg = registry(&[
++                feast("general_p2", fixed(7, 10), 2, Saint, Sollemnitas, 0),
++                feast("local_p3", fixed(7, 10), 3, Saint, Sollemnitas, 2),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, d), "general_p2");
++            assert_eq!(days_of(&cal, "local_p3").len(), 1, "transférée, pas exclue");
++        }
++
++        #[test]
++        fn class_dominates_specificity_at_equal_precedence() {
++            // Même précédence ; la générale a la classe la plus prioritaire,
++            // la locale une classe moindre mais une spécificité supérieure.
++            for (prec, nature) in [(3u8, Sollemnitas), (4, Festum)] {
++                let d = doy(7, 10);
++                let reg = registry(&[
++                    feast("general_lord", fixed(7, 10), prec, Lord, nature.clone(), 0),
++                    feast("local_saint", fixed(7, 10), prec, Saint, nature.clone(), 2),
++                ]);
++                let cal = resolve(&reg).unwrap();
++                assert_eq!(primary_at(&cal, d), "general_lord", "précédence {prec}");
++                let moved = days_of(&cal, "local_saint");
++                assert_eq!(moved.len(), 1, "précédence {prec} : transférée, pas exclue");
++                assert_ne!(moved[0], d);
++            }
++        }
++
++        /// Précédence 4 : à classe égale, la plus spécifique gagne ; la
++        /// perdante est **transférée** (elect, précédence ≤ 5).
++        #[test]
++        fn specificity_orders_above_precedence_3_transfer_at_4() {
++            let d = doy(7, 10);
++            let reg = registry(&[
++                feast("a_general", fixed(7, 10), 4, Saint, Festum, 0),
++                feast("z_local", fixed(7, 10), 4, Saint, Festum, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, d), "z_local", "spécificité avant slug");
++            assert!(secondaries_at(&cal, d).is_empty());
++            let moved = days_of(&cal, "a_general");
++            assert_eq!(moved.len(), 1);
++            assert!(moved[0] > d, "transférée vers un jour ultérieur");
++        }
++
++        /// Précédence 9 : à classe égale, la plus spécifique gagne ; la
++        /// perdante devient **secondaire** (elect, précédence ≥ 6).
++        #[test]
++        fn specificity_orders_above_precedence_3_secondary_at_9() {
++            let d = doy(7, 10);
++            let reg = registry(&[
++                feast("a_general", fixed(7, 10), 9, Saint, Memoria, 0),
++                feast("z_local", fixed(7, 10), 9, Saint, Memoria, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, d), "z_local", "spécificité avant slug");
++            assert_eq!(secondaries_at(&cal, d), vec!["a_general"]);
++            assert_eq!(
++                days_of(&cal, "a_general"),
++                vec![d],
++                "ni transfert ni exclusion"
++            );
++        }
++
++        #[test]
++        fn specificity_orders_secondaries() {
++            // Primaire de précédence 2 ; deux mémoires égales en précédence et
++            // classe : la plus spécifique d'abord, malgré l'ordre des slugs.
++            let d = doy(7, 10);
++            let reg = registry(&[
++                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
++                feast("a_general", fixed(7, 10), 9, Saint, Memoria, 0),
++                feast("z_local", fixed(7, 10), 9, Saint, Memoria, 2),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, d), "p");
++            assert_eq!(secondaries_at(&cal, d), vec!["z_local", "a_general"]);
++        }
++
++        #[test]
++        fn slug_decides_last() {
++            let d = doy(7, 10);
++            let reg = registry(&[
++                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
++                feast("c", fixed(7, 10), 9, Saint, Memoria, 1),
++                feast("b", fixed(7, 10), 9, Saint, Memoria, 1),
++                feast("a", fixed(7, 10), 10, Saint, Memoria, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(secondaries_at(&cal, d), vec!["b", "c", "a"]);
++
++            let reg = registry(&[
++                feast("y", fixed(7, 11), 9, Saint, Memoria, 1),
++                feast("x", fixed(7, 11), 9, Saint, Memoria, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 11)), "x");
++            assert_eq!(secondaries_at(&cal, doy(7, 11)), vec!["y"]);
++        }
++
++        /// Les ré-élections (insertion rétrograde, Passe 4) appliquent la même
++        /// clé : l'ordre des secondaires du jour d'arrivée suit la spécificité.
++        #[test]
++        fn reelection_uses_same_key() {
++            // Rétrograde : `r` (4) chassée du 25/07 par `p25` (2), règle
++            // Offset(-1) → 24/07, où `m_a` (spéc. 0) et `m_z` (spéc. 1) existent.
++            let mut r = feast("r", fixed(7, 25), 4, Saint, Festum, 0);
++            r.history[0].transfers = vec![TransferDef {
++                collides: vec!["p25".into()],
++                target: TransferTarget::Offset(-1),
++            }];
++            // Passe 4 : `q` (4) chassée du 10/08 par `p10` (2), sans règle →
++            // file générique → 11/08, où `n_a` (spéc. 0) et `n_z` (spéc. 1).
++            let reg = registry(&[
++                r,
++                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
++                feast("m_a", fixed(7, 24), 9, Saint, Memoria, 0),
++                feast("m_z", fixed(7, 24), 9, Saint, Memoria, 1),
++                feast("q", fixed(8, 10), 4, Saint, Festum, 0),
++                feast("p10", fixed(8, 10), 2, Lord, Sollemnitas, 0),
++                feast("n_a", fixed(8, 11), 9, Saint, Memoria, 0),
++                feast("n_z", fixed(8, 11), 9, Saint, Memoria, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 24)), "r");
++            assert_eq!(secondaries_at(&cal, doy(7, 24)), vec!["m_z", "m_a"]);
++            assert_eq!(primary_at(&cal, doy(8, 11)), "q");
++            assert_eq!(secondaries_at(&cal, doy(8, 11)), vec!["n_z", "n_a"]);
++        }
++
++        // ── 8.3 Ancien §3.1 supprimé : aucune exclusion par spécificité ───────
++
++        /// Même précédence ∈ {2, 3}, même classe : la plus spécifique gagne par
++        /// le classement ; la moins spécifique est **transférée** (elect) et
++        /// présente exactement une fois à sa destination.
++        #[test]
++        fn less_specific_same_precedence_same_class_is_transferred() {
++            for prec in [2u8, 3] {
++                let d = doy(7, 10);
++                let reg = registry(&[
++                    feast("a_general", fixed(7, 10), prec, Saint, Sollemnitas, 0),
++                    feast("z_local", fixed(7, 10), prec, Saint, Sollemnitas, 1),
++                ]);
++                let cal = resolve(&reg).unwrap();
++                assert_eq!(primary_at(&cal, d), "z_local", "précédence {prec}");
++                assert_eq!(
++                    days_of(&cal, "a_general"),
++                    vec![doy(7, 11)],
++                    "précédence {prec} : transférée au premier jour libre"
++                );
++                assert_eq!(primary_at(&cal, doy(7, 11)), "a_general");
++                let moved = &cal.days[&doy(7, 11)].primary;
++                assert_eq!(moved.origin_doy, d, "origin_doy conservé");
++            }
++        }
++
++        /// Même cas, avec une règle de transfert déclarée visant le gagnant :
++        /// la règle s'applique (aucun filtre préalable ne l'intercepte).
++        #[test]
++        fn less_specific_follows_declared_transfer_rule() {
++            let mut g = feast("a_general", fixed(7, 10), 3, Saint, Sollemnitas, 0);
++            g.history[0].transfers = vec![TransferDef {
++                collides: vec!["z_local".into()],
++                target: TransferTarget::Offset(-1),
++            }];
++            let reg = registry(&[g, feast("z_local", fixed(7, 10), 3, Saint, Sollemnitas, 1)]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 10)), "z_local");
++            assert_eq!(days_of(&cal, "a_general"), vec![doy(7, 9)]);
++        }
++
++        #[test]
++        fn no_exclusion_different_classes() {
++            // Précédence 3 ; la plus spécifique a la classe la plus
++            // prioritaire : elle gagne par la classe, l'autre est transférée.
++            let d = doy(7, 10);
++            let reg = registry(&[
++                feast("general_saint", fixed(7, 10), 3, Saint, Sollemnitas, 0),
++                feast("local_lord", fixed(7, 10), 3, Lord, Sollemnitas, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, d), "local_lord");
++            let moved = days_of(&cal, "general_saint");
++            assert_eq!(moved.len(), 1, "non exclue");
++            assert_ne!(moved[0], d);
++        }
++
++        #[test]
++        fn no_exclusion_different_precedences() {
++            // Générale de précédence 3 contre locale de 2 plus spécifique : la
++            // locale gagne par la précédence ; la générale n'est pas exclue.
++            let d = doy(7, 10);
++            let reg = registry(&[
++                feast("general_p3", fixed(7, 10), 3, Saint, Sollemnitas, 0),
++                feast("local_p2", fixed(7, 10), 2, Saint, Sollemnitas, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, d), "local_p2");
++            assert_eq!(
++                days_of(&cal, "general_p3").len(),
++                1,
++                "transférée, pas exclue"
++            );
++        }
++
++        #[test]
++        fn no_exclusion_at_precedences_0_and_1() {
++            // Pâques (précédence 0, mobile) et dimanche de Carême (1) face à
++            // une solennité propre locale (3, spécificité 2) le même jour.
++            let easter = doy(4, 20);
++            let lent_v = doy(4, 6);
++            let reg = registry(&[
++                feast(
++                    "pascha",
++                    Temporality::Mobile {
++                        anchor: "pascha".into(),
++                        offset: 0,
++                    },
++                    0,
++                    Lord,
++                    Sollemnitas,
++                    0,
++                ),
++                feast(
++                    "dominica_v_quadragesimae",
++                    Temporality::Mobile {
++                        anchor: "pascha".into(),
++                        offset: -14,
++                    },
++                    1,
++                    Lord,
++                    Dominica,
++                    0,
++                ),
++                feast("local_easter", fixed(4, 20), 3, Proper, Sollemnitas, 2),
++                feast("local_lent", fixed(4, 6), 3, Proper, Sollemnitas, 2),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, easter), "pascha");
++            assert_eq!(primary_at(&cal, lent_v), "dominica_v_quadragesimae");
++            for local in ["local_easter", "local_lent"] {
++                assert_eq!(
++                    days_of(&cal, local).len(),
++                    1,
++                    "{local} transférée, pas exclue"
++                );
++            }
++        }
++
++        #[test]
++        fn no_exclusion_above_3() {
++            for (prec, nature) in [(4u8, Festum), (9, Memoria)] {
++                let reg = registry(&[
++                    feast("a_general", fixed(7, 10), prec, Saint, nature.clone(), 0),
++                    feast("z_local", fixed(7, 10), prec, Saint, nature.clone(), 1),
++                ]);
++                let cal = resolve(&reg).unwrap();
++                assert_eq!(
++                    days_of(&cal, "a_general").len(),
++                    1,
++                    "précédence {prec} : jamais exclue"
++                );
++            }
++        }
++
++        // ── Lot 3d rev. — réélection rétrograde (R-a) ─────────────────────────
++
++        fn retro(slug: &str, prec: u8, class: LiturgicalClass, nature: Nature) -> FeastDef {
++            let mut r = feast(slug, fixed(7, 25), prec, class, nature, 0);
++            r.history[0].transfers = vec![TransferDef {
++                collides: vec!["p25".into()],
++                target: TransferTarget::Offset(-1),
++            }];
++            r
++        }
++
++        /// Scénario A : l'entrante (Festum, 4) perd au 24/07 face au primaire
++        /// existant (solennité propre, 3) ; elle est réinjectée dans la file
++        /// depuis le 24/07 et placée au premier jour libre (26/07).
++        #[test]
++        fn retrograde_incoming_loser_is_requeued() {
++            let reg = registry(&[
++                retro("r", 4, Saint, Festum),
++                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
++                feast("s24", fixed(7, 24), 3, Proper, Sollemnitas, 0),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 24)), "s24");
++            assert_eq!(primary_at(&cal, doy(7, 25)), "p25");
++            assert_eq!(days_of(&cal, "r"), vec![doy(7, 26)]);
++            assert_eq!(cal.days[&doy(7, 26)].primary.origin_doy, doy(7, 25));
++        }
++
++        /// Scénario B : l'entrante (solennité, 2) gagne au 24/07 ; l'ancien
++        /// primaire (Festum, 4) est réinjecté et placé au premier jour libre.
++        #[test]
++        fn retrograde_displaced_primary_is_requeued() {
++            let reg = registry(&[
++                retro("r", 2, Saint, Sollemnitas),
++                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
++                feast("f24", fixed(7, 24), 4, Saint, Festum, 0),
++                feast("m24", fixed(7, 24), 9, Saint, Memoria, 0),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 24)), "r");
++            assert_eq!(
++                secondaries_at(&cal, doy(7, 24)),
++                vec!["m24"],
++                "secondaire conservée"
++            );
++            assert_eq!(days_of(&cal, "f24"), vec![doy(7, 26)]);
++            assert_eq!(cal.days[&doy(7, 26)].primary.origin_doy, doy(7, 24));
++        }
++
++        /// Tous les perdants sont réinjectés : deux insertions rétrogrades
++        /// visent le même jour (24/07) occupé par une Festum. Chaque réélection
++        /// produit un perdant (f24, puis la moins prioritaire des deux
++        /// entrantes) ; les deux sont placés par la file.
++        #[test]
++        fn retrograde_requeues_every_loser() {
++            let reg = registry(&[
++                retro("r1", 2, Saint, Sollemnitas),
++                retro("r2", 3, Saint, Sollemnitas),
++                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
++                feast("f24", fixed(7, 24), 4, Saint, Festum, 0),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 24)), "r1");
++            assert_eq!(
++                days_of(&cal, "r2"),
++                vec![doy(7, 26)],
++                "r2 (3) avant f24 (4)"
++            );
++            assert_eq!(days_of(&cal, "f24"), vec![doy(7, 27)]);
++            assert_eq!(cal.days[&doy(7, 26)].primary.origin_doy, doy(7, 25));
++            assert_eq!(cal.days[&doy(7, 27)].primary.origin_doy, doy(7, 24));
++        }
++
++        /// `MAX_TRANSFER_DEPTH` et `TransferFailed` conservés ; l'erreur porte
++        /// la date naturelle (`origin_doy`), pas une estimation.
++        #[test]
++        fn transfer_failed_reports_origin_doy() {
++            // 28/12 : `f` (4) chassée par `p` (2) ; 29–31/12 occupés par des
++            // solennités : aucune place avant la fin d'année.
++            let reg = registry(&[
++                feast("p", fixed(12, 28), 2, Lord, Sollemnitas, 0),
++                feast("f", fixed(12, 28), 4, Saint, Festum, 0),
++                feast("s29", fixed(12, 29), 3, Proper, Sollemnitas, 1),
++                feast("s30", fixed(12, 30), 3, Proper, Sollemnitas, 1),
++                feast("s31", fixed(12, 31), 3, Proper, Sollemnitas, 1),
++            ]);
++            match resolve(&reg) {
++                Err(ForgeError::TransferFailed {
++                    slug, origin_doy, ..
++                }) => {
++                    assert_eq!(slug, "f");
++                    assert_eq!(origin_doy, doy(12, 28));
++                }
++                other => panic!("TransferFailed attendu, obtenu {:?}", other.err()),
++            }
++        }
++
++        // ── Lot 3d rev. — exception D1 (Dominica / Feria) ─────────────────────
++
++        /// D1 positif : un `Dominica` ou une `Feria` de précédence < 6 évincé
++        /// n'est ni transféré ni secondaire, et la postcondition l'accepte.
++        #[test]
++        fn dominica_and_feria_below_6_are_intentionally_omitted() {
++            let reg = registry(&[
++                feast("sol", fixed(7, 13), 2, Lord, Sollemnitas, 0),
++                feast("dominica", fixed(7, 13), 5, Lord, Dominica, 0),
++                feast("sol2", fixed(7, 14), 2, Lord, Sollemnitas, 0),
++                feast("feria", fixed(7, 14), 5, Lord, Nature::Feria, 0),
++            ]);
++            let cal = resolve(&reg).expect("omission D1 attendue, pas CelebrationLost");
++            assert!(days_of(&cal, "dominica").is_empty());
++            assert!(days_of(&cal, "feria").is_empty());
++        }
++
++        /// L'exception ne se généralise pas : une mémoire (ou une Festum)
++        /// supplantée par un dimanche reste secondaire (ou est transférée).
++        #[test]
++        fn d1_exception_does_not_extend_to_other_natures() {
++            let reg = registry(&[
++                feast("dominica", fixed(7, 13), 5, Lord, Dominica, 0),
++                feast("memoria_ad_lib", fixed(7, 13), 11, Saint, Memoria, 0),
++                feast("memoria_obl", fixed(7, 13), 9, Saint, Memoria, 0),
++                feast("festum", fixed(7, 13), 6, Saint, Festum, 0),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 13)), "dominica");
++            assert_eq!(
++                secondaries_at(&cal, doy(7, 13)),
++                vec!["festum", "memoria_obl", "memoria_ad_lib"]
++            );
++        }
++
++        // ── Lot 3d rev. — postcondition de conservation ───────────────────────
++
++        fn day(primary: PlacedFeast, secondaries: Vec<PlacedFeast>) -> ResolvedDay {
++            ResolvedDay {
++                primary,
++                secondary_feasts: secondaries,
++            }
++        }
++
++        fn pf(slug: &str) -> PlacedFeast {
++            super::make_memoria(slug, 1, 9)
++        }
++
++        /// Mutation simulée : retirer une secondaire, dupliquer une
++        /// célébration, ou faire apparaître une omission D1 fait échouer le
++        /// contrôle ; l'état conforme passe.
++        #[test]
++        fn conservation_check_detects_loss_and_duplication() {
++            let ok = || {
++                let mut d = BTreeMap::new();
++                d.insert(10, day(pf("a"), vec![pf("b")]));
++                d.insert(11, day(pf("c"), vec![]));
++                d
++            };
++            let placed = || vec![("a", 10u16), ("b", 10), ("c", 9), ("dom", 10)];
++            let run = |days: &BTreeMap<u16, ResolvedDay>, omitted: &mut Vec<&str>| {
++                check_conservation(2025, &mut placed(), omitted, days)
++            };
++            run(&ok(), &mut vec!["dom"]).expect("état conforme");
++
++            // Perte : `b` retirée.
++            let mut lost = ok();
++            lost.get_mut(&10).unwrap().secondary_feasts.clear();
++            match run(&lost, &mut vec!["dom"]) {
++                Err(ForgeError::CelebrationLost {
++                    slug,
++                    occurrences: 0,
++                    origin_doy: 10,
++                    year: 2025,
++                }) => assert_eq!(slug, "b"),
++                other => panic!("{other:?}"),
++            }
++            // Perte non déclarée D1 : `dom` sans omission enregistrée.
++            assert!(matches!(
++                run(&ok(), &mut vec![]),
++                Err(ForgeError::CelebrationLost { occurrences: 0, .. })
++            ));
++            // Duplication (cardinalité 2).
++            let mut dup = ok();
++            dup.get_mut(&11).unwrap().secondary_feasts.push(pf("a"));
++            assert!(matches!(
++                run(&dup, &mut vec!["dom"]),
++                Err(ForgeError::CelebrationLost { occurrences: 2, .. })
++            ));
++            // Omission D1 qui réapparaît.
++            let mut back = ok();
++            back.get_mut(&11).unwrap().secondary_feasts.push(pf("dom"));
++            assert!(matches!(
++                run(&back, &mut vec!["dom"]),
++                Err(ForgeError::CelebrationLost { occurrences: 1, .. })
++            ));
++        }
++
++        /// Insertion déclarée hors de l'année (offset au-delà du 31/12) :
++        /// jamais consommée ; la postcondition la signale explicitement.
++        #[test]
++        fn unconsumed_insertion_is_reported() {
++            let mut f = feast("f", fixed(12, 28), 4, Saint, Festum, 0);
++            f.history[0].transfers = vec![TransferDef {
++                collides: vec!["p".into()],
++                target: TransferTarget::Offset(10),
++            }];
++            let reg = registry(&[f, feast("p", fixed(12, 28), 2, Lord, Sollemnitas, 0)]);
++            match resolve(&reg) {
++                Err(ForgeError::CelebrationLost {
++                    slug,
++                    occurrences: 0,
++                    origin_doy,
++                    ..
++                }) => {
++                    assert_eq!(slug, "f");
++                    assert_eq!(origin_doy, doy(12, 28));
++                }
++                other => panic!("CelebrationLost attendu, obtenu {:?}", other.err()),
++            }
++        }
++
++        // ── Lot 3d rev. — YAML réels (tests/fixtures/lot3d_rite) ──────────────
++
++        const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/lot3d_rite");
++
++        fn resolve_fixture(target: &str, year: u16) -> ResolvedCalendar {
++            let root = std::path::Path::new(FIXTURE);
++            let target = crate::composition::SourceId::parse(target).unwrap();
++            let reg = crate::effective::build_effective_registry(root, &target).unwrap();
++            let ids = ids_sequential(&reg);
++            resolve_year(canonicalize_year(year, &reg).unwrap(), &reg, &ids).unwrap()
++        }
++
++        /// 2027 : mémoires empêchées par un dimanche, conservées en secondaires
++        /// au même jour (ni exclues, ni déplacées).
++        #[test]
++        fn impeded_memorials_2027_are_kept_as_secondaries() {
++            let g = resolve_fixture("generale", 2027);
++            let (jan3, jan31) = (doy(1, 3), doy(1, 31));
++            assert_eq!(primary_at(&g, jan3), "dominica_ii_post_nativitatem");
++            assert_eq!(secondaries_at(&g, jan3), vec!["sanctissimi_nominis_iesu"]);
++            assert_eq!(days_of(&g, "sanctissimi_nominis_iesu"), vec![jan3]);
++            assert_eq!(primary_at(&g, jan31), "dominica_iv_per_annum");
++            assert_eq!(secondaries_at(&g, jan31), vec!["ioannis_bosco"]);
++            assert_eq!(days_of(&g, "ioannis_bosco"), vec![jan31]);
++
++            // `galliae` : Épiphanie le dimanche 3/01 ; le dimanche II après la
++            // Nativité est omis (D1), le Saint Nom reste secondaire.
++            let c = resolve_fixture("conferentiarum/galliae", 2027);
++            assert_eq!(primary_at(&c, jan3), "in_epiphania_domini");
++            assert_eq!(secondaries_at(&c, jan3), vec!["sanctissimi_nominis_iesu"]);
++            assert!(days_of(&c, "dominica_ii_post_nativitatem").is_empty());
++        }
++
++        /// Nativité de saint Jean-Baptiste (YAML réel) : la règle déclarée vise
++        /// le Sacré-Cœur (2022 → 23/06), pas le Saint-Sacrement ; une collision
++        /// avec ce dernier suit la file générique (→ 25/06), sans exclusion.
++        #[test]
++        fn nativity_of_john_declared_transfer_and_corpus_christi_collision() {
++            let ioannis = "in_nativitate_ioannis_baptistae";
++            for target in ["generale", "conferentiarum/galliae"] {
++                let cal = resolve_fixture(target, 2022);
++                assert_eq!(primary_at(&cal, doy(6, 24)), "sacratissimi_cordis_iesu");
++                assert_eq!(
++                    days_of(&cal, ioannis),
++                    vec![doy(6, 23)],
++                    "{target} : règle déclarée"
++                );
++                assert_eq!(cal.days[&doy(6, 23)].primary.origin_doy, doy(6, 24));
++            }
++            // 1973 : Saint-Sacrement reporté au dimanche 24/06 par `galliae`.
++            let c = resolve_fixture("conferentiarum/galliae", 1973);
++            assert_eq!(
++                primary_at(&c, doy(6, 24)),
++                "sanctissimi_corporis_et_sanguinis_christi"
++            );
++            assert_eq!(days_of(&c, ioannis), vec![doy(6, 25)], "file générique");
++            let g = resolve_fixture("generale", 1973);
++            assert_eq!(days_of(&g, ioannis), vec![doy(6, 24)], "pas de collision");
++            // 2038 : Saint-Sacrement (jeudi) le 24/06 au calendrier général.
++            let g = resolve_fixture("generale", 2038);
++            assert_eq!(
++                primary_at(&g, doy(6, 24)),
++                "sanctissimi_corporis_et_sanguinis_christi"
++            );
++            assert_eq!(days_of(&g, ioannis), vec![doy(6, 25)]);
++        }
++
++        // ── 8.4 V7b ─────────────────────────────────────────────────────────────
++
++        #[test]
++        fn v7b_same_precedence_class_source_collides() {
++            for prec in [2u8, 3] {
++                let reg = registry(&[
++                    feast("a", fixed(7, 10), prec, Saint, Sollemnitas, 1),
++                    feast("b", fixed(7, 10), prec, Saint, Sollemnitas, 1),
++                ]);
++                assert!(
++                    matches!(resolve(&reg), Err(ForgeError::SolemnityCollision { .. })),
++                    "précédence {prec}"
++                );
++            }
++        }
++
++        #[test]
++        fn v7b_distinct_sources_no_collision() {
++            let reg = registry(&[
++                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 0),
++                feast("b", fixed(7, 10), 3, Saint, Sollemnitas, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(
++                primary_at(&cal, doy(7, 10)),
++                "b",
++                "la spécificité départage"
++            );
++        }
++
++        #[test]
++        fn v7b_distinct_classes_no_collision() {
++            let reg = registry(&[
++                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 1),
++                feast("b", fixed(7, 10), 3, Lord, Sollemnitas, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 10)), "b", "la classe départage");
++        }
++
++        #[test]
++        fn v7b_distinct_precedences_no_collision() {
++            let reg = registry(&[
++                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 1),
++                feast("b", fixed(7, 10), 2, Saint, Sollemnitas, 1),
++            ]);
++            let cal = resolve(&reg).unwrap();
++            assert_eq!(primary_at(&cal, doy(7, 10)), "b", "la précédence départage");
++        }
++
++        // ── 8.5 Indépendance FeastID et ordre d'insertion (R1) ─────────────────
++
++        /// Scénario : deux transferts depuis le même DOY (file générique),
++        /// une cascade (déplacement d'un jour déjà occupé), une insertion
++        /// rétrograde et des secondaires à départager.
++        fn permutation_scenario() -> Vec<FeastDef> {
++            let mut r = feast("r", fixed(7, 25), 4, Saint, Festum, 0);
++            r.history[0].transfers = vec![TransferDef {
++                collides: vec!["p25".into()],
++                target: TransferTarget::Offset(-1),
++            }];
++            vec![
++                // 10/07 : f_a et f_b (4, même classe, même spécificité)
++                // chassées par p (2) → file : (doy, slug) → f_a 11/07, f_b 12/07.
++                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
++                feast("f_a", fixed(7, 10), 4, Saint, Festum, 1),
++                feast("f_b", fixed(7, 10), 4, Saint, Festum, 1),
++                feast("m1", fixed(7, 10), 9, Saint, Memoria, 0),
++                feast("m2", fixed(7, 10), 9, Saint, Memoria, 0),
++                // Cascade : s3 (3) chassée du 20/07 arrive le 21/07 et en
++                // déplace fe4 (4), réinjectée dans la file.
++                feast("p20", fixed(7, 20), 2, Lord, Sollemnitas, 0),
++                feast("s3", fixed(7, 20), 3, Saint, Sollemnitas, 0),
++                feast("fe4", fixed(7, 21), 4, Saint, Festum, 0),
++                // Rétrograde vers le 24/07, déjà occupé par deux mémoires.
++                r,
++                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
++                feast("m_a", fixed(7, 24), 9, Saint, Memoria, 0),
++                feast("m_b", fixed(7, 24), 9, Saint, Memoria, 0),
++            ]
++        }
++
++        #[test]
++        fn resolution_invariant_under_feast_id_permutation() {
++            let defs = permutation_scenario();
++            let reg = registry(&defs);
++            let slugs: Vec<String> = reg.iter().map(|f| f.slug.clone()).collect();
++            let n = slugs.len() as u16;
++
++            // Trois tables : séquentielle, inversée, mélangée (LCG).
++            let seq: FeastIdMap = slugs.iter().cloned().zip(1u16..).collect();
++            let rev: FeastIdMap = slugs.iter().cloned().zip((1..=n).rev()).collect();
++            let mut perm: Vec<u16> = (1..=n).collect();
++            let mut x: u32 = 0x2545_F491;
++            for i in (1..perm.len()).rev() {
++                x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
++                perm.swap(i, (x as usize) % (i + 1));
++            }
++            let shuffled: FeastIdMap = slugs.iter().cloned().zip(perm).collect();
++
++            let run = |ids: &FeastIdMap| {
++                view(&resolve_year(canonicalize_year(YEAR, &reg).unwrap(), &reg, ids).unwrap())
++            };
++            let reference = run(&seq);
++            assert_eq!(run(&rev), reference, "IDs inversés");
++            assert_eq!(run(&shuffled), reference, "IDs mélangés");
++
++            // Résultat attendu (dates finales et ordres), indépendant des IDs.
++            let at = |m, d| reference[&doy(m, d)].clone();
++            assert_eq!(at(7, 10), ("p".into(), vec!["m1".into(), "m2".into()]));
++            assert_eq!(at(7, 11).0, "f_a");
++            assert_eq!(at(7, 12).0, "f_b");
++            assert_eq!(at(7, 21).0, "s3");
++            assert_eq!(at(7, 22).0, "fe4", "cascade");
++            assert_eq!(at(7, 24), ("r".into(), vec!["m_a".into(), "m_b".into()]));
++
++            // Indépendance 2 : ordre initial d'insertion, croisé avec chaque
++            // table d'IDs. L'ordre d'arrivée des candidats *dans un jour* est
++            // couvert exhaustivement par `day_pipeline_invariant_under_candidate_permutation`.
++            let mut reversed = defs.clone();
++            reversed.reverse();
++            let mut rotated = defs.clone();
++            rotated.rotate_left(5);
++            for order in [&reversed, &rotated] {
++                let reg2 = registry(order);
++                for ids in [&seq, &rev, &shuffled] {
++                    let v = view(
++                        &resolve_year(canonicalize_year(YEAR, &reg2).unwrap(), &reg2, ids).unwrap(),
++                    );
++                    assert_eq!(v, reference, "ordre d'insertion × table d'IDs");
++                }
++            }
++        }
++
++        /// Permutation exhaustive de l'ordre d'arrivée des candidats d'un jour
++        /// (Passe 2 + elect) : la clé `(sort_weight, Reverse(spec), slug)`
++        /// est un ordre total.
++        #[test]
++        fn day_pipeline_invariant_under_candidate_permutation() {
++            let mk = |slug: &str, id: u16, prec: u8, class: u8, spec: usize| PlacedFeast {
++                slug: slug.into(),
++                feast_id: id,
++                specificity: spec,
++                origin_doy: doy(7, 10),
++                precedence: prec,
++                class,
++                nature: if prec <= 3 {
++                    CoreNature::Sollemnitas
++                } else {
++                    CoreNature::Memoria
++                },
++                color: CoreColor::Albus,
++                period: None,
++                has_vigil_mass: false,
++                cycle: Cycle::Sanctoral,
++            };
++            let base = vec![
++                mk("s_general", 9, 3, 2, 0), // moins spécifique : transférée, jamais exclue
++                mk("s_local", 1, 3, 2, 2),
++                mk("lord_p3", 5, 3, 0, 0),
++                mk("m_x", 7, 9, 2, 1),
++                mk("m_y", 2, 9, 2, 1),
++                mk("m_local", 8, 9, 2, 3),
++            ];
++            let run = |c: Vec<PlacedFeast>| {
++                let e = elect(c, CorePeriod::TempusOrdinarium, doy(7, 10));
++                let names =
++                    |v: &[PlacedFeast]| v.iter().map(|f| f.slug.clone()).collect::<Vec<_>>();
++                assert!(e.omitted.is_empty());
++                (e.primary.slug, names(&e.secondaries), names(&e.displaced))
++            };
++            let expected = run(base.clone());
++            assert_eq!(
++                expected,
++                (
++                    "lord_p3".to_string(),
++                    vec!["m_local".to_string(), "m_x".to_string(), "m_y".to_string()],
++                    vec!["s_general".to_string(), "s_local".to_string()],
++                )
++            );
++            // Heap : les 720 permutations.
++            let mut a = base;
++            let n = a.len();
++            let mut c = vec![0usize; n];
++            let mut i = 0;
++            let mut count = 1;
++            while i < n {
++                if c[i] < i {
++                    if i % 2 == 0 {
++                        a.swap(0, i)
++                    } else {
++                        a.swap(c[i], i)
++                    }
++                    assert_eq!(run(a.clone()), expected);
++                    count += 1;
++                    c[i] += 1;
++                    i = 0;
++                } else {
++                    c[i] = 0;
++                    i += 1;
++                }
++            }
++            assert_eq!(count, 720);
++        }
++    }
+ }
+diff --git a/crates/forge/tests/effective_lot2.rs b/crates/forge/tests/effective_lot2.rs
+index 1cb2290..10a376b 100644
+--- a/crates/forge/tests/effective_lot2.rs
++++ b/crates/forge/tests/effective_lot2.rs
+@@ -19,7 +19,7 @@ use liturgical_calendar_forge::effective::{
+ };
+ use liturgical_calendar_forge::ingestion::{SourceRegistry, load_source};
+ use liturgical_calendar_forge::registry::{
+-    Color, FeastRegistry, LiturgicalPeriod, Nature, Scope, Temporality, TransferDef,
++    Color, FeastRegistry, LiturgicalPeriod, Nature, Temporality, TransferDef,
+ };
+ 
+ // ---------------------------------------------------------------------------
+@@ -335,7 +335,13 @@ fn reference_year_by_year_with_composition_changes() {
+         epi.history[4].temporality,
+         Some(Temporality::Fixed { .. })
+     ));
+-    assert_eq!(epi.scope, Scope::Diocesan("d".into()));
++    // Lot 3d : pas de scope effectif ; spécificité par segment.
++    assert_eq!(epi.scope, None);
++    // [g] 1969–1974 ; [g, c1, d] avec c1 1975–1999 ; d (position 2)
++    // 2000–2010 ; generale seule ensuite, y compris à travers le changement
++    // de chaîne de 2050 (position 0 inchangée : segment non coupé).
++    let spec: Vec<usize> = epi.history.iter().map(|e| e.specificity).collect();
++    assert_eq!(spec, vec![0, 1, 1, 2, 0]);
+ 
+     let patroni = reg.get("patroni").unwrap();
+     assert!(patroni.active_version_for(1974).is_none());
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/conferentiarum/galliae/temporale/in_epiphania_domini.yaml b/crates/forge/tests/fixtures/lot3d_rite/conferentiarum/galliae/temporale/in_epiphania_domini.yaml
+new file mode 100644
+index 0000000..58dfe2e
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/conferentiarum/galliae/temporale/in_epiphania_domini.yaml
+@@ -0,0 +1,10 @@
++version: 1
++category: 0
++class: lord
++history:
++  - mobile:
++      anchor: epiphania_dominica
++      offset: 0
++    precedence: 2
++    nature: sollemnitas
++    color: albus
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/conferentiarum/galliae/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml b/crates/forge/tests/fixtures/lot3d_rite/conferentiarum/galliae/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml
+new file mode 100644
+index 0000000..dba13e1
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/conferentiarum/galliae/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml
+@@ -0,0 +1,6 @@
++version: 1
++category: 0
++history:
++  - mobile:
++      anchor: pascha
++      offset: 63
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/01/ioannis_bosco.yaml b/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/01/ioannis_bosco.yaml
+new file mode 100644
+index 0000000..6533c80
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/01/ioannis_bosco.yaml
+@@ -0,0 +1,10 @@
++version: 1
++category: 1
++class: saint
++history:
++  - date:
++      month: 1
++      day: 31
++    precedence: 10
++    nature: memoria
++    color: albus
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/01/sanctissimi_nominis_iesu.yaml b/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/01/sanctissimi_nominis_iesu.yaml
+new file mode 100644
+index 0000000..a8815c0
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/01/sanctissimi_nominis_iesu.yaml
+@@ -0,0 +1,11 @@
++version: 1
++category: 1
++class: saint
++history:
++  - date:
++      month: 1
++      day: 3
++    from: 2001 # Editio typica tertia du Missale Romanum (décret du 20 avril 2000)
++    precedence: 12
++    nature: memoria
++    color: albus
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/06/in_nativitate_ioannis_baptistae.yaml b/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/06/in_nativitate_ioannis_baptistae.yaml
+new file mode 100644
+index 0000000..c68cee8
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/generale/sanctorale/06/in_nativitate_ioannis_baptistae.yaml
+@@ -0,0 +1,14 @@
++version: 1
++category: 1
++class: saint
++history:
++  - date:
++      month: 6
++      day: 24
++    precedence: 3
++    nature: sollemnitas
++    color: albus
++    transfers: # Dicastère pour le culte divin et la discipline des sacrements, Notitiae-597-NS-005-2020, RESPONSUM AD DUBIA DE CALENDARIO LITURGICO EXARANDO PRO ANNO 2022, § C, pp. 246-247.
++      - collides:
++          - sacratissimi_cordis_iesu
++        offset: -1
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/dominica_ii_post_nativitatem.yaml b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/dominica_ii_post_nativitatem.yaml
+new file mode 100644
+index 0000000..d2919d0
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/dominica_ii_post_nativitatem.yaml
+@@ -0,0 +1,10 @@
++version: 1
++category: 0
++class: lord
++history:
++  - mobile:
++      anchor: epiphania
++      offset: -7
++    precedence: 6
++    nature: dominica
++    color: albus
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/dominica_iv_per_annum.yaml b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/dominica_iv_per_annum.yaml
+new file mode 100644
+index 0000000..5390184
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/dominica_iv_per_annum.yaml
+@@ -0,0 +1,10 @@
++version: 1
++category: 0
++class: lord
++history:
++  - mobile:
++      anchor: tempus_ordinarium
++      ordinal: 4
++    precedence: 6
++    nature: dominica
++    color: viridis
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/in_epiphania_domini.yaml b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/in_epiphania_domini.yaml
+new file mode 100644
+index 0000000..0600360
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/in_epiphania_domini.yaml
+@@ -0,0 +1,10 @@
++version: 1
++category: 0
++class: lord
++history:
++  - date:
++      month: 1
++      day: 6
++    precedence: 2
++    nature: sollemnitas
++    color: albus
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/sacratissimi_cordis_iesu.yaml b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/sacratissimi_cordis_iesu.yaml
+new file mode 100644
+index 0000000..6099dca
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/sacratissimi_cordis_iesu.yaml
+@@ -0,0 +1,11 @@
++version: 1
++category: 1
++class: lord
++history:
++  - mobile:
++      anchor: pascha
++      # Vendredi après le 2ème dimanche après la Pentecôte (63 + 5)
++      offset: 68
++    precedence: 3
++    nature: sollemnitas
++    color: albus
+diff --git a/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml
+new file mode 100644
+index 0000000..56f61a7
+--- /dev/null
++++ b/crates/forge/tests/fixtures/lot3d_rite/generale/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml
+@@ -0,0 +1,10 @@
++version: 1
++category: 1
++class: lord
++history:
++  - mobile:
++      anchor: pascha
++      offset: 60
++    precedence: 3
++    nature: sollemnitas
++    color: albus
+diff --git a/crates/forge/tests/resolution_lot3.rs b/crates/forge/tests/resolution_lot3.rs
+new file mode 100644
+index 0000000..f143320
+--- /dev/null
++++ b/crates/forge/tests/resolution_lot3.rs
+@@ -0,0 +1,434 @@
++//! Tests d'intégration — Lot 3d : résolution sur le registre effectif,
++//! observée dans le `.kald`.
++//!
++//! Rite synthétique et lock temporaires sous `CARGO_TARGET_TMPDIR`. Les tests
++//! « YAML réels » copient `tests/fixtures/lot3d_rite` (copies verbatim de
++//! fichiers du corpus) dans un répertoire temporaire ; aucun lock réel. Le `.kald` est relu jour par jour via l'API FFI
++//! du Core ; les FeastID lus sont reconvertis en slugs par la table utilisée
++//! pour compiler.
++//!
++//! Couvre : absence d'exclusion §3.1 (transfert observable), mémoires
++//! empêchées 2027, Nativité de saint Jean-Baptiste, spécificité au-dessus de la préséance 3,
++//! spécificité recalculée quand la chaîne change entre époques, sortie
++//! déterministe et indépendante de la table FeastID.
++
++use std::collections::BTreeMap;
++use std::fs;
++use std::path::{Path, PathBuf};
++
++use liturgical_calendar_core::{FeastEntry, TimelineEntry, ffi};
++use liturgical_calendar_forge::composition::SourceId;
++use liturgical_calendar_forge::{
++    FeastRegistry, MONTH_STARTS, build_effective_registry, compile_with_feast_ids,
++    sync_feast_registry_lock,
++};
++
++struct Rite {
++    root: PathBuf,
++}
++
++impl Rite {
++    fn new(name: &str) -> Self {
++        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
++            .join("resolution_lot3")
++            .join(name);
++        if root.exists() {
++            fs::remove_dir_all(&root).unwrap();
++        }
++        fs::create_dir_all(root.join("generale")).unwrap();
++        Rite { root }
++    }
++
++    /// Copie récursive du rite de fixtures (lecture seule) dans un
++    /// répertoire temporaire, où le lock temporaire sera écrit.
++    fn from_fixture(name: &str) -> Self {
++        fn copy(src: &Path, dst: &Path) {
++            fs::create_dir_all(dst).unwrap();
++            for e in fs::read_dir(src).unwrap() {
++                let e = e.unwrap();
++                let to = dst.join(e.file_name());
++                if e.file_type().unwrap().is_dir() {
++                    copy(&e.path(), &to);
++                } else {
++                    fs::copy(e.path(), to).unwrap();
++                }
++            }
++        }
++        let r = Rite::new(name);
++        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lot3d_rite");
++        copy(&src, &r.root);
++        r
++    }
++
++    fn write(&self, rel: &str, content: &str) -> &Self {
++        let path = self.root.join(rel);
++        fs::create_dir_all(path.parent().unwrap()).unwrap();
++        fs::write(path, content).unwrap();
++        self
++    }
++
++    fn registry(&self, target: &str) -> FeastRegistry {
++        build_effective_registry(&self.root, &SourceId::parse(target).unwrap()).unwrap()
++    }
++
++    /// IDs de la table globale (lock temporaire du rite synthétique).
++    fn ids(&self, target: &str) -> BTreeMap<String, u16> {
++        let table =
++            sync_feast_registry_lock(&self.root, &self.root.join("feast_registry.lock")).unwrap();
++        table.ids_for(&self.registry(target)).unwrap()
++    }
++
++    fn compile(&self, target: &str, ids: &BTreeMap<String, u16>, name: &str) -> Vec<u8> {
++        let out = self.root.join("out");
++        fs::create_dir_all(&out).unwrap();
++        let path = out.join(format!("{name}.kald"));
++        compile_with_feast_ids(self.registry(target), ids, &path, 0, None).unwrap();
++        fs::read(path).unwrap()
++    }
++}
++
++const PASCHA: &str = "version: 1\ncategory: 0\nclass: lord\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: tempus_paschale\n";
++
++/// `prec` en précédence YAML (interne + 1).
++fn fixed(category: u8, class: &str, month: u8, day: u8, prec: u8, nature: &str) -> String {
++    format!(
++        "version: 1\ncategory: {category}\nclass: {class}\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: {prec}\n    nature: {nature}\n    color: albus\n"
++    )
++}
++
++fn doy(month: u8, day: u8) -> u16 {
++    MONTH_STARTS[month as usize - 1] + day as u16 - 1
++}
++
++/// Rite :
++/// - `generale` : `g_sol` (solennité propre, 10/07), `a_g_mem` (mémoire, 20/07) ;
++/// - `conferentiarum/c` : `c_sol` (même précédence et classe que `g_sol`,
++///   même jour), `z_c_mem` (mémoire, 20/07) ;
++/// - `dioecesana/d` : général seul jusqu'en 1999, puis inclut `c` ;
++///   `m_d` (mémoire, 20/07).
++///
++/// Les slugs sont choisis pour que l'ordre alphabétique contredise la
++/// spécificité.
++fn rite(name: &str) -> Rite {
++    let r = Rite::new(name);
++    r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
++        .write(
++            "generale/sanctorale/g_sol.yaml",
++            &fixed(1, "saint", 7, 10, 4, "sollemnitas"),
++        )
++        .write(
++            "generale/sanctorale/a_g_mem.yaml",
++            &fixed(1, "saint", 7, 20, 10, "memoria"),
++        )
++        .write(
++            "conferentiarum/c/sanctorale/c_sol.yaml",
++            &fixed(3, "saint", 7, 10, 4, "sollemnitas"),
++        )
++        .write(
++            "conferentiarum/c/sanctorale/z_c_mem.yaml",
++            &fixed(3, "saint", 7, 20, 10, "memoria"),
++        )
++        .write(
++            "dioecesana/d/composition.yaml",
++            "version: 1\nhistory:\n  - from: 1969\n    to: 1999\n  - from: 2000\n    include: conferentiarum/c\n",
++        )
++        .write(
++            "dioecesana/d/sanctorale/m_d.yaml",
++            &fixed(2, "saint", 7, 20, 10, "memoria"),
++        );
++    r
++}
++
++/// Jour lu dans le `.kald` : (primaire, secondaires), en slugs.
++///
++/// Les secondaires sont rendues **triées par slug** : `PoolBuilder::insert`
++/// trie les `registry_index` pour dédupliquer le Secondary Pool
++/// (comportement préexistant), si bien que l'ordre de résolution des
++/// secondaires n'est pas représenté dans le `.kald`. Cet ordre est vérifié
++/// par les tests unitaires de `resolution`.
++fn read_day(
++    kald: &[u8],
++    by_id: &BTreeMap<u16, String>,
++    year: u16,
++    d: u16,
++) -> (String, Vec<String>) {
++    let mut e = TimelineEntry {
++        primary_index: 0,
++        secondary_offset: 0,
++        occurrence_flags: 0,
++        secondary_count: 0,
++        liturgical_week: 0,
++        _reserved: 0,
++    };
++    let feast = |index: u16| {
++        let mut f = FeastEntry {
++            feast_id: 0,
++            flags: 0,
++        };
++        // SAFETY : tampon et sortie valides pour la durée de l'appel.
++        let rc = unsafe { ffi::kal_read_feast(kald.as_ptr(), kald.len(), index, &mut f) };
++        assert_eq!(rc, 0);
++        by_id[&f.feast_id].clone()
++    };
++    // SAFETY : tampon et sortie valides pour la durée de l'appel.
++    let rc = unsafe { ffi::kal_read_entry(kald.as_ptr(), kald.len(), year, d, &mut e) };
++    assert_eq!(rc, 0, "lecture {year}/{d}");
++    let primary = if e.primary_index == 0 {
++        String::new()
++    } else {
++        feast(e.primary_index)
++    };
++    let mut idx = vec![0u16; e.secondary_count as usize];
++    if e.secondary_count > 0 {
++        // SAFETY : `idx` a exactement `secondary_count` éléments.
++        let rc = unsafe {
++            ffi::kal_read_secondary(
++                kald.as_ptr(),
++                kald.len(),
++                e.secondary_offset,
++                e.secondary_count,
++                idx.as_mut_ptr(),
++                e.secondary_count,
++            )
++        };
++        assert_eq!(rc, 0);
++    }
++    let mut secondaries: Vec<String> = idx.into_iter().map(feast).collect();
++    secondaries.sort();
++    (primary, secondaries)
++}
++
++fn invert(ids: &BTreeMap<String, u16>) -> BTreeMap<u16, String> {
++    ids.iter().map(|(s, i)| (*i, s.clone())).collect()
++}
++
++/// Toutes les occurrences d'un slug dans une année (primaire ou secondaire).
++fn days_of(kald: &[u8], by_id: &BTreeMap<u16, String>, year: u16, slug: &str) -> Vec<u16> {
++    (0..=365u16)
++        .filter(|&d| {
++            let (p, s) = read_day(kald, by_id, year, d);
++            p == slug || s.iter().any(|x| x == slug)
++        })
++        .collect()
++}
++
++/// §3.1 supprimé : `g_sol` (moins spécifique, même précédence et classe que
++/// `c_sol`) n'est plus exclue mais transférée au premier jour libre (11/07),
++/// où elle apparaît exactement une fois.
++#[test]
++fn less_specific_solemnity_is_transferred_in_kald() {
++    let r = rite("filter");
++    for target in ["conferentiarum/c", "dioecesana/d"] {
++        let ids = r.ids(target);
++        let kald = r.compile(target, &ids, &target.replace('/', "_"));
++        let by_id = invert(&ids);
++        let year = 2010;
++        assert_eq!(
++            read_day(&kald, &by_id, year, doy(7, 10)).0,
++            "c_sol",
++            "{target}"
++        );
++        assert_eq!(
++            days_of(&kald, &by_id, year, "g_sol"),
++            vec![doy(7, 11)],
++            "{target} : `g_sol` transférée"
++        );
++        assert_eq!(read_day(&kald, &by_id, year, doy(7, 11)).0, "g_sol");
++    }
++    // Pour la cible générale, aucune concurrence : `g_sol` à sa date.
++    let ids = r.ids("generale");
++    let kald = r.compile("generale", &ids, "generale");
++    assert_eq!(read_day(&kald, &invert(&ids), 2010, doy(7, 10)).0, "g_sol");
++}
++
++#[test]
++fn specificity_above_precedence_3_and_chain_change_between_epochs() {
++    let r = rite("chain");
++    let ids = r.ids("dioecesana/d");
++    let kald = r.compile("dioecesana/d", &ids, "d");
++    let by_id = invert(&ids);
++    let d20 = doy(7, 20);
++
++    // 1990 : chaîne (generale, d) — `c` absente ; `m_d` en position 1.
++    assert_eq!(
++        read_day(&kald, &by_id, 1990, d20),
++        ("m_d".to_string(), vec!["a_g_mem".to_string()])
++    );
++    assert_eq!(
++        read_day(&kald, &by_id, 1990, doy(7, 10)).0,
++        "g_sol",
++        "pas de concurrent"
++    );
++
++    // 2010 : chaîne (generale, c, d) — `m_d` position 2 l'emporte sur
++    // `z_c_mem` (1) et `a_g_mem` (0) ; secondaires en ensemble (voir `read_day`).
++    assert_eq!(
++        read_day(&kald, &by_id, 2010, d20),
++        (
++            "m_d".to_string(),
++            vec!["a_g_mem".to_string(), "z_c_mem".to_string()]
++        )
++    );
++    assert_eq!(days_of(&kald, &by_id, 2010, "g_sol"), vec![doy(7, 11)]);
++
++    // Cible `c` : `z_c_mem` (position 1) l'emporte sur `a_g_mem` malgré le slug.
++    let ids = r.ids("conferentiarum/c");
++    let kald = r.compile("conferentiarum/c", &ids, "c");
++    assert_eq!(
++        read_day(&kald, &invert(&ids), 2010, d20),
++        ("z_c_mem".to_string(), vec!["a_g_mem".to_string()])
++    );
++}
++
++#[test]
++fn compilation_is_deterministic() {
++    let r = rite("determinism");
++    let ids = r.ids("dioecesana/d");
++    let a = r.compile("dioecesana/d", &ids, "a");
++    let b = r.compile("dioecesana/d", &ids, "b");
++    assert_eq!(a, b);
++}
++
++/// La table FeastID change les octets du `.kald` (les IDs y sont écrits),
++/// mais pas la résolution : vues par slug identiques pour chaque jour.
++#[test]
++fn kald_resolution_independent_of_feast_id_table() {
++    let r = rite("ids");
++    let ids = r.ids("dioecesana/d");
++    // Table inversée : même ensemble de valeurs, associations permutées.
++    let values: Vec<u16> = ids.values().copied().collect();
++    let permuted: BTreeMap<String, u16> =
++        ids.keys().cloned().zip(values.into_iter().rev()).collect();
++    assert_ne!(permuted, ids);
++
++    let a = r.compile("dioecesana/d", &ids, "ids_a");
++    let b = r.compile("dioecesana/d", &permuted, "ids_b");
++    let (ia, ib) = (invert(&ids), invert(&permuted));
++    for year in [1990u16, 2010, 2025] {
++        for d in 0..=365u16 {
++            assert_eq!(
++                read_day(&a, &ia, year, d),
++                read_day(&b, &ib, year, d),
++                "{year}/{d}"
++            );
++        }
++    }
++}
++
++// ── YAML réels (tests/fixtures/lot3d_rite) ──────────────────────────────────
++
++fn s(v: &str) -> String {
++    v.to_string()
++}
++
++/// 2027 : Saint Nom de Jésus (3/01) et saint Jean Bosco (31/01), empêchés par
++/// un dimanche, restent secondaires au même jour dans le `.kald`. Dans
++/// `galliae`, l'Épiphanie occupe le 3/01 ; le dimanche II après la Nativité
++/// est omis (exception D1).
++#[test]
++fn impeded_memorials_2027_in_kald() {
++    let r = Rite::from_fixture("fixture_2027");
++    let (jan3, jan31) = (doy(1, 3), doy(1, 31));
++
++    let ids = r.ids("generale");
++    let kald = r.compile("generale", &ids, "generale");
++    let by_id = invert(&ids);
++    assert_eq!(
++        read_day(&kald, &by_id, 2027, jan3),
++        (
++            s("dominica_ii_post_nativitatem"),
++            vec![s("sanctissimi_nominis_iesu")]
++        )
++    );
++    assert_eq!(
++        read_day(&kald, &by_id, 2027, jan31),
++        (s("dominica_iv_per_annum"), vec![s("ioannis_bosco")])
++    );
++    assert_eq!(
++        days_of(&kald, &by_id, 2027, "sanctissimi_nominis_iesu"),
++        vec![jan3]
++    );
++    assert_eq!(days_of(&kald, &by_id, 2027, "ioannis_bosco"), vec![jan31]);
++
++    let ids = r.ids("conferentiarum/galliae");
++    let kald = r.compile("conferentiarum/galliae", &ids, "galliae");
++    let by_id = invert(&ids);
++    assert_eq!(
++        read_day(&kald, &by_id, 2027, jan3),
++        (
++            s("in_epiphania_domini"),
++            vec![s("sanctissimi_nominis_iesu")]
++        )
++    );
++    assert!(days_of(&kald, &by_id, 2027, "dominica_ii_post_nativitatem").is_empty());
++}
++
++/// Nativité de saint Jean-Baptiste : règle déclarée (Sacré-Cœur → 23/06 en
++/// 2022) et collision avec le Saint-Sacrement par la file générique (→ 25/06 :
++/// `galliae` 1973, `generale` 2038).
++#[test]
++fn nativity_of_john_in_kald() {
++    let ioannis = "in_nativitate_ioannis_baptistae";
++    let r = Rite::from_fixture("fixture_ioannis");
++    for target in ["generale", "conferentiarum/galliae"] {
++        let ids = r.ids(target);
++        let kald = r.compile(target, &ids, &target.replace('/', "_"));
++        let by_id = invert(&ids);
++        assert_eq!(
++            read_day(&kald, &by_id, 2022, doy(6, 24)).0,
++            "sacratissimi_cordis_iesu"
++        );
++        assert_eq!(
++            days_of(&kald, &by_id, 2022, ioannis),
++            vec![doy(6, 23)],
++            "{target}"
++        );
++        let (year, expected) = if target == "generale" {
++            (2038, doy(6, 25))
++        } else {
++            (1973, doy(6, 25))
++        };
++        assert_eq!(
++            read_day(&kald, &by_id, year, doy(6, 24)).0,
++            "sanctissimi_corporis_et_sanguinis_christi",
++            "{target} {year}"
++        );
++        assert_eq!(
++            days_of(&kald, &by_id, year, ioannis),
++            vec![expected],
++            "{target} {year}"
++        );
++    }
++}
++
++/// Compatibilité semaine 34 (formule de `materialization.rs` inchangée) :
++/// chaque année, les sept jours précédant le premier dimanche de l'Avent
++/// (27/11–3/12) portent `liturgical_week = 34` dans le `.kald`.
++#[test]
++fn week_34_precedes_advent_every_year() {
++    let r = rite("week34");
++    let ids = r.ids("generale");
++    let kald = r.compile("generale", &ids, "week34");
++    let week = |year: u16, d: u16| {
++        let mut e = TimelineEntry {
++            primary_index: 0,
++            secondary_offset: 0,
++            occurrence_flags: 0,
++            secondary_count: 0,
++            liturgical_week: 0,
++            _reserved: 0,
++        };
++        // SAFETY : tampon et sortie valides pour la durée de l'appel.
++        let rc = unsafe { ffi::kal_read_entry(kald.as_ptr(), kald.len(), year, d, &mut e) };
++        assert_eq!(rc, 0);
++        e.liturgical_week
++    };
++    for year in 1969u16..=2399 {
++        let advent = (doy(11, 27)..=doy(12, 3))
++            .find(|&d| week(year, d) == 1 && week(year, d - 1) == 34)
++            .unwrap_or_else(|| panic!("{year} : transition 34 → Avent 1 introuvable"));
++        for d in advent - 7..advent {
++            assert_eq!(week(year, d), 34, "{year}/{d}");
++        }
++    }
++}

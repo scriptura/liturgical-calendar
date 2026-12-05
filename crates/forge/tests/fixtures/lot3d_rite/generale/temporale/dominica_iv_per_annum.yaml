@@ -1,0 +1,10 @@
+version: 1
+category: 0
+class: lord
+history:
+  - mobile:
+      anchor: tempus_ordinarium
+      ordinal: 4
+    precedence: 6
+    nature: dominica
+    color: viridis

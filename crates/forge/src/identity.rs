@@ -893,7 +893,7 @@ mod tests {
         let mut reg = FeastRegistry::new();
         reg.insert(crate::registry::FeastDef {
             slug: "zz".into(),
-            scope: crate::registry::Scope::Universal,
+            scope: None,
             category: None,
             class: None,
             history: vec![],
