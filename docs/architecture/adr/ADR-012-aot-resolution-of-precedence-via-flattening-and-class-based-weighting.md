@@ -1,8 +1,8 @@
 # ADR-012 — Résolution AOT de la Préséance via Aplatissement (Flattening) et Pondération par Classe
 
-**Statut** : Accepté  
-**Date** : 2026-04-23  
-**Auteurs** : Architecte Système / Gemini / Claude  
+**Statut** : Accepté
+**Date** : 2026-04-23
+**Auteurs** : Architecte Système / Gemini / Claude
 **Contexte** : Gestion des collisions liturgiques de même rang (Table des Préséances, Jalon 3)
 
 ## 1. Contexte et Problématique
@@ -72,5 +72,3 @@ L'Engine reste agnostique de cette classe. Le format `.kald` continue de stocker
 | 3         | 2                 | Virgin | `0x09` (ex: Annonciation)       |
 | 3         | 2                 | Saint  | `0x0A` (ex: St Jean-Baptiste)   |
 | 6         | 5                 | Lord   | `0x14` (ex: Dimanche Ordinaire) |
-
----

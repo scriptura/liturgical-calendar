@@ -1,7 +1,7 @@
 # ADR-008 — Résolution des dimanches du Temps Ordinaire (Segment I) : double ancrage post_epiphaniam / ante_adventum
 
-**Statut** : Accepté  
-**Date** : 2026-05-04  
+**Statut** : Accepté
+**Date** : 2026-05-04
 **Contexte** : `liturgical-calendar-forge` — Étape 2 (Canonicalization)
 
 ## Contexte

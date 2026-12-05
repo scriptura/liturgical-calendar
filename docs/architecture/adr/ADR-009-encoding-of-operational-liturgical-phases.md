@@ -1,7 +1,7 @@
 # ADR-009 — Encodage des phases opérationnelles via `LiturgicalPeriod` (Firewall Sémantique)
 
-**Statut** : Adopté  
-**Date** : 05 Avril 2026  
+**Statut** : Adopté
+**Date** : 05 Avril 2026
 **Composants impactés** : `liturgical-calendar-core` (Engine), `liturgical-calendar-forge` (Forge)
 
 ### 1. Contexte et Problématique

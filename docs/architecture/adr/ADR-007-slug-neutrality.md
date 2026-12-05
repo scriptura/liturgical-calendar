@@ -1,7 +1,7 @@
 # ADR-007 — Neutralité du Slug : Interdiction d'encoder le Statut Liturgique
 
-**Statut** : Accepté  
-**Date** : 2026-04-10  
+**Statut** : Accepté
+**Date** : 2026-04-10
 **Contexte** : `liturgical-calendar-forge` — §2.1 du contrat / `FeastRegistry`
 
 ## Contexte

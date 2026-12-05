@@ -67,7 +67,3 @@ Le modèle final est isomorphique au pattern ECS (Entity-Component-System) utili
 - Le **FeastID** est l'Entité.
 - Le **`.kald`** stocke les composants de logique (Immuable, Dense).
 - Le **`.lits`** est le système de rendu/projection (Overlay, Sparse).
-
----
-
-Document rédigé le 9 avril 2026

@@ -2,7 +2,7 @@
 
 **Statut :** REFERENCE-HISTORIQUE ; auparavant "Canonique / Source de Vérité YAML", le statut est actuellement déprécié en attendant la mise à jour de la Forge "migration vers la composition explicite des propres", ce document possède tout de même un intérêt important dans la mesure où il donne le comportement historique de l'application ; à terme ce document sera mis à jour pour refléter l'implémentation.
 **Scope :** `liturgical-calendar-forge` — Étapes 1 (Rule Parsing) et 1bis (i18n Resolution)
-**Version :** 2.0.2
+**Version :** 2.1.0
 **Date de révision :** 2026-01-01
 
 ## 0. Rôle de ce Document
@@ -39,7 +39,7 @@ corpus/
 ├── romanus/
 │   ├── feast_registry.lock
 │   ├── variant_registry.lock
-│   ├── universale/              ← va devernir "generale/" dans la nouvelle arborescence
+│   ├── generale/
 │   │   ├── i18n/
 │   │   │   ├── la/              ← langue source obligatoire
 │   │   │   └── fr/
@@ -47,19 +47,15 @@ corpus/
 │   │   └── sanctorale/          ← fêtes avec date:
 │   │       ├── 01/
 │   │       └── …/12/
-│   ├── continentalia/           ← va devenir "conferentiarum/" dans la nouvelle arborescence
-│   │   └── europae/
-│   │       ├── i18n/
-│   │       └── sanctorale/
-│   ├── nationalia/              ← va devenir "conferentiarum/" dans la nouvelle arborescence, donc le dossier "nationalia/" va fusionner avec "continentalia/"
-│   │   └── FR/                  ← abandon de l'approche ISO après notre implémentation, l'exemple "FR/" ici présent deviendra "galliae/"
+│   ├── conferentiarum/
+│   │   └── galliae/             ← Propre de la France
 │   │       ├── i18n/
 │   │       ├── sanctorale/
 │   │       └── temporale/
-│   ├── dioecesana/              ← nom inchangé
-│   │   └── PARIS/               ← après nos changement l'exemple "Paris" deviendra "lugdunen/" (et pas lugdunensis, on prendra le raccourci d'usage en liturgie) en minuscules et plus précisément en snack_case si besoin
+│   ├── dioecesana/              ← Propres des diocèses
+│   │   └── lugdunen/            ← Propre de Paris ; "lugdunen/" et pas "lugdunensis", on prend le raccourci d'usage en liturgie ; en minuscules et plus précisément en snack_case si besoin
 │   │       └── sanctorale/
-│   └── ordines/                 ← va devenir "alia/" dans la nouvelle arborescence
+│   └── alia/                    ← Propres des communautés religieuses et autres instituts
 │       └── praedicatorum/
 │           └── sanctorale/
 └── ambrosianus/                 ← pas opérationnel, ce dossier est un placeholder
@@ -82,25 +78,23 @@ corpus/
 
 Le scope est déduit du chemin — il n'est pas déclaré dans le YAML.
 
-| Chemin                                          | Scope      | FeastID bits [15:14] |
-|-------------------------------------------------|------------|----------------------|
-| `corpus/{rite}/universale/**/{slug}.yaml`       | universal  | `00`                 |
-| `corpus/{rite}/continentalia/{ID}/**/{slug}.yaml` | national | `01`                 |
-| `corpus/{rite}/nationalia/{ISO}/**/{slug}.yaml` | national   | `01`                 |
-| `corpus/{rite}/dioecesana/{ID}/**/{slug}.yaml`  | diocesan   | `10`                 |
-| `corpus/{rite}/ordines/{ORDO}/**/{slug}.yaml`   | diocesan   | `10`                 |
+| Chemin                                             | Scope      | FeastID bits [15:14] |
+|----------------------------------------------------|------------|----------------------|
+| `corpus/{rite}/generale/**/{slug}.yaml`            | universal  | `00`                 |
+| `corpus/{rite}/conferentiarum/{ID}/**/{slug}.yaml` | national   | `01`                 |
+| `corpus/{rite}/dioecesana/{ID}/**/{slug}.yaml`     | diocesan   | `10`                 |
+| `corpus/{rite}/alia/{ID}/**/{slug}.yaml`           | diocesan   | `10`                 |
 
 ### 1.3 Ordre d'Ingestion (INV-FORGE-1)
 
 La Forge ingère dans l'ordre, tri lexicographique à chaque niveau :
 
 ```
-1. universale/temporale/
-2. universale/sanctorale/
-3. continentalia/{ID}/temporale/  sanctorale/   (tri lex sur ID)
-4. nationalia/{ISO}/temporale/    sanctorale/   (tri lex sur ISO)
+1. generale/temporale/
+2. generale/sanctorale/
+3. conferentiarum/{ID}/temporale/  sanctorale/   (tri lex sur ID)
 5. dioecesana/{ID}/temporale/     sanctorale/   (tri lex sur ID)
-6. ordines/{ORDO}/temporale/      sanctorale/   (tri lex sur ORDO)
+6. alia/{ORDO}/temporale/      sanctorale/   (tri lex sur ID)
 ```
 
 Un répertoire absent est ignoré silencieusement.
@@ -160,7 +154,7 @@ s_ioannis_pauli_ii.yaml                                ✗  encode le statut
 |------------|----------------------------------------|
 | 0          | Temporal (Dominicales, Pâques, Avent…) |
 | 1          | Sanctoral universel                    |
-| 2          | Propres nationaux/diocésains           |
+| 2          | Propres conférences/diocésains         |
 | 3          | Extensions futures                     |
 
 ### 2.3 `history` — Tranches Temporelles
@@ -205,12 +199,12 @@ history:
           offset: -8
 ```
 
-| Clé | Type | Sémantique |
-| --- | --- | --- |
-| `collides` | slug (String) | Fête dont la présence sur le même DOY déclenche le transfert |
-| `offset` | entier signé (i32) | Décalage algébrique en jours depuis le DOY de collision (positif = postposition, négatif = anticipation/report rétrograde). |
-| `date` | `{month, day}` | Date fixe de repli |
-| `mobile` | `{anchor, offset}` | Cible calculée depuis une ancre primitive — offset signé admis |
+| Clé        | Type               | Sémantique                                                                                                                  |
+| ---------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `collides` | slug (String)      | Fête dont la présence sur le même DOY déclenche le transfert                                                                |
+| `offset`   | entier signé (i32) | Décalage algébrique en jours depuis le DOY de collision (positif = postposition, négatif = anticipation/report rétrograde). |
+| `date`     | `{month, day}`     | Date fixe de repli                                                                                                          |
+| `mobile`   | `{anchor, offset}` | Cible calculée depuis une ancre primitive — offset signé admis                                                              |
 
 `offset`, `date` et `mobile` sont mutuellement exclusifs (V-T1). `collides` doit référencer un slug du FeastRegistry (V-T2).
 
@@ -348,8 +342,8 @@ history:
 
 | Scope       | Description                   | Champ `region`            | Bits FeastID |
 |-------------|-------------------------------|---------------------------|--------------|
-| `universal` | Proprium universale du rite   | —                         | `00`         |
-| `national`  | Proprium national             | Code ISO 3166-1 (ex: `FR`) | `01`        |
+| `generale`  | Proprium universale du rite   | —                         | `00`         |
+| `conferentiarum`  | Proprium national             | Code ISO 3166-1 (ex: `FR`) | `01`        |
 | `diocesan`  | Propre diocésain ou ordo      | Identifiant (ex: `PARIS`) | `10`         |
 | _(réservé)_ | Usage futur                   | —                         | `11`         |
 
@@ -358,7 +352,7 @@ history:
 Ordre de priorité croissante (le scope le plus local l'emporte) :
 
 ```
-universale < continentalia < nationalia < dioecesana < ordines
+generale < conferentiarum < dioecesana < alia
 ```
 
 Un fichier de scope local peut omettre `date`/`mobile` — la temporalité est héritée du scope universel. Les labels i18n du scope local écrasent les universels via le même mécanisme last-write-wins.
@@ -369,11 +363,11 @@ Chaque `CompilationTarget` = `rite × scope` produit un artefact autonome. La CL
 
 **Nommage des artefacts (chemin aplati avec `_`) :**
 
-| Scope                    | `.kald`                        | `.lits`                          |
-|--------------------------|--------------------------------|----------------------------------|
-| `romanus/universale`     | `romanus_universale.kald`      | `romanus_universale_la.lits`     |
-| `romanus/nationalia/FR`  | `romanus_nationalia_FR.kald`   | `romanus_nationalia_FR_fr.lits`  |
-| `ambrosianus/universale` | `ambrosianus_universale.kald`  | `ambrosianus_universale_la.lits` |
+| Scope                       | `.kald`                               | `.lits`                             |
+|-----------------------------|---------------------------------------|-------------------------------------|
+| `romanus/generale`          | `romanus_generale.kald`               | `romanus_generale_la.lits`          |
+| `romanus/conferentiarum/ID` | `romanus_conferentiarum_galliae.kald` | `romanus_conferentiarum_FR_fr.lits` |
+| `ambrosianus/generale`      | `ambrosianus_generale.kald`           | `ambrosianus_generale_la.lits`      |
 
 ## 6. Référentiel des Valeurs Admises
 
