@@ -211,7 +211,7 @@ pub enum ForgeError {
     /// calendrier résolu. `occurrences` : nombre trouvé (0 = perte
     /// silencieuse, ≥ 2 = duplication). Seule exception : `Dominica` /
     /// `Feria` de précédence < 6 évincées dans `elect` (attendues à 0).
-    CelebrationLost {
+    CelebrationCardinalityViolation {
         slug: String,
         year: u16,
         origin_doy: u16,

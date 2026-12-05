@@ -216,6 +216,13 @@ impl PartialOrd for TransferEntry {
 
 const MAX_TRANSFER_DEPTH: u8 = 7;
 
+/// Profondeur courante d'une célébration évincée en passe 3 : aucune entrée
+/// de file n'a encore été consommée. C'est la profondeur des évincées
+/// confiées à la file générique en passe 3 (`enqueue(.., 0, ..)`) et celle
+/// des insertions rétrogrades (règle déclarée), qui ne sont produites qu'en
+/// passe 3.
+const PASS3_DEPTH: u8 = 0;
+
 struct TransferQueue {
     pending: BTreeSet<TransferEntry>,
 }
@@ -422,6 +429,44 @@ fn elect(mut candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Elec
     }
 }
 
+// ─── Insertion rétrograde (R-a) ───────────────────────────────────────────────
+
+/// Insère `feast` (profondeur courante `depth`) au jour déjà résolu
+/// `doy_dst` et réélit ce jour. R-a (Lot 3d) : tout perdant de précédence
+/// < 6 — l'entrante battue par le primaire existant, ou l'ancien primaire
+/// battu par l'entrante — est réinjecté dans la file générique depuis
+/// `doy_dst` avec la profondeur `depth + 1`, comme un évincé de la passe 4.
+/// Retourne les omissions D1 de la réélection.
+fn apply_retrograde_insert(
+    days: &mut BTreeMap<u16, ResolvedDay>,
+    queue: &mut TransferQueue,
+    period: CorePeriod,
+    doy_dst: u16,
+    depth: u8,
+    feast: PlacedFeast,
+    year: u16,
+) -> Result<Vec<PlacedFeast>, ForgeError> {
+    let Some(day) = days.get_mut(&doy_dst) else {
+        days.insert(
+            doy_dst,
+            ResolvedDay {
+                primary: feast,
+                secondary_feasts: Vec::new(),
+            },
+        );
+        return Ok(Vec::new());
+    };
+    let mut all = vec![day.primary.clone(), feast];
+    all.extend(day.secondary_feasts.clone());
+    let election = elect(all, period, doy_dst);
+    day.primary = election.primary;
+    day.secondary_feasts = election.secondaries;
+    for d in election.displaced {
+        queue.enqueue(doy_dst, d, depth + 1, year)?;
+    }
+    Ok(election.omitted)
+}
+
 // ─── Postcondition de conservation ───────────────────────────────────────────
 
 /// Invariant de conservation (Lot 3d) : toute célébration placée en passe 1
@@ -457,7 +502,7 @@ fn check_conservation(
         let expected = usize::from(omitted.binary_search(&slug).is_err());
         let occurrences = count(slug);
         if occurrences != expected {
-            return Err(ForgeError::CelebrationLost {
+            return Err(ForgeError::CelebrationCardinalityViolation {
                 slug: slug.to_string(),
                 year,
                 origin_doy,
@@ -470,7 +515,7 @@ fn check_conservation(
         .iter()
         .find(|s| placed.binary_search_by(|(p, _)| p.cmp(s)).is_err())
     {
-        return Err(ForgeError::CelebrationLost {
+        return Err(ForgeError::CelebrationCardinalityViolation {
             slug: (*extra).to_string(),
             year,
             origin_doy: u16::MAX,
@@ -658,7 +703,8 @@ pub(crate) fn resolve_year(
     let mut resolved_days: BTreeMap<u16, ResolvedDay> = BTreeMap::new();
     let mut transfer_queue = TransferQueue::new();
     let mut pending_inserts: BTreeMap<u16, Vec<PlacedFeast>> = BTreeMap::new();
-    let mut retrograde_inserts: Vec<(u16, PlacedFeast)> = Vec::new();
+    // `(doy_dst, profondeur courante, célébration)`.
+    let mut retrograde_inserts: Vec<(u16, u8, PlacedFeast)> = Vec::new();
 
     for doy in 0u16..=365u16 {
         let mut candidates: Vec<PlacedFeast> = slots.remove(&doy).unwrap_or_default();
@@ -698,7 +744,7 @@ pub(crate) fn resolve_year(
                 let pre_key = (feast.slug.clone(), matched_collides);
                 if let Some(&doy_dst) = canonicalized.pre_resolved_transfers.get(&pre_key) {
                     if doy_dst <= doy {
-                        retrograde_inserts.push((doy_dst, feast));
+                        retrograde_inserts.push((doy_dst, PASS3_DEPTH, feast));
                     } else {
                         pending_inserts.entry(doy_dst).or_default().push(feast);
                     }
@@ -711,18 +757,18 @@ pub(crate) fn resolve_year(
                         MONTH_STARTS[*month as usize - 1] + *day as u16 - 1
                     }
                     TransferTarget::Mobile { .. } => {
-                        transfer_queue.enqueue(doy, feast, 0, year)?;
+                        transfer_queue.enqueue(doy, feast, PASS3_DEPTH, year)?;
                         continue;
                     }
                 };
 
                 if doy_dst <= doy {
-                    retrograde_inserts.push((doy_dst, feast));
+                    retrograde_inserts.push((doy_dst, PASS3_DEPTH, feast));
                 } else {
                     pending_inserts.entry(doy_dst).or_default().push(feast);
                 }
             } else {
-                transfer_queue.enqueue(doy, feast, 0, year)?;
+                transfer_queue.enqueue(doy, feast, PASS3_DEPTH, year)?;
             }
         }
 
@@ -737,35 +783,21 @@ pub(crate) fn resolve_year(
 
     // Ordre `(doy_dst, slug)` : indépendant des FeastID et de l'ordre
     // d'insertion (Lot 3d).
-    retrograde_inserts.sort_unstable_by(|(da, fa), (db, fb)| {
+    retrograde_inserts.sort_unstable_by(|(da, _, fa), (db, _, fb)| {
         (*da, fa.slug.as_str()).cmp(&(*db, fb.slug.as_str()))
     });
-    for (doy_dst, feast) in retrograde_inserts {
+    for (doy_dst, depth, feast) in retrograde_inserts {
         let period = canonicalized.season_boundaries.period_of(doy_dst);
-        if let Some(day) = resolved_days.get_mut(&doy_dst) {
-            let mut all = vec![day.primary.clone(), feast];
-            all.extend(day.secondary_feasts.clone());
-            let election = elect(all, period, doy_dst);
-            day.primary = election.primary;
-            day.secondary_feasts = election.secondaries;
-            // R-a (Lot 3d) : tout perdant de précédence < 6 — l'entrante
-            // battue par le primaire existant, ou l'ancien primaire battu par
-            // l'entrante — est réinjecté dans la file générique depuis
-            // `doy_dst`, profondeur 1 (l'insertion rétrograde compte comme
-            // premier déplacement).
-            for d in election.displaced {
-                transfer_queue.enqueue(doy_dst, d, 1, year)?;
-            }
-            omitted.extend(registry_slugs(registry, &election.omitted));
-        } else {
-            resolved_days.insert(
-                doy_dst,
-                ResolvedDay {
-                    primary: feast,
-                    secondary_feasts: Vec::new(),
-                },
-            );
-        }
+        let dropped = apply_retrograde_insert(
+            &mut resolved_days,
+            &mut transfer_queue,
+            period,
+            doy_dst,
+            depth,
+            feast,
+            year,
+        )?;
+        omitted.extend(registry_slugs(registry, &dropped));
     }
 
     // ── PASSE 4 ───────────────────────────────────────────────────────────────
@@ -1599,6 +1631,71 @@ mod tests {
             assert_eq!(cal.days[&doy(7, 27)].primary.origin_doy, doy(7, 24));
         }
 
+        /// R-a : la profondeur de réinjection est `profondeur courante + 1`,
+        /// pour l'ancien primaire évincé (B) comme pour l'entrante battue
+        /// (A) ; au-delà de `MAX_TRANSFER_DEPTH`, `TransferFailed`.
+        #[test]
+        fn retrograde_requeue_depth_is_current_plus_one() {
+            let at = |slug: &str, prec: u8, nature: CoreNature| {
+                let mut f = super::make_memoria(slug, 1, prec);
+                f.nature = nature;
+                f.origin_doy = 200;
+                f
+            };
+            let ord = CorePeriod::TempusOrdinarium;
+            let day = |p: PlacedFeast| {
+                let mut d = BTreeMap::new();
+                d.insert(
+                    200u16,
+                    ResolvedDay {
+                        primary: p,
+                        secondary_feasts: vec![],
+                    },
+                );
+                d
+            };
+            for depth in [0u8, 3, MAX_TRANSFER_DEPTH - 1] {
+                // B : l'entrante (2) évince l'ancien primaire (Festum, 4).
+                let mut days = day(at("old", 4, CoreNature::Festum));
+                let mut q = TransferQueue::new();
+                let new = at("new", 2, CoreNature::Sollemnitas);
+                apply_retrograde_insert(&mut days, &mut q, ord, 200, depth, new, 2025).unwrap();
+                let e = q.pop_first().unwrap();
+                assert_eq!(
+                    (e.feast.slug.as_str(), e.depth, e.doy_current),
+                    ("old", depth + 1, 200)
+                );
+                assert!(q.is_empty());
+
+                // A : l'entrante (Festum, 4) battue par le primaire (2).
+                let mut days = day(at("old", 2, CoreNature::Sollemnitas));
+                let mut q = TransferQueue::new();
+                let new = at("new", 4, CoreNature::Festum);
+                apply_retrograde_insert(&mut days, &mut q, ord, 200, depth, new, 2025).unwrap();
+                let e = q.pop_first().unwrap();
+                assert_eq!((e.feast.slug.as_str(), e.depth), ("new", depth + 1));
+            }
+            let mut days = day(at("old", 4, CoreNature::Festum));
+            let mut q = TransferQueue::new();
+            let new = at("new", 2, CoreNature::Sollemnitas);
+            match apply_retrograde_insert(
+                &mut days,
+                &mut q,
+                ord,
+                200,
+                MAX_TRANSFER_DEPTH,
+                new,
+                2025,
+            ) {
+                Err(ForgeError::TransferFailed {
+                    slug, origin_doy, ..
+                }) => {
+                    assert_eq!((slug.as_str(), origin_doy), ("old", 200));
+                }
+                other => panic!("TransferFailed attendu, obtenu {other:?}"),
+            }
+        }
+
         /// `MAX_TRANSFER_DEPTH` et `TransferFailed` conservés ; l'erreur porte
         /// la date naturelle (`origin_doy`), pas une estimation.
         #[test]
@@ -1635,7 +1732,8 @@ mod tests {
                 feast("sol2", fixed(7, 14), 2, Lord, Sollemnitas, 0),
                 feast("feria", fixed(7, 14), 5, Lord, Nature::Feria, 0),
             ]);
-            let cal = resolve(&reg).expect("omission D1 attendue, pas CelebrationLost");
+            let cal =
+                resolve(&reg).expect("omission D1 attendue, pas CelebrationCardinalityViolation");
             assert!(days_of(&cal, "dominica").is_empty());
             assert!(days_of(&cal, "feria").is_empty());
         }
@@ -1692,7 +1790,7 @@ mod tests {
             let mut lost = ok();
             lost.get_mut(&10).unwrap().secondary_feasts.clear();
             match run(&lost, &mut vec!["dom"]) {
-                Err(ForgeError::CelebrationLost {
+                Err(ForgeError::CelebrationCardinalityViolation {
                     slug,
                     occurrences: 0,
                     origin_doy: 10,
@@ -1703,21 +1801,21 @@ mod tests {
             // Perte non déclarée D1 : `dom` sans omission enregistrée.
             assert!(matches!(
                 run(&ok(), &mut vec![]),
-                Err(ForgeError::CelebrationLost { occurrences: 0, .. })
+                Err(ForgeError::CelebrationCardinalityViolation { occurrences: 0, .. })
             ));
             // Duplication (cardinalité 2).
             let mut dup = ok();
             dup.get_mut(&11).unwrap().secondary_feasts.push(pf("a"));
             assert!(matches!(
                 run(&dup, &mut vec!["dom"]),
-                Err(ForgeError::CelebrationLost { occurrences: 2, .. })
+                Err(ForgeError::CelebrationCardinalityViolation { occurrences: 2, .. })
             ));
             // Omission D1 qui réapparaît.
             let mut back = ok();
             back.get_mut(&11).unwrap().secondary_feasts.push(pf("dom"));
             assert!(matches!(
                 run(&back, &mut vec!["dom"]),
-                Err(ForgeError::CelebrationLost { occurrences: 1, .. })
+                Err(ForgeError::CelebrationCardinalityViolation { occurrences: 1, .. })
             ));
         }
 
@@ -1732,7 +1830,7 @@ mod tests {
             }];
             let reg = registry(&[f, feast("p", fixed(12, 28), 2, Lord, Sollemnitas, 0)]);
             match resolve(&reg) {
-                Err(ForgeError::CelebrationLost {
+                Err(ForgeError::CelebrationCardinalityViolation {
                     slug,
                     occurrences: 0,
                     origin_doy,
@@ -1741,7 +1839,10 @@ mod tests {
                     assert_eq!(slug, "f");
                     assert_eq!(origin_doy, doy(12, 28));
                 }
-                other => panic!("CelebrationLost attendu, obtenu {:?}", other.err()),
+                other => panic!(
+                    "CelebrationCardinalityViolation attendu, obtenu {:?}",
+                    other.err()
+                ),
             }
         }
 
