@@ -748,7 +748,7 @@ fn real_corpus_resolution() {
     assert_eq!(
         at(&t, &ids, "stephani", "la", 1970),
         (
-            s("Sancti Stephani, protomartyris, patroni principalis dioecesis"),
+            s("S. Stephani, protomartyris, patroni principalis dioecesis"),
             Some(s("Sollemnitas in urbe Sancti Stephani, festum extra urbem"))
         )
     );
