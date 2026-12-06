@@ -5,6 +5,7 @@ history:
   - date:
       month: 4
       day: 2
+    from: 1970
     precedence: 12
     nature: memoria
     color: albus

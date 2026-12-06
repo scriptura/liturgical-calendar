@@ -1,4 +1,5 @@
 version: 1
 history:
   - from: 1969
-    label: "Saint Louis"
+    label: "St. Louis"
+    annotation: "King of France"

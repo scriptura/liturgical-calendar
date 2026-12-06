@@ -5,6 +5,7 @@ history:
   - date:
       month: 6
       day: 2
+    from: 1970
     precedence: 8
     nature: festum
     color: rubeus

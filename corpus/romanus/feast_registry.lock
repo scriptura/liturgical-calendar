@@ -1,5 +1,3 @@
-tombstones = []
-
 [entries]
 adalberti = 4097
 agathae = 4098
@@ -29,6 +27,7 @@ athanasii = 4116
 augustini = 4117
 augustini_cantuariensis = 4118
 augustini_zhao_rong_et_sociorum = 4119
+baldomeri = 40974
 barnabae = 4120
 bartholomaei = 4121
 basilii_magni_et_gregorii_nazianzeni = 4122
@@ -36,6 +35,7 @@ beatae_mariae_virginis_a_rosario = 4123
 beatae_mariae_virginis_de_fatima = 4124
 beatae_mariae_virginis_de_fourviere = 40965
 beatae_mariae_virginis_de_guadalupe = 4125
+beatae_mariae_virginis_de_la_salette = 28703
 beatae_mariae_virginis_de_loreto = 4126
 beatae_mariae_virginis_de_lourdes = 4127
 beatae_mariae_virginis_de_monte_carmelo = 4128
@@ -82,7 +82,6 @@ cyrilli_hierosolymitani = 4158
 damasi_i = 4159
 daudi_okelo_et_jildo_irwa = 28682
 dionysii_et_sociorum = 4160
-domina_nostra_de_la_salette = 28683
 domini_nostri_iesu_christi_universorum_regis = 12289
 dominica_i_adventus = 12290
 dominica_i_quadragesimae = 2
@@ -159,9 +158,8 @@ francisci_assisiensis = 4170
 francisci_de_paola = 4171
 francisci_de_sales = 4172
 francisci_xavier = 4173
-galmerii = 40967
 gelasii_primi = 28684
-genofevae = 28685
+genovefae = 28704
 georgii = 4174
 germanae_cousin = 28686
 gertrudis = 4175
@@ -340,3 +338,15 @@ vincentii_de_paul = 4318
 vincentii_ferrer = 4319
 xysti_ii_et_sociorum = 4320
 yvonis = 28702
+
+[[tombstones]]
+id = 28683
+slug = "domina_nostra_de_la_salette"
+
+[[tombstones]]
+id = 28685
+slug = "genofevae"
+
+[[tombstones]]
+id = 40967
+slug = "galmerii"

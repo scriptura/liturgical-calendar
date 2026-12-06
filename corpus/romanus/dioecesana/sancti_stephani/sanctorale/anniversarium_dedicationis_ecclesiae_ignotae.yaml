@@ -5,6 +5,7 @@ history:
   - date:
       month: 10
       day: 25
+    from: 1970
     precedence: 4
     nature: sollemnitas
     color: albus

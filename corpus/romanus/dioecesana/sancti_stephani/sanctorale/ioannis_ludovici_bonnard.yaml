@@ -5,6 +5,7 @@ history:
   - date:
       month: 5
       day: 4
+    from: 1970
     precedence: 11
     nature: memoria
     color: rubeus

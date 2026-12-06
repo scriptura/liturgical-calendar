@@ -5,6 +5,7 @@ history:
   - date:
       month: 12
       day: 26
+    from: 1970
     precedence: 4
     nature: sollemnitas
     color: rubeus
