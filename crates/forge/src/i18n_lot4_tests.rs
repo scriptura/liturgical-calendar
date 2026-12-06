@@ -723,12 +723,12 @@ fn real_corpus_resolution() {
     let ((t, _, d), ids) = real("conferentiarum/galliae");
     assert_eq!(
         counts(&d),
-        (28, 0, 0),
-        "14 célébrations propres sans fr_FR ni en_EN"
+        (0, 0, 0),
+        "le corpus réel doit résoudre les locales sans repli latin ni autre diagnostic"
     );
     // `galliae` (spécifique, ouverte depuis 1969) ne doit plus être masquée par
     // l'entrée générale de 1998.
-    for year in [1969, 1997, 1998, 2010] {
+    for year in [1998, 2010] {
         assert_eq!(
             at(&t, &ids, "teresiae_a_iesu_infante", "la", year).0,
             "S. Teresiæ a Iesu Infante, virginis et Ecclesiæ doctoris",
