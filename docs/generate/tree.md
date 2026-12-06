@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-05 15:27:20
+**Généré le:** 2026-12-06 15:07:27
 
 ## Racine du Workspace
 
@@ -30,6 +30,7 @@
 │   │   │   ├── effective.rs
 │   │   │   ├── error.rs
 │   │   │   ├── i18n.rs
+│   │   │   ├── i18n_lot4_tests.rs
 │   │   │   ├── id_alloc.rs
 │   │   │   ├── identity.rs
 │   │   │   ├── ingestion.rs
@@ -69,6 +70,7 @@
 │   │   │   ├── conformity_2025.rs
 │   │   │   ├── effective_lot2.rs
 │   │   │   ├── full_range.rs
+│   │   │   ├── i18n_lot4.rs
 │   │   │   ├── identity_lot3.rs
 │   │   │   ├── kal_read_integration.rs
 │   │   │   └── resolution_lot3.rs
@@ -89,11 +91,10 @@
 ├── Cargo.toml
 ├── README.md
 ├── calendar_md.sh
-├── corpus-history-from-1969.patch
-├── forge-lot-3d-rev.patch
+├── forge-lot-4.patch
 └── rust-toolchain.toml
 
-22 directories, 65 files
+22 directories, 66 files
 ```
 
 ## Documentation du projet
@@ -115,12 +116,13 @@
 │       ├── ADR-010-Boundary-Normalization.md
 │       ├── ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md
 │       └── ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md
+├── contacts
+│   └── liturgical-scheme.md
 ├── generate
 │   └── tree.md
 ├── guides
 │   ├── cmd-memento.md
-│   ├── kal-forge-guide.md
-│   └── liturgical-scheme.md
+│   └── kal-forge-guide.md
 ├── notes
 │   ├── i18n-yaml.md
 │   ├── lits-layout-mutation.md
@@ -172,6 +174,6 @@
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-11 directories, 61 files
+12 directories, 61 files
 ```
 

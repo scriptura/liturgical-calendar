@@ -73,18 +73,22 @@ corpus/
 ├── romanus/                      ← Rite romain
 │   ├── feast_registry.lock       ← IDs stables — versionné
 │   ├── variant_registry.lock     ← variant_id par scope — versionné
-│   ├── universale/
+│   ├── generale/
 │   │   ├── i18n/la/              ← labels latins (obligatoires)
 │   │   ├── temporale/            ← fêtes mobiles
 │   │   └── sanctorale/           ← fêtes fixes
-│   ├── conferentiae/
+│   ├── conferentiarum/
 │   │   ├── hiberniae/
 │   │   ├── galliae/
 │   │   └── ...
-│   ├── dioecesanae/
+│   ├── dioecesana/
 │   │   ├── parisien/
 │   │   ├── lugdunen/
 │   │   └── ...
+│   └── alia/
+│       ├── praedicatorum/
+│       ├── benedictinorum/
+│       └── ...
 └── ambrosianus/                  ← Rite ambrosien
 ```
 

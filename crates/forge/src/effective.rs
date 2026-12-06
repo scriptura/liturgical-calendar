@@ -118,6 +118,18 @@ pub fn build_effective_registry(
     rite_root: &Path,
     target: &SourceId,
 ) -> Result<FeastRegistry, ForgeError> {
+    build_effective_registry_with_epochs(rite_root, target).map(|(_, registry)| registry)
+}
+
+/// Comme [`build_effective_registry`], en retournant aussi les époques de
+/// composition qui ont **réellement servi** à construire le registre (Lot 4).
+///
+/// La composition n'est résolue qu'une fois : l'i18n consomme ces mêmes
+/// époques, jamais une seconde découverte des sources.
+pub(crate) fn build_effective_registry_with_epochs(
+    rite_root: &Path,
+    target: &SourceId,
+) -> Result<(Vec<CompositionEpoch>, FeastRegistry), ForgeError> {
     let generale = rite_root.join(SourceId::GENERALE);
     if !generale.is_dir() {
         return Err(ForgeError::GeneraleMissing { path: generale });
@@ -125,7 +137,8 @@ pub fn build_effective_registry(
     let graph = CompositionGraph::load(rite_root, target)?;
     let epochs = composition_epochs(&graph, target)?;
     let sources = load_epoch_sources(rite_root, &epochs)?;
-    merge_effective(&epochs, &sources)
+    let registry = merge_effective(&epochs, &sources)?;
+    Ok((epochs, registry))
 }
 
 // ---------------------------------------------------------------------------

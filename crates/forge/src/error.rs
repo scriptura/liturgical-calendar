@@ -93,6 +93,36 @@ pub enum ParseError {
         from: u16,
         reason: &'static str,
     },
+    /// Lot 4 (D-3) — entrée d'un dictionnaire de source invalide : champ
+    /// vide, entrée sans `label` ni `annotation`, `history` vide, version.
+    /// `index` : position de l'entrée dans `history` (0 si sans objet).
+    I18nInvalidEntry {
+        source: String,
+        lang: String,
+        slug: String,
+        index: usize,
+        reason: &'static str,
+    },
+    /// Lot 4 (D-1) — bornes `from`/`to` d'un historique i18n invalides ;
+    /// `cause` est l'erreur de `resolve_history_bounds`.
+    I18nInvalidBounds {
+        source: String,
+        lang: String,
+        slug: String,
+        cause: String,
+    },
+    /// Lot 4 (D-6.1) — entrée d'une source de la composition dont le slug est
+    /// absent du registre effectif de la cible.
+    I18nOrphanSlug {
+        source: String,
+        lang: String,
+        slug: String,
+    },
+    /// Lot 4 (D-4) — aucun label latin résoluble dans la composition
+    /// complète pour une période structurelle `[from, to]`.
+    I18nNoLatinLabel { slug: String, from: u16, to: u16 },
+    /// Lot 4 (D-8) — célébration du registre effectif sans FeastID.
+    I18nMissingFeastId { slug: String },
 }
 
 // RegistryError — violations de cohérence globale

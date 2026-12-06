@@ -5,6 +5,8 @@ pub mod composition;
 pub mod effective;
 pub mod error;
 pub mod i18n;
+#[cfg(test)]
+mod i18n_lot4_tests;
 pub mod id_alloc;
 pub mod identity;
 pub mod ingestion;
@@ -91,7 +93,83 @@ pub fn compile_with_feast_ids(
     variant_id: u16,
     i18n: Option<I18nConfig<'_>>,
 ) -> Result<[u8; 32], ForgeError> {
-    // ── Validation post-merge : class obligatoire ─────────────────────────────
+    check_classes(&registry)?;
+
+    // ── Étape 1bis — i18n Resolution (chemin legacy : scope_path) ────────────
+    let lits = match &i18n {
+        Some(cfg) => {
+            let mut store = i18n::DictStore::new();
+            let langs = i18n::discover_and_load_i18n(cfg.i18n_root, cfg.scope_path, &mut store)?;
+            i18n::remap_default_from_keys(&mut store, &registry);
+            i18n::propagate_labels(&mut store, &registry);
+            i18n::validate_i18n(&registry, &store)?;
+            let lang_refs: Vec<&str> = langs.iter().map(String::as_str).collect();
+            let table = i18n::build_label_table(&registry, &store, feast_ids, &lang_refs);
+            Some(LitsPlan {
+                table,
+                langs,
+                lits_dir: cfg.lits_dir,
+            })
+        }
+        None => None,
+    };
+
+    compile_core(registry, feast_ids, output, variant_id, lits)
+}
+
+/// Compile une cible du **chemin effectif** avec sa projection i18n (Lot 4).
+///
+/// Le `.kald` et les `.lits` (un par locale, `{lits_dir}/{locale}.lits`)
+/// consomment la **même** composition : les époques qui construisent le
+/// registre effectif sont celles qui sélectionnent les sources i18n. Aucune
+/// découverte indépendante (ni `universale`, ni `scope_path`), aucun lock lu
+/// ou écrit : `feast_ids` provient de [`identity::FeastIdTable::ids_for`].
+///
+/// - `.lits` : couvre tout le registre effectif, segment par segment
+///   (sur-ensemble des célébrations placées dans le `.kald`) ; une
+///   célébration sans FeastID est une erreur ;
+/// - latin obligatoire pour toute période structurelle (sinon erreur) ;
+/// - warnings (repli latin, annotation ignorée, entrée inactive) émis sur
+///   `stderr` avant la compilation, dans un ordre déterministe ;
+/// - `build_id` des `.lits` = celui du `.kald` (vérifié comme au legacy).
+///
+/// Non raccordé au CLI (Lot 5).
+pub fn compile_effective_with_i18n(
+    rite_root: &Path,
+    target: &composition::SourceId,
+    feast_ids: &std::collections::BTreeMap<String, u16>,
+    output: &Path,
+    variant_id: u16,
+    lits_dir: &Path,
+) -> Result<[u8; 32], ForgeError> {
+    let (epochs, registry) = effective::build_effective_registry_with_epochs(rite_root, target)?;
+    check_classes(&registry)?;
+
+    let dicts = i18n::load_epoch_dicts(rite_root, &epochs)?;
+    let (table, langs, diagnostics) =
+        i18n::resolve_label_table(&epochs, &dicts, &registry, feast_ids)?;
+    for d in &diagnostics {
+        eprintln!("{}", d.message(target));
+    }
+
+    let lits = LitsPlan {
+        table,
+        langs,
+        lits_dir,
+    };
+    compile_core(registry, feast_ids, output, variant_id, Some(lits))
+}
+
+/// Projection `.lits` déjà résolue (legacy ou effective) : tout ce dont
+/// l'empaquetage a besoin. Privé au crate.
+struct LitsPlan<'a> {
+    table: i18n::LabelTable,
+    langs: Vec<String>,
+    lits_dir: &'a Path,
+}
+
+/// Validation post-merge : `class` obligatoire.
+fn check_classes(registry: &FeastRegistry) -> Result<(), ForgeError> {
     for feast in registry.iter() {
         if feast.class.is_none() {
             return Err(ForgeError::Parse(
@@ -101,20 +179,18 @@ pub fn compile_with_feast_ids(
             ));
         }
     }
+    Ok(())
+}
 
-    // ── Étape 1bis — i18n Resolution ─────────────────────────────────────────
-    let i18n_artifacts = match &i18n {
-        Some(cfg) => {
-            let mut store = i18n::DictStore::new();
-            let langs = i18n::discover_and_load_i18n(cfg.i18n_root, cfg.scope_path, &mut store)?;
-            i18n::remap_default_from_keys(&mut store, &registry);
-            i18n::propagate_labels(&mut store, &registry);
-            i18n::validate_i18n(&registry, &store)?;
-            Some((store, langs))
-        }
-        None => None,
-    };
-
+/// Cœur de compilation partagé : Étapes 3 à 6 (`.kald`), puis `.lits` si un
+/// plan est fourni.
+fn compile_core(
+    registry: FeastRegistry,
+    feast_ids: &std::collections::BTreeMap<String, u16>,
+    output: &Path,
+    variant_id: u16,
+    lits: Option<LitsPlan<'_>>,
+) -> Result<[u8; 32], ForgeError> {
     // ── Étapes 3–5a — Canonicalization → Resolution (toutes les années) ──────
     //
     // Les `ResolvedCalendar` sont accumulés en mémoire : la Pass 1 (build_feast_registry)
@@ -162,18 +238,16 @@ pub fn compile_with_feast_ids(
     let kald_checksum = write_kald(output, all_entries, &feast_registry, pool, variant_id)?;
 
     // ── Étape 6 — Binary Packing `.lits` (une par langue) ────────────────────
-    if let (Some(cfg), Some((store, langs))) = (&i18n, i18n_artifacts) {
-        let lang_refs: Vec<&str> = langs.iter().map(String::as_str).collect();
-        let table = i18n::build_label_table(&registry, &store, feast_ids, &lang_refs);
-        for lang in &lang_refs {
-            let lits_path = cfg.lits_dir.join(format!("{}.lits", lang));
-            crate::lits_writer::write_lits(&lits_path, &table, lang, &kald_checksum)?;
+    if let Some(plan) = &lits {
+        for lang in &plan.langs {
+            let lits_path = plan.lits_dir.join(format!("{}.lits", lang));
+            crate::lits_writer::write_lits(&lits_path, &plan.table, lang, &kald_checksum)?;
         }
 
         // ── Vérification de cohérence build ID ───────────────────────────────
         let expected_build_id = &kald_checksum[..8];
-        for lang in &lang_refs {
-            let lits_path = cfg.lits_dir.join(format!("{}.lits", lang));
+        for lang in &plan.langs {
+            let lits_path = plan.lits_dir.join(format!("{}.lits", lang));
             let header =
                 std::fs::read(&lits_path).map_err(|e| ForgeError::ArtifactVerificationFailed {
                     kald_path: lits_path.clone(),
