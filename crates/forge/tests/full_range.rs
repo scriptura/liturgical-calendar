@@ -2,27 +2,77 @@ use liturgical_calendar_core::{
     entry::TimelineEntry,
     ffi::{KAL_ENGINE_OK, kal_read_entry, kal_validate_header},
 };
-use liturgical_calendar_forge::forge_full_range;
-use std::{ptr::null_mut, sync::OnceLock};
+use liturgical_calendar_forge::{
+    compile_effective_with_i18n, composition::SourceId, sync_feast_registry_lock,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    ptr::null_mut,
+    sync::OnceLock,
+};
 
 // ---------------------------------------------------------------------------
-// Fixture mutualisée — parsing du corpus une seule fois pour tous les tests
+// Fixture mutualisée — compilation effective de `generale`, une seule fois
 // ---------------------------------------------------------------------------
 
-/// Retourne deux builds identiques du `.kald` complet (1969–2399).
-/// - `.0` : utilisé par tous les tests sauf `full_range_deterministic`.
-/// - `.1` : second build indépendant pour le test de déterminisme SHA-256.
-///
-/// L'initialisation est atomique via `OnceLock` : les 326 fêtes ne sont
-/// parsées qu'une seule fois quelle que soit l'ordre d'exécution des tests.
-static FULL_RANGE: OnceLock<(Vec<u8>, Vec<u8>)> = OnceLock::new();
+/// Slug de la célébration dont l'identifiant est résolu via la table globale.
+const SLUG_IMMACULATI: &str = "immaculati_cordis_beatae_mariae_virginis";
+
+struct FullRange {
+    /// `.0` : utilisé par tous les tests sauf `full_range_deterministic` ;
+    /// `.1` : second build indépendant pour le test de déterminisme SHA-256.
+    kalds: (Vec<u8>, Vec<u8>),
+    /// FeastID issus de la table globale (slug → id), jamais codés en dur.
+    ids: std::collections::BTreeMap<String, u16>,
+}
+
+static FULL_RANGE: OnceLock<FullRange> = OnceLock::new();
 
 fn kalds() -> &'static (Vec<u8>, Vec<u8>) {
+    &full_range().kalds
+}
+
+fn full_range() -> &'static FullRange {
     FULL_RANGE.get_or_init(|| {
-        let kald1 = forge_full_range(1969..=2399).expect("forge plage complète (build 1)");
-        let kald2 = forge_full_range(1969..=2399).expect("forge plage complète (build 2)");
-        (kald1, kald2)
+        let (kald1, ids) = build("build1");
+        let (kald2, ids2) = build("build2");
+        assert_eq!(ids, ids2, "FeastID non déterministes entre deux builds");
+        FullRange {
+            kalds: (kald1, kald2),
+            ids,
+        }
     })
+}
+
+/// Compile `generale` du corpus réel par le chemin effectif (Lots 3–4).
+///
+/// Le corpus n'est que lu. Le lock des FeastID et les `.lits` vivent dans un
+/// répertoire temporaire neuf : aucun lock persistant du dépôt n'est touché.
+fn build(name: &str) -> (Vec<u8>, std::collections::BTreeMap<String, u16>) {
+    let rite_root: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/romanus")
+        .canonicalize()
+        .expect("corpus/romanus");
+    let work = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("full_range")
+        .join(name);
+    if work.exists() {
+        fs::remove_dir_all(&work).unwrap();
+    }
+    fs::create_dir_all(&work).unwrap();
+
+    let table = sync_feast_registry_lock(&rite_root, &work.join("feast_registry.lock"))
+        .expect("table globale des FeastID");
+    let target = SourceId::generale();
+    let registry = liturgical_calendar_forge::build_effective_registry(&rite_root, &target)
+        .expect("registre effectif de generale");
+    let ids = table.ids_for(&registry).expect("FeastID de generale");
+
+    let kald_path = work.join("generale.kald");
+    compile_effective_with_i18n(&rite_root, &target, &ids, &kald_path, 0, &work)
+        .expect("compilation effective de generale");
+    (fs::read(&kald_path).unwrap(), ids)
 }
 
 // ---------------------------------------------------------------------------
@@ -294,7 +344,7 @@ fn full_range_immaculati_cordis_flags_post_1996() {
 
     const DOY: u16 = 164; // 13 juin
     const YEAR: u16 = 2026;
-    const FEAST_ID_IMMACULATI: u16 = 0x003d;
+    let feast_id_immaculati: u16 = full_range().ids[SLUG_IMMACULATI];
     const PREC_OBL_GEN: u8 = 9; // MemoriaeObligatoriaGenerales
 
     let kald = &kalds().0;
@@ -317,7 +367,7 @@ fn full_range_immaculati_cordis_flags_post_1996() {
     // Vérifier primary
     let mut fe = liturgical_calendar_core::entry::FeastEntry::zeroed();
     unsafe { kal_read_feast(ptr, len, entry.primary_index, &mut fe) };
-    if fe.feast_id == FEAST_ID_IMMACULATI {
+    if fe.feast_id == feast_id_immaculati {
         immaculati_flags = Some(fe.flags);
     }
 
@@ -337,7 +387,7 @@ fn full_range_immaculati_cordis_flags_post_1996() {
         for &ridx in &sec {
             let mut sf = liturgical_calendar_core::entry::FeastEntry::zeroed();
             unsafe { kal_read_feast(ptr, len, ridx, &mut sf) };
-            if sf.feast_id == FEAST_ID_IMMACULATI {
+            if sf.feast_id == feast_id_immaculati {
                 immaculati_flags = Some(sf.flags);
                 break;
             }
@@ -345,7 +395,7 @@ fn full_range_immaculati_cordis_flags_post_1996() {
     }
 
     let flags = immaculati_flags
-        .expect("Immaculati Cordis (0x003d) introuvable en primary ni secondary pour 2026 doy=164");
+        .expect("Immaculati Cordis introuvable en primary ni secondary pour 2026 doy=164");
 
     let prec = (flags & 0x000F) as u8;
     assert_eq!(

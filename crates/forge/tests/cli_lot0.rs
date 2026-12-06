@@ -1,12 +1,15 @@
-//! Tests de bout en bout du CLI `kal-forge` — Lot 0.
+//! Tests de bout en bout du CLI `kal-forge` — invariants du Lot 0 sur l'interface
+//! `--target` du Lot 5.
 //!
 //! Vérifie :
-//!   1. Séparation et idempotence de `variant_registry.lock` / `feast_registry.lock`.
-//!   2. Propagation des erreurs en mode cible unique et en mode batch.
-//!   3. Nommage ciblé des `.lits`, sans contamination du répertoire de sortie.
+//!   1. Séparation et idempotence de `variant_registry.lock` / `feast_registry.lock`,
+//!      conservation des réservations historiques.
+//!   2. Sélection explicite des cibles (invalides, dupliquées, introuvables) et
+//!      propagation des erreurs en mode cible unique et en mode batch.
+//!   3. Nommage ciblé des `.kald` / `.lits`, sans contamination du répertoire de sortie.
 //!
-//! Les fixtures reproduisent l'arborescence attendue par le CLI actuel
-//! (`universale/`, `nationalia/`). Elles ne définissent pas le modèle cible.
+//! Les corpus sont des copies synthétiques sous `CARGO_TARGET_TMPDIR` : les locks
+//! lus et écrits par le CLI sont ceux de cette copie, jamais ceux du dépôt.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,18 +18,15 @@ use std::process::{Command, Output};
 
 use liturgical_calendar_forge::{VariantRegistryLock, lock::FeastRegistryLock};
 
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
-
 const YAML_PASCHA: &str = "version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: 0
 history:
-  - precedence: 2
+  - from: 1969
+    mobile:
+      anchor: pascha
+      offset: 0
+    precedence: 2
     nature: sollemnitas
     color: albus
     period: tempus_paschale
@@ -38,7 +38,7 @@ struct Sandbox {
 }
 
 impl Sandbox {
-    /// Corpus minimal : `universale` avec deux locales (`la`, `fr_FR`).
+    /// Corpus minimal : `generale` avec deux locales (`la`, `fr_FR`).
     fn new(name: &str) -> Self {
         let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
             .join("cli_lot0")
@@ -53,11 +53,11 @@ impl Sandbox {
         fs::create_dir_all(&sandbox.out).unwrap();
 
         sandbox.write(
-            "universale/temporale/dominica_resurrectionis.yaml",
+            "generale/temporale/dominica_resurrectionis.yaml",
             YAML_PASCHA,
         );
-        sandbox.label("universale", "la", "dominica_resurrectionis");
-        sandbox.label("universale", "fr_FR", "dominica_resurrectionis");
+        sandbox.label("generale", "la", "dominica_resurrectionis");
+        sandbox.label("generale", "fr_FR", "dominica_resurrectionis");
         sandbox
     }
 
@@ -71,28 +71,34 @@ impl Sandbox {
         fs::write(path, content).unwrap();
     }
 
-    fn label(&self, scope: &str, lang: &str, slug: &str) {
+    fn label(&self, source: &str, lang: &str, slug: &str) {
         self.write(
-            &format!("{scope}/i18n/{lang}/{slug}.yaml"),
+            &format!("{source}/i18n/{lang}/{slug}.yaml"),
             &format!("version: 1\nhistory:\n  - label: \"{slug} {lang}\"\n"),
         );
     }
 
-    fn feast(&self, scope: &str, slug: &str, month: u8) {
+    /// Célébration de sanctoral ; `class` est omis si `class` vaut `None`.
+    fn feast_with(&self, source: &str, slug: &str, month: u8, class: Option<&str>) {
+        let class = class.map_or(String::new(), |c| format!("class: {c}\n"));
         self.write(
-            &format!("{scope}/sanctorale/{slug}.yaml"),
+            &format!("{source}/sanctorale/{slug}.yaml"),
             &format!(
-                "version: 1\ncategory: 1\nclass: saint\ndate:\n  month: {month}\n  day: 10\n\
-                 history:\n  - precedence: 12\n    nature: memoria\n    color: albus\n"
+                "version: 1\ncategory: 1\n{class}history:\n  - date: {{ month: {month}, day: 10 }}\n\
+                 \x20   from: 1969\n    precedence: 12\n    nature: memoria\n    color: albus\n"
             ),
         );
     }
 
-    /// Ajoute un scope national valide, avec son label latin.
-    fn national(&self, id: &str, slug: &str, month: u8) {
-        let scope = format!("nationalia/{id}");
-        self.feast(&scope, slug, month);
-        self.label(&scope, "la", slug);
+    fn feast(&self, source: &str, slug: &str, month: u8) {
+        self.feast_with(source, slug, month, Some("saint"));
+    }
+
+    /// Ajoute un propre de conférence valide, avec son label latin.
+    fn conference(&self, id: &str, slug: &str, month: u8) {
+        let source = format!("conferentiarum/{id}");
+        self.feast(&source, slug, month);
+        self.label(&source, "la", slug);
     }
 
     fn run(&self, extra: &[&str]) -> Output {
@@ -153,11 +159,11 @@ fn keys<V>(map: &BTreeMap<String, V>) -> Vec<&str> {
 #[test]
 fn locks_keep_their_own_entries_and_stay_stable() {
     let sb = Sandbox::new("locks");
-    sb.run_ok(&["--scope", "universale"]);
+    sb.run_ok(&["--target", "generale"]);
 
     let variant = sb.variant_lock();
-    assert_eq!(keys(&variant.entries), ["romanus/universale"]);
-    assert_eq!(variant.entries["romanus/universale"], 1);
+    assert_eq!(keys(&variant.entries), ["romanus/generale"]);
+    assert_eq!(variant.entries["romanus/generale"], 1);
     assert!(variant.tombstones.is_empty());
 
     let feast = sb.feast_lock();
@@ -167,58 +173,186 @@ fn locks_keep_their_own_entries_and_stay_stable() {
     let read = |name: &str| fs::read(sb.rite().join(name)).unwrap();
     let variant_bytes = read("variant_registry.lock");
     let feast_bytes = read("feast_registry.lock");
-    let kald = fs::read(sb.out.join("romanus_universale.kald")).unwrap();
+    let kald = fs::read(sb.out.join("romanus_generale.kald")).unwrap();
 
-    sb.run_ok(&["--scope", "universale"]);
+    sb.run_ok(&["--target", "generale"]);
 
     assert_eq!(read("variant_registry.lock"), variant_bytes);
     assert_eq!(read("feast_registry.lock"), feast_bytes);
-    let rebuilt = fs::read(sb.out.join("romanus_universale.kald")).unwrap();
+    let rebuilt = fs::read(sb.out.join("romanus_generale.kald")).unwrap();
     assert_eq!(rebuilt, kald, "recompilation non déterministe");
     assert_eq!(u16::from_le_bytes([kald[6], kald[7]]), 1, "variant_id");
 }
 
+#[test]
+fn historical_variant_reservation_is_kept_and_not_reused() {
+    let sb = Sandbox::new("historical_reservation");
+    // Réservation historique : identifiant 1 tombstoné sous une ancienne clé.
+    let mut seed = VariantRegistryLock::default();
+    seed.pin("romanus/universale", 1);
+    seed.tombstone("romanus/universale");
+    fs::create_dir_all(sb.rite()).unwrap();
+    seed.save(&sb.rite().join("variant_registry.lock")).unwrap();
+
+    sb.run_ok(&["--target", "generale"]);
+
+    let variant = sb.variant_lock();
+    assert_eq!(variant.tombstones["romanus/universale"], 1);
+    assert_eq!(keys(&variant.entries), ["romanus/generale"]);
+    assert_eq!(variant.entries["romanus/generale"], 2);
+    let kald = fs::read(sb.out.join("romanus_generale.kald")).unwrap();
+    assert_eq!(u16::from_le_bytes([kald[6], kald[7]]), 2, "variant_id");
+}
+
+#[test]
+fn batch_shares_one_global_feast_table_across_targets() {
+    let sb = Sandbox::new("shared_ids");
+    sb.conference("aa", "sanctus_aa", 5);
+    sb.run_ok(&["-t", "generale", "-t", "conferentiarum/aa"]);
+
+    let feast = sb.feast_lock();
+    assert_eq!(
+        keys(&feast.entries),
+        ["dominica_resurrectionis", "sanctus_aa"]
+    );
+    let variant = sb.variant_lock();
+    assert_eq!(
+        keys(&variant.entries),
+        ["romanus/conferentiarum/aa", "romanus/generale"]
+    );
+    // Ordre de traitement trié : `conferentiarum/aa` précède `generale`.
+    assert_eq!(variant.entries["romanus/conferentiarum/aa"], 1);
+    assert_eq!(variant.entries["romanus/generale"], 2);
+}
+
 // ---------------------------------------------------------------------------
-// B — Erreurs
+// B — Sélection et erreurs
 // ---------------------------------------------------------------------------
+
+#[test]
+fn target_is_required() {
+    let sb = Sandbox::new("no_target");
+    let output = sb.run(&[]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--target"), "{}", stderr(&output));
+    assert!(snapshot(&sb.out).is_empty());
+}
+
+#[test]
+fn legacy_scope_option_is_rejected() {
+    let sb = Sandbox::new("legacy_scope");
+    let output = sb.run(&["--scope", "generale"]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(snapshot(&sb.out).is_empty());
+}
 
 #[test]
 fn single_unknown_target_fails() {
     let sb = Sandbox::new("unknown_target");
-    let output = sb.run(&["--scope", "nationalia/ZZ"]);
+    let output = sb.run(&["--target", "conferentiarum/zz"]);
 
     assert_eq!(output.status.code(), Some(1));
     let err = stderr(&output);
-    assert!(err.contains("scope introuvable"), "{err}");
-    assert!(err.contains("ZZ"), "{err}");
+    assert!(err.contains("cible introuvable"), "{err}");
+    assert!(err.contains("conferentiarum/zz"), "{err}");
     assert!(snapshot(&sb.out).is_empty());
     assert!(!sb.rite().join("variant_registry.lock").exists());
+    assert!(!sb.rite().join("feast_registry.lock").exists());
+}
+
+#[test]
+fn invalid_and_duplicate_targets_reject_the_whole_invocation() {
+    let sb = Sandbox::new("selection_errors");
+    let output = sb.run(&[
+        "-t",
+        "generale",
+        "-t",
+        "universale",
+        "-t",
+        "generale",
+        "-t",
+        "nationalia/fr",
+        "-t",
+        "dioecesana/Bad Slug",
+    ]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let err = stderr(&output);
+    assert!(err.contains("cible invalide « universale »"), "{err}");
+    assert!(err.contains("cible invalide « nationalia/fr »"), "{err}");
+    assert!(
+        err.contains("cible invalide « dioecesana/Bad Slug »"),
+        "{err}"
+    );
+    assert!(err.contains("cible dupliquée : generale"), "{err}");
+    // Aucune cible valide n'est compilée, aucun lock n'est créé.
+    assert!(snapshot(&sb.out).is_empty());
+    assert!(!sb.rite().join("variant_registry.lock").exists());
+    assert!(!sb.rite().join("feast_registry.lock").exists());
 }
 
 #[test]
 fn batch_succeeds_when_all_targets_succeed() {
     let sb = Sandbox::new("batch_ok");
-    sb.national("AA", "sanctus_aa", 5);
-    sb.run_ok(&[]);
+    sb.conference("aa", "sanctus_aa", 5);
+    sb.run_ok(&["-t", "generale", "-t", "conferentiarum/aa"]);
 
     let out = snapshot(&sb.out);
     assert_eq!(
         keys(&out),
-        ["romanus_nationalia_AA.kald", "romanus_universale.kald"]
+        [
+            "romanus_conferentiarum_aa.kald",
+            "romanus_conferentiarum_aa_fr_FR.lits",
+            "romanus_conferentiarum_aa_la.lits",
+            "romanus_generale.kald",
+            "romanus_generale_fr_FR.lits",
+            "romanus_generale_la.lits",
+        ]
+    );
+}
+
+#[test]
+fn batch_outputs_do_not_depend_on_target_order() {
+    let forward = Sandbox::new("order_forward");
+    forward.conference("aa", "sanctus_aa", 5);
+    forward.run_ok(&["-t", "generale", "-t", "conferentiarum/aa"]);
+
+    let backward = Sandbox::new("order_backward");
+    backward.conference("aa", "sanctus_aa", 5);
+    backward.run_ok(&["-t", "conferentiarum/aa", "-t", "generale"]);
+
+    assert_eq!(snapshot(&forward.out), snapshot(&backward.out));
+    assert_eq!(
+        fs::read(forward.rite().join("variant_registry.lock")).unwrap(),
+        fs::read(backward.rite().join("variant_registry.lock")).unwrap()
     );
 }
 
 #[test]
 fn batch_reports_every_failure_and_compiles_the_others() {
     let sb = Sandbox::new("batch_failure");
-    sb.national("AA", "sanctus_aa", 5);
-    // Échec dans `compile()` : label latin absent (staging déjà créé).
-    sb.feast("nationalia/AB", "sanctus_ab", 6);
-    // Échec à l'ingestion : YAML malformé.
-    sb.write("nationalia/AC/sanctorale/sanctus_ac.yaml", "version: [");
-    sb.national("BB", "sanctus_bb", 7);
+    sb.conference("aa", "sanctus_aa", 5);
+    // Échec dans la compilation effective : label latin absent (staging déjà créé).
+    sb.feast("conferentiarum/ab", "sanctus_ab", 6);
+    // Échec structurel : `class` absente après fusion.
+    sb.feast_with("conferentiarum/ac", "sanctus_ac", 6, None);
+    sb.label("conferentiarum/ac", "la", "sanctus_ac");
+    sb.conference("bb", "sanctus_bb", 7);
 
-    let output = sb.run(&["--i18n"]);
+    let output = sb.run(&[
+        "-t",
+        "generale",
+        "-t",
+        "conferentiarum/bb",
+        "-t",
+        "conferentiarum/ac",
+        "-t",
+        "conferentiarum/ab",
+        "-t",
+        "conferentiarum/aa",
+    ]);
     assert_eq!(output.status.code(), Some(1));
 
     let err = stderr(&output);
@@ -227,26 +361,44 @@ fn batch_reports_every_failure_and_compiles_the_others() {
         .find(|line| line.contains("en échec"))
         .unwrap_or_else(|| panic!("résumé absent :\n{err}"));
     assert!(summary.contains("2 cible(s)"), "{summary}");
-    assert!(summary.contains("romanus/nationalia/AB"), "{summary}");
-    assert!(summary.contains("romanus/nationalia/AC"), "{summary}");
-    assert!(!summary.contains("nationalia/AA"), "{summary}");
-    assert!(!summary.contains("nationalia/BB"), "{summary}");
+    // Ordre déterministe (trié), indépendant de la ligne de commande.
+    assert!(
+        summary.ends_with("romanus/conferentiarum/ab, romanus/conferentiarum/ac"),
+        "{summary}"
+    );
+    assert!(!summary.contains("conferentiarum/aa"), "{summary}");
+    assert!(!summary.contains("conferentiarum/bb"), "{summary}");
 
+    // Aucun artefact, ni résidu de staging, pour les cibles en échec.
     let out = snapshot(&sb.out);
     assert_eq!(
         keys(&out),
         [
-            "romanus_nationalia_AA.kald",
-            "romanus_nationalia_AA_fr_FR.lits",
-            "romanus_nationalia_AA_la.lits",
-            "romanus_nationalia_BB.kald",
-            "romanus_nationalia_BB_fr_FR.lits",
-            "romanus_nationalia_BB_la.lits",
-            "romanus_universale.kald",
-            "romanus_universale_fr_FR.lits",
-            "romanus_universale_la.lits",
+            "romanus_conferentiarum_aa.kald",
+            "romanus_conferentiarum_aa_fr_FR.lits",
+            "romanus_conferentiarum_aa_la.lits",
+            "romanus_conferentiarum_bb.kald",
+            "romanus_conferentiarum_bb_fr_FR.lits",
+            "romanus_conferentiarum_bb_la.lits",
+            "romanus_generale.kald",
+            "romanus_generale_fr_FR.lits",
+            "romanus_generale_la.lits",
         ]
     );
+}
+
+#[test]
+fn global_identity_scan_failure_aborts_without_artifacts() {
+    let sb = Sandbox::new("scan_failure");
+    // YAML malformé : rejeté dès le scan global d'identités, avant toute cible.
+    sb.write("conferentiarum/ad/sanctorale/sanctus_ad.yaml", "version: [");
+
+    let output = sb.run(&["--target", "generale"]);
+    assert_eq!(output.status.code(), Some(1));
+    let err = stderr(&output);
+    assert!(err.contains("table globale des FeastID"), "{err}");
+    assert!(snapshot(&sb.out).is_empty());
+    assert!(!sb.rite().join("variant_registry.lock").exists());
 }
 
 // ---------------------------------------------------------------------------
@@ -256,7 +408,7 @@ fn batch_reports_every_failure_and_compiles_the_others() {
 #[test]
 fn lits_are_qualified_by_target_without_cross_contamination() {
     let sb = Sandbox::new("lits_targets");
-    sb.national("AA", "sanctus_aa", 5);
+    sb.conference("aa", "sanctus_aa", 5);
 
     // Fichiers étrangers à la compilation, dont un résidu de staging.
     for name in ["la.lits", "fr_FR.lits", "autre.lits"] {
@@ -266,9 +418,9 @@ fn lits_are_qualified_by_target_without_cross_contamination() {
     fs::create_dir(&residue).unwrap();
     fs::write(residue.join("la.lits"), "residu").unwrap();
 
-    sb.run_ok(&["--scope", "universale", "--i18n"]);
+    sb.run_ok(&["--target", "generale"]);
     let after_first = snapshot(&sb.out);
-    sb.run_ok(&["--scope", "nationalia/AA", "--i18n"]);
+    sb.run_ok(&["--target", "conferentiarum/aa"]);
     let after_second = snapshot(&sb.out);
 
     // Rien de ce qui précédait la seconde cible n'est modifié.
@@ -287,17 +439,17 @@ fn lits_are_qualified_by_target_without_cross_contamination() {
             "autre.lits",
             "fr_FR.lits",
             "la.lits",
-            "romanus_nationalia_AA.kald",
-            "romanus_nationalia_AA_fr_FR.lits",
-            "romanus_nationalia_AA_la.lits",
-            "romanus_universale.kald",
-            "romanus_universale_fr_FR.lits",
-            "romanus_universale_la.lits",
+            "romanus_conferentiarum_aa.kald",
+            "romanus_conferentiarum_aa_fr_FR.lits",
+            "romanus_conferentiarum_aa_la.lits",
+            "romanus_generale.kald",
+            "romanus_generale_fr_FR.lits",
+            "romanus_generale_la.lits",
         ]
     );
 
     // Chaque `.lits` porte le build_id du `.kald` de sa cible.
-    for target in ["romanus_universale", "romanus_nationalia_AA"] {
+    for target in ["romanus_generale", "romanus_conferentiarum_aa"] {
         let kald = fs::read(sb.out.join(format!("{target}.kald"))).unwrap();
         for lang in ["la", "fr_FR"] {
             let lits = fs::read(sb.out.join(format!("{target}_{lang}.lits"))).unwrap();
@@ -307,15 +459,20 @@ fn lits_are_qualified_by_target_without_cross_contamination() {
 }
 
 #[test]
-fn without_i18n_no_lits_is_created_or_touched() {
-    let sb = Sandbox::new("no_i18n");
-    fs::write(sb.out.join("la.lits"), "intact").unwrap();
-    fs::write(sb.out.join("romanus_universale_la.lits"), "ancien").unwrap();
-    let before = snapshot(&sb.out);
+fn stale_artifacts_of_the_same_target_are_replaced_not_reused() {
+    let sb = Sandbox::new("stale_artifacts");
+    fs::write(sb.out.join("romanus_generale_la.lits"), "ancien").unwrap();
+    fs::write(sb.out.join("romanus_generale_de.lits"), "ancienne locale").unwrap();
 
-    sb.run_ok(&["--scope", "universale"]);
+    sb.run_ok(&["--target", "generale"]);
 
-    let mut after = snapshot(&sb.out);
-    assert!(after.remove("romanus_universale.kald").is_some());
-    assert_eq!(after, before);
+    let out = snapshot(&sb.out);
+    let kald = fs::read(sb.out.join("romanus_generale.kald")).unwrap();
+    let la = fs::read(sb.out.join("romanus_generale_la.lits")).unwrap();
+    assert_eq!(la[12..20], kald[36..44], "ancien .lits repris");
+    // Seules les locales de la composition sont publiées ; l'ancien fichier étranger reste.
+    assert_eq!(
+        out["romanus_generale_de.lits"].as_deref(),
+        Some(&b"ancienne locale"[..])
+    );
 }
