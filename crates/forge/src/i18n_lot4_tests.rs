@@ -726,8 +726,15 @@ fn real_corpus_resolution() {
         (0, 0, 0),
         "le corpus réel doit résoudre les locales sans repli latin ni autre diagnostic"
     );
-    // `galliae` (spécifique, ouverte depuis 1969) ne doit plus être masquée par
-    // l'entrée générale de 1998.
+    // Aucune surcharge latine dans `galliae` : le label général s'applique, avec
+    // la même frontière que l'historique structurel (1969–1997 / dès 1998).
+    for year in [1969, 1997] {
+        assert_eq!(
+            at(&t, &ids, "teresiae_a_iesu_infante", "la", year).0,
+            "S. Teresiæ a Iesu Infante, virginis",
+            "{year}"
+        );
+    }
     for year in [1998, 2010] {
         assert_eq!(
             at(&t, &ids, "teresiae_a_iesu_infante", "la", year).0,
@@ -737,13 +744,17 @@ fn real_corpus_resolution() {
     }
 
     let ((t, _, d), ids) = real("dioecesana/sancti_stephani");
-    assert_eq!(counts(&d), (39, 0, 0), "27 en_EN + 12 fr_FR");
-    // 1969 : `galliae` n'est pas applicable (include dès 1970) → label général.
     assert_eq!(
-        at(&t, &ids, "benedicti", "la", 1969).0,
-        "S. Benedicti, abbatis"
+        counts(&d),
+        (0, 0, 0),
+        "traductions en_EN et fr_FR complétées : plus aucun repli latin"
     );
-    assert_eq!(at(&t, &ids, "benedicti", "la", 1970).0, "Benedicti");
+    // 1969 : le propre diocésain n'est pas applicable (composition dès 1970) →
+    // label général de `generale/i18n/la/stephani.yaml`.
+    assert_eq!(
+        at(&t, &ids, "stephani", "la", 1969).0,
+        "S. Stephani, protomartyris"
+    );
     // Les 17 propres latins de la cible sont résolus (plus de V-I1).
     assert_eq!(
         at(&t, &ids, "stephani", "la", 1970),

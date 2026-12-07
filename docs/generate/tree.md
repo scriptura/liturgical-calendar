@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-06 15:07:27
+**Généré le:** 2026-12-07 09:31:41
 
 ## Racine du Workspace
 
@@ -66,6 +66,7 @@
 │   │   │   │               ├── sacratissimi_cordis_iesu.yaml
 │   │   │   │               └── sanctissimi_corporis_et_sanguinis_christi.yaml
 │   │   │   ├── cli_lot0.rs
+│   │   │   ├── cli_lot5.rs
 │   │   │   ├── composition_lot1.rs
 │   │   │   ├── conformity_2025.rs
 │   │   │   ├── effective_lot2.rs
@@ -91,10 +92,10 @@
 ├── Cargo.toml
 ├── README.md
 ├── calendar_md.sh
-├── forge-lot-4.patch
+├── forge-lot-4-test-sync.patch
 └── rust-toolchain.toml
 
-22 directories, 66 files
+22 directories, 67 files
 ```
 
 ## Documentation du projet
@@ -134,11 +135,10 @@
 │   └── declarative-yaml-migration.md
 ├── resources
 │   ├── DECRETUM
-│   │   ├── PROPRES
-│   │   │   ├── Beatae Mariae Virginis de Guadalupe.pdf
-│   │   │   └── Cyprian-Michael-Iwene-Tansi-beatification.pdf
-│   │   ├── BEATÆ MARIÆ VIRGINIS ECCLESIÆ MATRIS.pdf
+│   │   ├── Beatæ Mariæ Virginis Ecclesiæ Matris.pdf
+│   │   ├── Beatæ Mariæ Virginis de Guadalupe.pdf
 │   │   ├── Beatæ Mariæ Virginis de Loreto.pdf
+│   │   ├── Cyprian-Michael-Iwene-Tansi-beatification.pdf
 │   │   ├── Domnicae III per anum, parole de Dieu.pdf
 │   │   ├── Faustinæ-Kowalska.pdf
 │   │   ├── Gregorii-Narecensis-Ioannis-De-Avila-et-Hildegardis-Bingensis.pdf
@@ -146,10 +146,11 @@
 │   │   ├── Ioannes XXIII et Ioannes Paulus II.pdf
 │   │   ├── Jean XXIII et Jean-Paul II.pdf
 │   │   ├── Loreto.pdf
-│   │   ├── MEMORIAE OBLIGATORIAE IMMACULATI CORDIS BEATAE MARIAE VIRGINIS.pdf
+│   │   ├── Marcellin Champagnat.pdf
 │   │   ├── Mariam-Magdalenam-comment.pdf
 │   │   ├── Mariam-Magdalenam.pdf
 │   │   ├── Marthæ-Mariae-et-Lazari.pdf
+│   │   ├── Memoriæ Obligatoriæ Immaculati Cordis Beatæ Mariæ Virginis.pdf
 │   │   ├── Newman-comment.pdf
 │   │   ├── Newman.pdf
 │   │   ├── Pauli VI.pdf
@@ -174,6 +175,6 @@
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-12 directories, 61 files
+11 directories, 62 files
 ```
 
