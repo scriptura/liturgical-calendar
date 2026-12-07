@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-07 09:31:41
+**Généré le:** 2026-12-07 09:41:12
 
 ## Racine du Workspace
 
@@ -92,10 +92,9 @@
 ├── Cargo.toml
 ├── README.md
 ├── calendar_md.sh
-├── forge-lot-4-test-sync.patch
 └── rust-toolchain.toml
 
-22 directories, 67 files
+22 directories, 66 files
 ```
 
 ## Documentation du projet
