@@ -1026,7 +1026,7 @@ mod tests {
     fn test_backward_transfer_passe_3() {
         use crate::canonicalization::{CanonicalizedYear, SeasonBoundaries};
         use crate::registry::{
-            FeastDef, FeastHistoryEntry, Scope, Temporality, TransferDef, TransferTarget,
+            FeastDef, FeastHistoryEntry, Temporality, TransferDef, TransferTarget,
         };
         use std::collections::BTreeMap;
 
@@ -1050,9 +1050,7 @@ mod tests {
         // 2. Assemblage de l'entité avec ses métadonnées
         let sc_def = FeastDef {
             slug: "sacratissimi_cordis_iesu".to_string(), // Identifiant textuel
-            category: Some(1),
             class: Some(crate::registry::LiturgicalClass::Lord),
-            scope: Some(Scope::Universal),
             history: vec![sc_history],
         };
         registry.insert(sc_def);
@@ -1077,9 +1075,7 @@ mod tests {
         // 2. Assemblage de l'entité avec ses métadonnées
         let jb_def = FeastDef {
             slug: "nativitas_ioannis_baptistae".to_string(),
-            category: Some(1),
             class: Some(crate::registry::LiturgicalClass::Saint),
-            scope: Some(Scope::Universal),
             history: vec![jb_history],
         };
         registry.insert(jb_def);
@@ -1151,8 +1147,6 @@ mod tests {
         ) -> FeastDef {
             FeastDef {
                 slug: slug.to_string(),
-                scope: None,
-                category: None,
                 class: Some(class),
                 history: vec![FeastHistoryEntry {
                     from: 1969,

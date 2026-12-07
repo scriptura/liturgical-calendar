@@ -10,13 +10,13 @@
 //!   7. Code de retour 0 sur succès, non-0 sur erreur.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
 use liturgical_calendar_forge::{
-    FeastRegistry, I18nConfig, canonicalization::compute_easter, compile,
-    parsing::parse_feast_from_yaml, registry::Scope,
+    build_effective_registry, canonicalization::compute_easter, compile_effective_with_i18n,
+    composition::SourceId, sync_feast_registry_lock,
 };
 
 // ---------------------------------------------------------------------------
@@ -31,53 +31,45 @@ fn kal_read_bin() -> &'static str {
     env!("CARGO_BIN_EXE_kal-read")
 }
 
-fn minimal_registry_with_annotation() -> FeastRegistry {
-    let mut registry = FeastRegistry::new();
+/// Rite minimal temporaire : `generale` réduit à deux dimanches et à leurs
+/// dictionnaires latins.
+fn minimal_rite_with_annotation(base: &Path) -> PathBuf {
+    let rite = base.join("rite");
+    let temporale = rite.join("generale/temporale");
+    let la_dir = rite.join("generale/i18n/la");
+    fs::create_dir_all(&temporale).unwrap();
+    fs::create_dir_all(&la_dir).unwrap();
 
     // Pâques — label seul (pas d'annotation)
     let yaml_pascha = r#"
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: 0
 history:
-  - precedence: 2
+  - mobile:
+      anchor: pascha
+      offset: 0
+    precedence: 2
     nature: sollemnitas
     color: albus
     period: tempus_paschale
 "#;
-    registry.insert(
-        parse_feast_from_yaml("dominica_resurrectionis", Scope::Universal, yaml_pascha)
-            .expect("parse dominica_resurrectionis"),
-    );
-
     // Dominica II Paschae — avec annotation
     let yaml_ii = r#"
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: 7
 history:
-  - precedence: 1
+  - mobile:
+      anchor: pascha
+      offset: 7
+    precedence: 1
     nature: dominica
     color: albus
     period: tempus_paschale
 "#;
-    registry.insert(
-        parse_feast_from_yaml("dominica_ii_paschae", Scope::Universal, yaml_ii)
-            .expect("parse dominica_ii_paschae"),
-    );
-
-    registry
-}
-
-fn setup_i18n(base_dir: &PathBuf) -> PathBuf {
-    let la_dir = base_dir.join("universale").join("i18n").join("la");
-    fs::create_dir_all(&la_dir).unwrap();
+    fs::write(temporale.join("dominica_resurrectionis.yaml"), yaml_pascha).unwrap();
+    fs::write(temporale.join("dominica_ii_paschae.yaml"), yaml_ii).unwrap();
 
     // Pâques — label seul, pas d'annotation
     fs::write(
@@ -90,9 +82,10 @@ fn setup_i18n(base_dir: &PathBuf) -> PathBuf {
     fs::write(
         la_dir.join("dominica_ii_paschae.yaml"),
         "version: 1\nhistory:\n  - from: 1969\n    label: \"Dominica II Paschæ\"\n    annotation: \"*In albis*\"\n",
-    ).unwrap();
+    )
+    .unwrap();
 
-    base_dir.to_owned()
+    rite
 }
 
 // ---------------------------------------------------------------------------
@@ -110,28 +103,24 @@ static FIXTURE: OnceLock<Fixture> = OnceLock::new();
 fn fixture() -> &'static Fixture {
     FIXTURE.get_or_init(|| {
         let base = tmp();
+        if base.exists() {
+            fs::remove_dir_all(&base).unwrap();
+        }
         let lits_dir = base.join("lits");
         fs::create_dir_all(&lits_dir).unwrap();
 
-        let rite_root = setup_i18n(&base);
-        let registry = minimal_registry_with_annotation();
+        let rite = minimal_rite_with_annotation(&base);
+        let target = SourceId::generale();
+        let table = sync_feast_registry_lock(&rite, &base.join("feast_registry.lock"))
+            .expect("table des FeastID");
+        let registry = build_effective_registry(&rite, &target).expect("registre effectif");
+        let ids = table.ids_for(&registry).expect("FeastID de generale");
 
         let kald_path = base.join("test.kald");
+        compile_effective_with_i18n(&rite, &target, &ids, &kald_path, 0, &lits_dir)
+            .expect("compilation effective");
 
-        compile(
-            registry,
-            &kald_path,
-            0,
-            Some(I18nConfig {
-                i18n_root: &rite_root,
-                scope_path: Some("universale"),
-                lits_dir: &lits_dir,
-            }),
-            &base.join("feast_registry.lock"),
-        )
-        .expect("compile doit réussir");
-
-        // Renommer la.lits produit par compile
+        // Renommer la.lits produit par la compilation
         let lits_src = lits_dir.join("la.lits");
         let lits_path = base.join("test_la.lits");
         fs::rename(&lits_src, &lits_path).expect("renommage la.lits");

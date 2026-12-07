@@ -893,8 +893,6 @@ mod tests {
         let mut reg = FeastRegistry::new();
         reg.insert(crate::registry::FeastDef {
             slug: "zz".into(),
-            scope: None,
-            category: None,
             class: None,
             history: vec![],
         });
@@ -902,5 +900,115 @@ mod tests {
             t.ids_for(&reg),
             Err(ForgeError::MissingFeastId { slug }) if slug == "zz"
         ));
+    }
+
+    // ── cycle de vie persisté (lock relu et réécrit à chaque build) ─────────
+
+    /// Lock temporaire, jamais dans le corpus. Tous les slugs partagent le
+    /// compartiment `(0, 1)`.
+    struct TempLock(std::path::PathBuf);
+    impl TempLock {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("idlock_{}_{}", std::process::id(), tag));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            TempLock(dir)
+        }
+        fn path(&self) -> std::path::PathBuf {
+            self.0.join("feast_registry.lock")
+        }
+        fn build(&self, slugs: &[&str]) -> BTreeMap<String, u16> {
+            let items: Vec<(&str, u8, u8)> = slugs.iter().map(|&s| (s, 0, 1)).collect();
+            let mut lock = self.lock();
+            let table = assign_feast_ids(&universe(&items), &mut lock).unwrap();
+            lock.save(&self.path()).unwrap();
+            slugs
+                .iter()
+                .map(|&s| (s.to_string(), table.get(s).unwrap()))
+                .collect()
+        }
+        fn lock(&self) -> FeastRegistryLock {
+            FeastRegistryLock::load(&self.path()).unwrap()
+        }
+    }
+    impl Drop for TempLock {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn reintroduced_slug_recovers_its_id() {
+        let t = TempLock::new("revive");
+        let first = t.build(&["a", "b"]);
+        t.build(&["b"]);
+        assert_eq!(t.lock().tombstones[&first["a"]], "a");
+        let again = t.build(&["a", "b"]);
+        assert_eq!(again["a"], first["a"]);
+        assert!(t.lock().tombstones.is_empty());
+    }
+
+    #[test]
+    fn repeated_retirement_never_frees_a_reserved_id() {
+        // Défaut historique (tombstones indexés par slug) : retrait →
+        // réintroduction → retrait écrasait l'ancien ID, réattribuable.
+        let t = TempLock::new("retire_cycle");
+        let ids0 = t.build(&["s", "x"]);
+        t.build(&["x"]);
+        let ids1 = t.build(&["s", "x"]);
+        assert_eq!(ids1["s"], ids0["s"]);
+        t.build(&["x"]);
+        t.build(&[]); // bucket entièrement retiré
+        let ids2 = t.build(&["y", "z"]);
+        for fresh in [ids2["y"], ids2["z"]] {
+            assert_ne!(fresh, ids0["s"]);
+            assert_ne!(fresh, ids0["x"]);
+        }
+        let lock = t.lock();
+        assert_eq!(lock.tombstones[&ids0["s"]], "s");
+        assert_eq!(lock.tombstones[&ids0["x"]], "x");
+    }
+
+    #[test]
+    fn deterministic_build_sequence_never_reuses_an_id_for_another_slug() {
+        // Séquence pseudo-aléatoire déterministe (LCG, graine fixe) sur un
+        // univers de 12 slugs : l'association ID ↔ slug reste une bijection
+        // stable sur toute la vie du lock.
+        let t = TempLock::new("sequence");
+        let all: Vec<String> = (0..12).map(|i| format!("s{i:02}")).collect();
+        let mut seen: BTreeMap<u16, String> = BTreeMap::new();
+        let mut first_id: BTreeMap<String, u16> = BTreeMap::new();
+        let mut state: u64 = 0x5EED_1234;
+        for _ in 0..60 {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let mask = (state >> 33) as u32;
+            let slugs: Vec<&str> = all
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, s)| s.as_str())
+                .collect();
+            let ids = t.build(&slugs);
+            for (slug, &id) in &ids {
+                if let Some(owner) = seen.get(&id) {
+                    assert_eq!(owner, slug, "ID {id:#06x} réattribué");
+                }
+                seen.insert(id, slug.clone());
+                assert_eq!(*first_id.entry(slug.clone()).or_insert(id), id);
+            }
+            t.lock().check_invariants().unwrap();
+        }
+    }
+
+    #[test]
+    fn identical_builds_produce_identical_lock_bytes() {
+        let t = TempLock::new("bytes");
+        t.build(&["a", "b", "c"]);
+        t.build(&["a", "c"]);
+        let before = std::fs::read(t.path()).unwrap();
+        t.build(&["a", "c"]);
+        assert_eq!(std::fs::read(t.path()).unwrap(), before);
     }
 }

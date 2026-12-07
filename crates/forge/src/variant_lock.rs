@@ -6,15 +6,17 @@ use std::path::Path;
 /// Contenu du `variant_registry.lock`.
 ///
 /// Garantit la stabilité des `variant_id` entre compilations successives :
-/// un scope supprimé du corpus voit son ID tombstoné — jamais réalloué.
+/// une cible tombstonée garde son ID réservé — jamais réalloué.
 ///
-/// Clé : chemin de scope normalisé (`"romanus/universale"`, `"romanus/nationalia/FR"`).
+/// Clé : `<rite>/<SourceId>` (`"romanus/generale"`,
+/// `"romanus/dioecesana/sancti_stephani"`). Les clés historiques présentes
+/// dans un lock restent des réservations d'ID.
 /// Valeur : `variant_id` u16 inscrit dans `header[6..8]` du `.kald`.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct VariantRegistryLock {
-    /// scope → variant_id actifs.
+    /// cible → variant_id actifs.
     pub entries: BTreeMap<String, u16>,
-    /// scope → variant_id tombstonés (jamais réalloués).
+    /// cible → variant_id tombstonés (jamais réalloués).
     pub tombstones: BTreeMap<String, u16>,
 }
 
@@ -38,20 +40,20 @@ impl VariantRegistryLock {
         std::fs::rename(&tmp, path).map_err(ForgeError::Io)
     }
 
-    /// Retourne le `variant_id` pré-alloué pour ce scope, ou `None` si absent.
-    pub fn get(&self, scope: &str) -> Option<u16> {
-        self.entries.get(scope).copied()
+    /// Retourne le `variant_id` pré-alloué pour cette cible, ou `None` si absent.
+    pub fn get(&self, key: &str) -> Option<u16> {
+        self.entries.get(key).copied()
     }
 
-    /// Enregistre un nouveau scope → variant_id.
-    pub fn pin(&mut self, scope: &str, id: u16) {
-        self.entries.insert(scope.to_string(), id);
+    /// Enregistre une nouvelle cible → variant_id.
+    pub fn pin(&mut self, key: &str, id: u16) {
+        self.entries.insert(key.to_string(), id);
     }
 
-    /// Tombstone un scope retiré du corpus (ID jamais réalloué).
-    pub fn tombstone(&mut self, scope: &str) {
-        if let Some(id) = self.entries.remove(scope) {
-            self.tombstones.insert(scope.to_string(), id);
+    /// Tombstone une cible retirée (ID jamais réalloué).
+    pub fn tombstone(&mut self, key: &str) {
+        if let Some(id) = self.entries.remove(key) {
+            self.tombstones.insert(key.to_string(), id);
         }
     }
 
@@ -60,16 +62,16 @@ impl VariantRegistryLock {
         self.tombstones.values().any(|&v| v == id)
     }
 
-    /// Alloue un `variant_id` stable pour `scope`.
+    /// Alloue un `variant_id` stable pour `key`.
     ///
     /// - Si déjà présent dans `entries` : retourne l'ID existant (idempotent).
     /// - Sinon : alloue le plus petit u16 ≥ 1 absent de `entries` et `tombstones`,
     ///   puis appelle `pin()`.
     ///
-    /// Retourne `ForgeError::FeastIDExhausted { scope: 0, category: 0 }` si
-    /// tous les u16 sont épuisés (cas théorique, > 65 535 scopes).
-    pub fn allocate(&mut self, scope: &str) -> Result<u16, ForgeError> {
-        if let Some(id) = self.get(scope) {
+    /// Retourne `ForgeError::VariantIDExhausted` si tous les u16 sont épuisés
+    /// (cas théorique, > 65 535 cibles).
+    pub fn allocate(&mut self, key: &str) -> Result<u16, ForgeError> {
+        if let Some(id) = self.get(key) {
             return Ok(id);
         }
 
@@ -85,7 +87,7 @@ impl VariantRegistryLock {
             .find(|n| !occupied.contains(n))
             .ok_or(ForgeError::VariantIDExhausted)?;
 
-        self.pin(scope, id);
+        self.pin(key, id);
         Ok(id)
     }
 }

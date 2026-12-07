@@ -12,7 +12,7 @@
 //!     TimelineEntry, FeastEntry, KAL_ENGINE_OK,
 //! };
 //!
-//! let kald: Vec<u8> = std::fs::read("romanus_universale.kald").unwrap();
+//! let kald: Vec<u8> = std::fs::read("romanus_generale.kald").unwrap();
 //! let mut entry = TimelineEntry::zeroed();
 //!
 //! let rc = unsafe { kal_read_entry(kald.as_ptr(), kald.len(), 2025, 109, &mut entry) };
@@ -41,8 +41,8 @@
 //! };
 //! use liturgical_calendar::lits_provider::LitsProvider;
 //!
-//! let kald: Vec<u8> = std::fs::read("romanus_universale.kald").unwrap();
-//! let lits: Vec<u8> = std::fs::read("romanus_universale_la.lits").unwrap();
+//! let kald: Vec<u8> = std::fs::read("romanus_generale.kald").unwrap();
+//! let lits: Vec<u8> = std::fs::read("romanus_generale_la.lits").unwrap();
 //! let provider = LitsProvider::new(&lits).unwrap();
 //!
 //! let mut entry = TimelineEntry::zeroed();

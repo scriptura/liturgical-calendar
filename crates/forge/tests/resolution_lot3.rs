@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use liturgical_calendar_core::{FeastEntry, TimelineEntry, ffi};
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::{
-    FeastRegistry, MONTH_STARTS, build_effective_registry, compile_with_feast_ids,
+    FeastRegistry, MONTH_STARTS, build_effective_registry, compile_effective_with_i18n,
     sync_feast_registry_lock,
 };
 
@@ -78,11 +78,33 @@ impl Rite {
         table.ids_for(&self.registry(target)).unwrap()
     }
 
+    /// Labels latins synthétiques des célébrations de la cible, régénérés à
+    /// chaque compilation dans la copie temporaire du rite (un label d'une
+    /// autre cible serait un slug orphelin). La compilation effective les
+    /// exige ; le `.kald` n'en dépend pas.
+    fn latin_labels(&self, target: &str) {
+        let i18n = self.root.join("generale/i18n");
+        if i18n.exists() {
+            fs::remove_dir_all(&i18n).unwrap();
+        }
+        for feast in self.registry(target).iter() {
+            let body = format!(
+                "version: 1\nhistory:\n  - label: \"Label {}\"\n",
+                feast.slug
+            );
+            self.write(&format!("generale/i18n/la/{}.yaml", feast.slug), &body);
+        }
+    }
+
     fn compile(&self, target: &str, ids: &BTreeMap<String, u16>, name: &str) -> Vec<u8> {
         let out = self.root.join("out");
         fs::create_dir_all(&out).unwrap();
         let path = out.join(format!("{name}.kald"));
-        compile_with_feast_ids(self.registry(target), ids, &path, 0, None).unwrap();
+        self.latin_labels(target);
+        let lits_dir = out.join(format!("{name}_lits"));
+        fs::create_dir_all(&lits_dir).unwrap();
+        let target = SourceId::parse(target).unwrap();
+        compile_effective_with_i18n(&self.root, &target, ids, &path, 0, &lits_dir).unwrap();
         fs::read(path).unwrap()
     }
 }

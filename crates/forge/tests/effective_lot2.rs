@@ -2,7 +2,7 @@
 //!
 //! Fixtures temporaires et synthétiques au contrat YAML v1 courant, sous
 //! `CARGO_TARGET_TMPDIR`. Aucune dépendance au corpus réel ; aucun lock lu ni
-//! écrit (ni `compile` ni `allocate_feast_ids` ne sont appelés).
+//! écrit (aucune compilation, aucune allocation de FeastID).
 //!
 //! Le test de référence compare, pour chaque année 1969–2399, le registre
 //! produit par le sweep à un pliage naïf année par année, implémenté ici
@@ -335,8 +335,7 @@ fn reference_year_by_year_with_composition_changes() {
         epi.history[4].temporality,
         Some(Temporality::Fixed { .. })
     ));
-    // Lot 3d : pas de scope effectif ; spécificité par segment.
-    assert_eq!(epi.scope, None);
+    // Lot 3d : spécificité par segment.
     // [g] 1969–1974 ; [g, c1, d] avec c1 1975–1999 ; d (position 2)
     // 2000–2010 ; generale seule ensuite, y compris à travers le changement
     // de chaîne de 2050 (position 0 inchangée : segment non coupé).
@@ -346,8 +345,6 @@ fn reference_year_by_year_with_composition_changes() {
     let patroni = reg.get("patroni").unwrap();
     assert!(patroni.active_version_for(1974).is_none());
     assert!(patroni.active_version_for(1980).is_some());
-    // Lot 3c : la catégorie relève de l'univers global (`identity.rs`).
-    assert_eq!(patroni.category, None);
 
     assert!(!reg.contains("z_only"));
 }

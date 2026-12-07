@@ -146,11 +146,11 @@ pub fn resolve_epiphania(year: u16) -> u16 {
 
 /// Premier dimanche tel que la date soit ≥ 2 janvier — plage [Jan 2, Jan 8] (DOY 1–7).
 ///
-/// Utilisé par les scopes nationaux qui déplacent l'Épiphanie au dimanche
+/// Utilisé par les propres qui déplacent l'Épiphanie au dimanche
 /// le plus proche du 6 janvier dans la tradition romaine revisitée
 /// (France, Italie, Allemagne, Autriche, Suisse…).
 ///
-/// `in_baptismate_domini` pour ces scopes utilise `anchor: epiphania_dominica, offset: 7`.
+/// `in_baptismate_domini` pour ces propres utilise `anchor: epiphania_dominica, offset: 7`.
 pub fn resolve_epiphania_dominica(year: u16) -> u16 {
     // Jan 2 = DOY 1. On cherche le premier dimanche dans DOY [1, 7].
     let wd = weekday_of_doy(year, 1); // jour de la semaine du 2 janvier
@@ -554,7 +554,7 @@ mod tests {
         assert_eq!(resolve_epiphania(2025), 11);
     }
 
-    // --- Epiphania Dominica (Épiphanie au dimanche, scopes nationaux) ---
+    // --- Epiphania Dominica (Épiphanie au dimanche, propres locaux) ---
 
     #[test]
     fn epiphania_dominica_range_is_jan2_jan8() {
@@ -730,24 +730,39 @@ mod tests {
         assert_eq!(weekday_of_doy(2025, compute_easter(2025)), 6);
     }
 
+    /// Registre effectif d'un rite temporaire réduit à `generale`.
+    fn effective_generale(tag: &str, feasts: &[(&str, &str)]) -> crate::registry::FeastRegistry {
+        let root = std::env::temp_dir().join(format!("canon_{}_{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("generale/temporale");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (slug, yaml) in feasts {
+            std::fs::write(dir.join(format!("{slug}.yaml")), yaml).unwrap();
+        }
+        let registry = crate::effective::build_effective_registry(
+            &root,
+            &crate::composition::SourceId::generale(),
+        )
+        .unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        registry
+    }
+
     // --- PreResolvedTransfers ---
     //
     // YAML precedence: 2 → interne 1 (SollemnitatesFixaeMaior).
 
     #[test]
     fn pre_resolved_transfer_pascha_offset() {
-        use crate::parsing::parse_feast_from_yaml;
-        use crate::registry::{FeastRegistry, Scope};
-
         let yaml_iosephi = r#"
 version: 1
 category: 1
 class: lord
-date:
-  month: 3
-  day: 19
 history:
-  - precedence: 2
+  - date:
+      month: 3
+      day: 19
+    precedence: 2
     nature: sollemnitas
     color: albus
     transfers:
@@ -760,25 +775,22 @@ history:
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: -7
 history:
-  - precedence: 2
+  - mobile:
+      anchor: pascha
+      offset: -7
+    precedence: 2
     nature: sollemnitas
     color: rubeus
 "#;
 
-        let mut registry = FeastRegistry::new();
-        let def_iosephi = parse_feast_from_yaml("iosephi", Scope::Universal, yaml_iosephi).unwrap();
-        let def_palmis = parse_feast_from_yaml(
-            "dominica_in_palmis_de_passione_domini",
-            Scope::Universal,
-            yaml_palmis,
-        )
-        .unwrap();
-        registry.insert(def_iosephi);
-        registry.insert(def_palmis);
+        let registry = effective_generale(
+            "pascha_offset",
+            &[
+                ("iosephi", yaml_iosephi),
+                ("dominica_in_palmis_de_passione_domini", yaml_palmis),
+            ],
+        );
 
         // 2016 : Pâques = 27 mars = DOY 86
         let easter_2016 = compute_easter(2016);
@@ -798,18 +810,15 @@ history:
     /// pré-résolue. Saint Joseph : +8 avant 2008, −8 à partir de 2008.
     #[test]
     fn pre_resolved_transfer_uses_active_version_only_iosephi() {
-        use crate::parsing::parse_feast_from_yaml;
-        use crate::registry::{FeastRegistry, Scope};
-
         let yaml_iosephi = r#"
 version: 1
 category: 1
 class: saint
-date:
-  month: 3
-  day: 19
 history:
-  - from: 1969
+  - date:
+      month: 3
+      day: 19
+    from: 1969
     to: 2007
     precedence: 3
     nature: sollemnitas
@@ -819,7 +828,10 @@ history:
         mobile:
           anchor: pascha
           offset: 8
-  - from: 2008
+  - date:
+      month: 3
+      day: 19
+    from: 2008
     precedence: 3
     nature: sollemnitas
     color: albus
@@ -833,18 +845,17 @@ history:
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: -1
 history:
-  - precedence: 1
+  - mobile:
+      anchor: pascha
+      offset: -1
+    precedence: 1
     nature: feria
     color: violaceus
 "#;
-        let mut registry = FeastRegistry::new();
-        registry.insert(parse_feast_from_yaml("iosephi", Scope::Universal, yaml_iosephi).unwrap());
-        registry.insert(
-            parse_feast_from_yaml("sabbato_sancto", Scope::Universal, yaml_sabbato).unwrap(),
+        let registry = effective_generale(
+            "active_version",
+            &[("iosephi", yaml_iosephi), ("sabbato_sancto", yaml_sabbato)],
         );
         let key = ("iosephi".to_string(), "sabbato_sancto".to_string());
 

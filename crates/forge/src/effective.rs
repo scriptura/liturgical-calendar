@@ -24,9 +24,9 @@
 //!   l'époque (`generale` = 0) de la source active la plus spécifique. Toute
 //!   entrée d'historique active contribue, même sans champ surchargé (D3d-2).
 //! - **Racine** : `class` immuable (déclarations explicites identiques
-//!   exigées). Ni `category` ni `scope` ne sont portés par le registre
-//!   effectif (`None`) : identité globale dans `identity.rs` (Lot 3b/3c),
-//!   spécificité par tranche (Lot 3d).
+//!   exigées). La catégorie d'identité n'est pas portée par le registre
+//!   effectif : identité globale dans `identity.rs` ; la spécificité est
+//!   portée par chaque tranche.
 //!
 //! # Responsabilités
 //!
@@ -112,8 +112,6 @@ pub fn load_epoch_sources(
 ///    [`composition_epochs`]) ;
 /// 3. chargement unique des sources des chaînes ([`load_epoch_sources`]) ;
 /// 4. fusion temporelle et validations ([`merge_effective`]).
-///
-/// Non raccordé au CLI (Lot 5).
 pub fn build_effective_registry(
     rite_root: &Path,
     target: &SourceId,
@@ -205,7 +203,7 @@ fn merge_feast(
     //
     // Lot 3c : aucune catégorie n'est calculée ni contrôlée ici. La catégorie
     // d'identité relève exclusivement de l'univers global du rite
-    // (`identity.rs`, règle A3) ; le registre effectif porte `category: None`.
+    // (`identity.rs`, règle A3).
     let mut introduced_somewhere = false;
     for epoch in epochs {
         let mut introduced = false;
@@ -392,8 +390,6 @@ fn merge_feast(
 
     Ok(Some(FeastDef {
         slug: slug.to_string(),
-        scope: None,
-        category: None,
         class: Some(class),
         history,
     }))
@@ -498,11 +494,8 @@ history:
         let reg = merge_effective(&whole(&[G]), &srcs).unwrap();
         let f = reg.get("iosephi").unwrap();
         assert_eq!(bounds(f), vec![(1969, 2007), (2008, 2399)]);
-        // Lot 3d : pas de scope effectif ; `generale` = position 0.
-        assert_eq!(f.scope, None);
+        // Lot 3d : `generale` = position 0.
         assert_eq!(spec(f), vec![0, 0]);
-        // Lot 3c : le registre effectif ne porte pas de catégorie.
-        assert_eq!(f.category, None);
         assert_eq!(f.history[0].transfers.len(), 1);
         assert!(f.history[1].transfers.is_empty());
         assert!(!f.history[0].has_vigil_mass);
@@ -524,8 +517,6 @@ history:
             Some(crate::registry::LiturgicalPeriod::TempusPaschale)
         ); // G
         let f = reg.get("s").unwrap();
-        assert_eq!(f.category, None, "catégorie : univers global (Lot 3c)");
-        assert_eq!(f.scope, None);
         assert_eq!(spec(f), vec![2], "D en position 2 de [G, C, D]");
     }
 
@@ -545,8 +536,6 @@ history:
         let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
         assert_eq!(spec(reg.get("g_only").unwrap()), vec![0]);
         let l = reg.get("local").unwrap();
-        assert_eq!(l.category, None);
-        assert_eq!(l.scope, None);
         assert_eq!(spec(l), vec![1], "D en position 1 de [G, D]");
         assert_eq!(bounds(l), vec![(1969, 2399)]);
     }
@@ -930,15 +919,15 @@ history:
 
     /// Lot 3c (réécriture de `category_first_introduction_not_overridden`) :
     /// cas stephani, 1 dans generale et 2 dans le propre diocésain. Le
-    /// registre se construit et ne porte aucune catégorie ; le non-remplacement
+    /// registre se construit (`FeastDef` ne porte aucune catégorie) ; le non-remplacement
     /// de la catégorie de l'introductrice est prouvé globalement
     /// (`identity::tests::min_rank_category_wins_over_more_specific_reintroduction`).
     #[test]
-    fn delta_category_is_not_carried_by_effective_registry() {
+    fn delta_category_divergence_does_not_block_registry() {
         let d = "version: 1\ncategory: 2\nhistory:\n  - precedence: 4\n    nature: sollemnitas\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d)])]);
         let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
-        assert_eq!(reg.get("s").unwrap().category, None);
+        assert!(reg.get("s").is_some());
     }
 
     /// Lot 3c (réécriture de `category_conflict_between_epoch_introducers`) :
@@ -966,7 +955,6 @@ history:
         let epochs = vec![ep(1969, 1999, &[G, C, D]), ep(2000, 2399, &[G, c2, D])];
         let reg = merge_effective(&epochs, &srcs).unwrap();
         let f = reg.get("x").unwrap();
-        assert_eq!(f.category, None);
         assert_eq!(bounds(f), vec![(1969, 1999), (2000, 2399)]);
     }
 
@@ -979,7 +967,6 @@ history:
             .get("s")
             .unwrap()
             .clone();
-        assert_eq!(f.category, None);
         // Le delta sans historique ne contribue à aucun segment.
         assert_eq!(spec(&f), vec![0]);
     }
@@ -1115,7 +1102,6 @@ history:
             vec![0, 2, 0],
             "D (position 2) seulement en 2050–2060"
         );
-        assert_eq!(f.scope, None);
     }
 
     /// E1 — la chaîne change sans que l'ensemble actif du slug change : la
@@ -1192,14 +1178,6 @@ history:
         );
     }
 
-    /// D3d-3 — aucun scope dans le registre effectif.
-    #[test]
-    fn effective_registry_has_no_scope() {
-        let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("l", FULL_G)])]);
-        let reg = merge_effective(&whole(&[G, C, D]), &srcs).unwrap();
-        assert!(reg.iter().all(|f| f.scope.is_none()));
-    }
-
     // ── Q1 — stabilité de category entre époques (règles 1 à 3) ─────────────
 
     /// Règles 1 et 2 sur plusieurs époques : l'introductrice (generale) reste
@@ -1216,12 +1194,8 @@ history:
             ep(1970, 1999, &[G, C, D]),
             ep(2000, 2399, &[G, D]),
         ];
-        let f = merge_effective(&epochs, &srcs)
-            .unwrap()
-            .get("s")
-            .unwrap()
-            .clone();
-        assert_eq!(f.category, None);
+        let reg = merge_effective(&epochs, &srcs).unwrap();
+        assert!(reg.get("s").is_some());
     }
 
     /// Règle 3, cas négatif : l'introductrice change d'une époque à l'autre
@@ -1233,12 +1207,8 @@ history:
         let def = "version: 1\ncategory: 3\nclass: saint\nhistory:\n  - date: { month: 4, day: 4 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
         let srcs = sources(&[(G, &[]), (C, &[("x", def)]), (c2, &[("x", def)]), (D, &[])]);
         let epochs = vec![ep(1969, 1999, &[G, C, D]), ep(2000, 2399, &[G, c2, D])];
-        let f = merge_effective(&epochs, &srcs)
-            .unwrap()
-            .get("x")
-            .unwrap()
-            .clone();
-        assert_eq!(f.category, None);
+        let reg = merge_effective(&epochs, &srcs).unwrap();
+        assert!(reg.get("x").is_some());
     }
 
     // ── Époques ─────────────────────────────────────────────────────────────

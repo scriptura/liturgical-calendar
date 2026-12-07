@@ -114,14 +114,21 @@ kal-forge -s nationalia/FR -i
 kal-forge -i
 ```
 
-Produit dans `./artifacts/` :
+Production typique par la Forge dans `./artifacts/` :
 
 ```
-romanus_universale.kald
-romanus_universale_la.lits
-romanus_nationalia_FR.kald
-romanus_nationalia_FR_la.lits
-romanus_nationalia_FR_fr.lits
+romanus_generale.kald
+romanus_generale_la.lits
+romanus_generale_fr_FR.lits
+romanus_generale_en_EN.lits
+romanus_conferentiarum_galliae.kald
+romanus_conferentiarum_galliae_la.lits
+romanus_conferentiarum_galliae_fr_FR.lits
+romanus_conferentiarum_galliae_en_EN.lits
+romanus_dioecesana_sancti_stephani.kald
+romanus_dioecesana_sancti_stephani_la.lits
+romanus_dioecesana_sancti_stephani_fr_FR.lits
+romanus_dioecesana_sancti_stephani_en_EN.lits
 ```
 
 ### Lire une entrée
@@ -198,7 +205,7 @@ liturgical-calendar/
 
 ## Guides
 
-- [`liturgical-scheme.md`](docs/guides/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
+- [`liturgical-scheme.md`](docs/contacts/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
 - [`kal-forge-guide.md`](docs/guides/kal-forge-guide.md) — Mode d'emploi `kal-forge` et `kal-read`
 
 ## Couverture Temporelle

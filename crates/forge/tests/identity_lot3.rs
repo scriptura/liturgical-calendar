@@ -11,6 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use liturgical_calendar_forge::ForgeError;
+use liturgical_calendar_forge::compile_effective_with_i18n;
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::effective::build_effective_registry;
 use liturgical_calendar_forge::error::ParseError;
@@ -19,8 +20,6 @@ use liturgical_calendar_forge::identity::{
     sync_feast_registry_lock,
 };
 use liturgical_calendar_forge::lock::{FeastRegistryLock, category_of, scope_bits_of};
-use liturgical_calendar_forge::registry::{FeastRegistry, Scope};
-use liturgical_calendar_forge::{compile, compile_with_feast_ids, parse_feast_from_yaml};
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -444,14 +443,11 @@ fn pinned_id_with_new_incompatible_category_fails_without_rewrite() {
 #[test]
 fn feast_id_category_comes_from_universe_even_outside_target_chain() {
     // D3 : dioecesana/e n'inclut pas conferentiarum/c, introductrice globale
-    // de `n` (catégorie 3). Le registre effectif de e porte la catégorie
-    // locale 2 (dette transitoire du 3b) ; le FeastID porte la catégorie 3.
+    // de `n` (catégorie 3). `e` déclare la catégorie locale 2 ; le FeastID
+    // porte la catégorie 3.
     let r = reference_rite("global_category");
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let reg_e = build_effective_registry(&r.root, &sid("dioecesana/e")).unwrap();
-    // Lot 3c : la dette D3 est levée, le registre effectif ne porte plus de
-    // catégorie locale susceptible de contredire l'univers.
-    assert_eq!(reg_e.get("n").unwrap().category, None);
     let ids_e = table.ids_for(&reg_e).unwrap();
     assert_eq!(category_of(ids_e["n"]), 3);
     assert_eq!(scope_bits_of(ids_e["n"]), 1);
@@ -502,58 +498,30 @@ fn real_corpus_inventory_is_read_only() {
 // Raccordement à la compilation
 // ---------------------------------------------------------------------------
 
-/// Équivalent legacy de `PASCHA` (temporalité à la racine).
-const LEGACY_PASCHA: &str = "version: 1\ncategory: 0\nclass: lord\nmobile:\n  anchor: pascha\n  offset: 0\nhistory:\n  - precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: tempus_paschale\n";
-
-/// Lot 3c — réécriture de `compile_with_feast_ids_matches_legacy_compile_for_same_ids`.
-///
-/// 1. un registre **effectif** est refusé par le chemin legacy
-///    (`LegacyCategoryMissing`), sans création de lock ;
-/// 2. `compile_with_feast_ids` avec la table globale est déterministe ;
-/// 3. le même contenu au format **legacy**, compilé par `compile()` sur un
-///    lock neuf, reçoit le même ID et produit un `.kald` identique.
+/// Compilation avec les IDs de la table globale : sortie déterministe.
 #[test]
-fn effective_registry_is_refused_by_legacy_allocation_and_compiles_with_global_ids() {
+fn compiles_deterministically_with_global_ids() {
     let r = Rite::new("compile");
-    r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA);
+    r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
+        .write(
+            "generale/i18n/la/dominica_resurrectionis.yaml",
+            "version: 1\nhistory:\n  - label: \"Dominica Resurrectionis\"\n",
+        );
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
-    let out = r.root.join("out");
-    fs::create_dir_all(&out).unwrap();
-
-    // 1. Registre effectif → chemin legacy : refusé avant toute écriture.
-    let reg = build_effective_registry(&r.root, &sid("generale")).unwrap();
-    let legacy_lock = r.lock_path("legacy_on_effective.lock");
-    let err = compile(reg, &out.join("refused.kald"), 0, None, &legacy_lock).unwrap_err();
-    assert!(matches!(
-        err,
-        ForgeError::LegacyCategoryMissing { ref slug } if slug == "dominica_resurrectionis"
-    ));
-    assert!(!legacy_lock.exists());
-    assert!(!out.join("refused.kald").exists());
-
-    // 2. Chemin effectif : IDs de la table globale, sortie déterministe.
-    let ids = {
-        let reg = build_effective_registry(&r.root, &sid("generale")).unwrap();
-        table.ids_for(&reg).unwrap()
-    };
+    let ids = r.target_ids(&table, "generale");
     assert_eq!(ids["dominica_resurrectionis"], 0x0001);
-    let (k1, k2) = (out.join("new_1.kald"), out.join("new_2.kald"));
-    for k in [&k1, &k2] {
-        let reg = build_effective_registry(&r.root, &sid("generale")).unwrap();
-        compile_with_feast_ids(reg, &ids, k, 0, None).unwrap();
-    }
-    assert_eq!(fs::read(&k1).unwrap(), fs::read(&k2).unwrap());
 
-    // 3. Même contenu, format legacy, chemin legacy sur un lock neuf.
-    let mut legacy = FeastRegistry::new();
-    legacy.insert(
-        parse_feast_from_yaml("dominica_resurrectionis", Scope::Universal, LEGACY_PASCHA).unwrap(),
-    );
-    let legacy_kald = out.join("legacy.kald");
-    compile(legacy, &legacy_kald, 0, None, &r.lock_path("legacy.lock")).unwrap();
-    let legacy_ids = FeastRegistryLock::load(&r.lock_path("legacy.lock")).unwrap();
-    assert_eq!(legacy_ids.get("dominica_resurrectionis"), Some(0x0001));
-    assert_eq!(fs::read(&k1).unwrap(), fs::read(&legacy_kald).unwrap());
+    let kalds: Vec<Vec<u8>> = ["new_1", "new_2"]
+        .iter()
+        .map(|name| {
+            let out = r.root.join(name);
+            fs::create_dir_all(&out).unwrap();
+            let kald = out.join("generale.kald");
+            compile_effective_with_i18n(&r.root, &sid("generale"), &ids, &kald, 0, &out).unwrap();
+            fs::read(kald).unwrap()
+        })
+        .collect();
+    assert_eq!(kalds[0], kalds[1]);
 }
 
 /// Lot 3c — l'introductrice de `x` change entre époques dans la chaîne de
@@ -582,7 +550,6 @@ fn epoch_introducer_change_keeps_global_category() {
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let reg = build_effective_registry(&r.root, &sid("dioecesana/d")).unwrap();
     let x = reg.get("x").unwrap();
-    assert_eq!(x.category, None);
     assert!(x.active_version_for(1990).is_some());
     assert!(x.active_version_for(2010).is_some());
     let ids = table.ids_for(&reg).unwrap();

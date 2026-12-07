@@ -1,7 +1,8 @@
 //! Test d'intégration, critères de sortie officiels — kald v5.
 //!
 //! Vérifie :
-//!   1. `kal_validate_header` OK sur le `.kald` v5 produit par `compile`.
+//!   1. `kal_validate_header` OK sur le `.kald` v5 produit par
+//!      `compile_effective_with_i18n`.
 //!   2. `kal_read_entry` sans erreur sur les 366 slots de l'année 2025.
 //!   3. Padding Entry à doy=59 (2025 non-bissextile → slot Feb 29 vide).
 //!   4. Slot Pâques 2025 : `primary_index != 0`,
@@ -11,7 +12,7 @@
 //!   7. `kald_build_id` cohérent entre `.kald` et `.lits`.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use liturgical_calendar_core::{
     KAL_ENGINE_OK,
@@ -22,8 +23,8 @@ use liturgical_calendar_core::{
 };
 
 use liturgical_calendar_forge::{
-    FeastRegistry, I18nConfig, canonicalization::compute_easter, compile,
-    parsing::parse_feast_from_yaml, registry::Scope,
+    build_effective_registry, canonicalization::compute_easter, compile_effective_with_i18n,
+    composition::SourceId, sync_feast_registry_lock,
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -32,35 +33,33 @@ fn tmp() -> PathBuf {
     PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("conformity_2025_v5")
 }
 
-/// Corpus minimal : uniquement `dominica_resurrectionis` (Pâques).
-fn minimal_registry() -> FeastRegistry {
-    let mut registry = FeastRegistry::new();
+/// Rite minimal temporaire : `generale` réduit à `dominica_resurrectionis`
+/// (Pâques) et son label latin.
+fn minimal_rite(base: &Path) -> PathBuf {
+    let rite = base.join("rite");
+    let temporale = rite.join("generale/temporale");
+    let la_dir = rite.join("generale/i18n/la");
+    fs::create_dir_all(&temporale).unwrap();
+    fs::create_dir_all(&la_dir).unwrap();
+
     let yaml = r#"
 version: 1
 category: 0
 class: lord
-mobile:
-  anchor: pascha
-  offset: 0
 history:
-  - precedence: 2
+  - mobile:
+      anchor: pascha
+      offset: 0
+    precedence: 2
     nature: sollemnitas
     color: albus
     period: tempus_paschale
     has_vigil_mass: false
 "#;
-    let feast = parse_feast_from_yaml("dominica_resurrectionis", Scope::Universal, yaml)
-        .expect("parse dominica_resurrectionis");
-    registry.insert(feast);
-    registry
-}
-
-fn setup_i18n(base_dir: &PathBuf) -> PathBuf {
-    let la_dir = base_dir.join("universale").join("i18n").join("la");
-    fs::create_dir_all(&la_dir).unwrap();
-    let content = "version: 1\nhistory:\n  - from: 1969\n    label: \"Dominica Resurrectionis\"\n";
-    fs::write(la_dir.join("dominica_resurrectionis.yaml"), content).unwrap();
-    base_dir.to_owned()
+    fs::write(temporale.join("dominica_resurrectionis.yaml"), yaml).unwrap();
+    let label = "version: 1\nhistory:\n  - from: 1969\n    label: \"Dominica Resurrectionis\"\n";
+    fs::write(la_dir.join("dominica_resurrectionis.yaml"), label).unwrap();
+    rite
 }
 
 // ─── Fixture (OnceLock) ───────────────────────────────────────────────────────
@@ -79,26 +78,22 @@ static FIXTURE: OnceLock<Fixture> = OnceLock::new();
 fn fixture() -> &'static Fixture {
     FIXTURE.get_or_init(|| {
         let base = tmp();
+        if base.exists() {
+            fs::remove_dir_all(&base).unwrap();
+        }
         let kald = base.join("test.kald");
         let lits_dir = base.join("lits");
-
         fs::create_dir_all(&lits_dir).unwrap();
 
-        let _i18n_root = setup_i18n(&base);
-        let registry = minimal_registry();
+        let rite = minimal_rite(&base);
+        let target = SourceId::generale();
+        let table = sync_feast_registry_lock(&rite, &base.join("feast_registry.lock"))
+            .expect("table des FeastID");
+        let registry = build_effective_registry(&rite, &target).expect("registre effectif");
+        let ids = table.ids_for(&registry).expect("FeastID de generale");
 
-        let kald_checksum = compile(
-            registry,
-            &kald,
-            0,
-            Some(I18nConfig {
-                i18n_root: &base,
-                scope_path: Some("universale"),
-                lits_dir: &lits_dir,
-            }),
-            &base.join("feast_registry.lock"),
-        )
-        .expect("compile doit réussir");
+        let kald_checksum = compile_effective_with_i18n(&rite, &target, &ids, &kald, 0, &lits_dir)
+            .expect("compilation effective");
 
         let kald_bytes = fs::read(&kald).expect("lecture .kald");
         let lits_bytes = fs::read(lits_dir.join("la.lits")).expect("lecture la.lits");

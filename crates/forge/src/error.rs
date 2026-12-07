@@ -13,7 +13,7 @@ pub enum ParseError {
     MalformedYaml(String),
     /// V1 — version != 1
     UnsupportedSchemaVersion(u32),
-    /// Champ `class` absent après merge — détecté avant le pipeline annuel.
+    /// Champ `class` absent après fusion — détecté avant le pipeline annuel.
     MissingClassAfterMerge { slug: String },
     /// Temporalité : date: ET mobile: simultanément
     AmbiguousTemporalityField { slug: String },
@@ -22,10 +22,6 @@ pub enum ParseError {
     /// Lot 2 — contrat v1 : `history: []` explicite (une clé absente est
     /// admise pour un delta de métadonnées racine, une liste vide jamais).
     EmptyFeastHistory { slug: String },
-    /// Lot 2 — parseur legacy : bloc racine `date`/`mobile` sans aucune
-    /// tranche `history`. La temporalité étant portée par les tranches, ce
-    /// delta ne peut plus être représenté ; rejet plutôt que perte silencieuse.
-    LegacyTemporalityWithoutHistory { slug: String },
     /// V4a — anchor=tempus_ordinarium + offset présent
     OffsetOnOrdinalAnchor { slug: String },
     /// V4a — anchor=tempus_ordinarium + ordinal absent
@@ -71,27 +67,6 @@ pub enum ParseError {
         slug: String,
         collides: String,
         anchor: String,
-    },
-    /// V-I1 — i18n/la/{slug}.yaml absent ou clé {from}.{field} manquante.
-    /// Fatale : chaque entrée history[] doit avoir un titre latin.
-    I18nMissingLatinKey {
-        slug: String,
-        from: u16,
-        field: String,
-    },
-    /// V-I2 — Clé orpheline dans un dictionnaire i18n.
-    I18nOrphanKey {
-        slug: String,
-        lang: String,
-        from: u16,
-        field: String,
-    },
-    /// V-I3 — Label i18n présent mais invalide.
-    I18nInvalidLabel {
-        slug: String,
-        lang: String,
-        from: u16,
-        reason: &'static str,
     },
     /// Lot 4 (D-3) — entrée d'un dictionnaire de source invalide : champ
     /// vide, entrée sans `label` ni `annotation`, `history` vide, version.
@@ -302,19 +277,6 @@ pub enum ForgeError {
         kald_path: std::path::PathBuf,
         reason: String,
     },
-    /// Chemin legacy (`allocate_feast_ids`) : fête sans catégorie legacy,
-    /// typiquement un registre effectif (`category: None`). Détecté avant
-    /// toute mutation ou écriture du lock.
-    LegacyCategoryMissing {
-        slug: String,
-    },
-    /// Chemin legacy (`allocate_feast_ids`) : fête sans `scope` legacy,
-    /// typiquement un registre effectif (`scope: None`). Détecté dans la même
-    /// pré-passe que `LegacyCategoryMissing`, avant toute mutation ou écriture
-    /// du lock.
-    LegacyScopeMissing {
-        slug: String,
-    },
     /// Composante de FeastID hors plage (`scope > 2`, `category > 3`,
     /// séquence hors `1..=4095`) : jamais tronquée.
     FeastIdComponentOutOfRange {
@@ -350,11 +312,11 @@ pub enum ForgeError {
         scope: u8,
         category: u8,
     },
-    /// Plus de variant_id disponibles (> 65 535 scopes — cas théorique).
+    /// Plus de variant_id disponibles (> 65 535 cibles — cas théorique).
     VariantIDExhausted,
     /// Fichier .lock illisible ou corrompu.
     LockFileMalformed(String),
-    /// Post-merge : champ obligatoire absent après fusion universale + override.
+    /// Champ obligatoire absent après fusion des sources.
     MissingResolvedField {
         feast_id: u16,
         year: u16,
