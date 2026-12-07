@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-07 22:58:03
+**Généré le:** 2026-12-08 00:27:19
 
 ## Racine du Workspace
 
