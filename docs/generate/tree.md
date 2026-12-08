@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-08 21:44:10
+**Généré le:** 2026-12-08 22:26:24
 
 ## Racine du Workspace
 
@@ -90,10 +90,9 @@
 ├── Cargo.lock
 ├── Cargo.toml
 ├── README.md
-├── lot6-A-revision.diff
 └── rust-toolchain.toml
 
-22 directories, 65 files
+22 directories, 64 files
 ```
 
 ## Documentation du projet

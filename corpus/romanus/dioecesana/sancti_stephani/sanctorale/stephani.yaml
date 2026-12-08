@@ -6,6 +6,7 @@ history:
       month: 12
       day: 26
     from: 1970
-    precedence: 4
-    nature: sollemnitas
+    # Solennité à Saint-Étienne, fête hors de la ville
+    precedence: 8
+    nature: festum
     color: rubeus

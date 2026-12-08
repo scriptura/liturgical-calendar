@@ -10,7 +10,7 @@ Chaque section sépare la **syntaxe** (ce que le fichier contient), la **validat
 | --- | --- | --- |
 | Contrat | §1 à §9 | formes et règles normatives |
 | Comportement implémenté | §1 à §9, rubriques « Sémantique » | effet actuel des valeurs du contrat |
-| Défauts connus | §10 | hors contrat |
+| Contrainte transitoire, permissivités et anomalies | §10 | hors contrat |
 
 Vocabulaire :
 
@@ -167,13 +167,23 @@ history:
 | --- | --- | --- | --- |
 | `version` | oui | `1` | version du schéma |
 | `category` | oui | `0`–`3` | compartiment du FeastID (§7) |
-| `class` | non | `lord`, `virgin`, `saint`, `proper` | départage à préséance égale |
+| `class` | non | identifiant de classe liturgique (§10.1) | départage à préséance égale |
 | `history` | non | liste non vide | données historisées |
 
 - Le slug vient du nom de fichier. Les clés `id`, `scope`, `date`, `mobile` sont rejetées à la racine.
 - `history: []` est une erreur. Une clé `history` absente est admise pour compléter, à la racine, une célébration introduite par une source moins spécifique de la chaîne.
 - `class` doit être déclarée au moins une fois dans la chaîne, et toutes ses déclarations pour un slug doivent être identiques dans tout le rite.
-- Ordre de priorité de `class` : `lord` > `virgin` > `saint` > `proper`.
+
+`class` qualifie le sujet de la célébration. À `precedence` égale, l'ordre de priorité est :
+
+| Rang | Sujet |
+| --- | --- |
+| 1 (prioritaire) | célébrations du Seigneur |
+| 2 | célébrations de la Vierge Marie |
+| 3 | célébrations des saints |
+| 4 | propres locaux (patron, titulaire, dédicace) |
+
+Le contrat ne fixe pas d'identifiants canoniques pour ces classes. Les valeurs `class` visibles dans les exemples reproduisent le corpus actuel (§10.1).
 
 ### 4.2 Entrée de `history`
 
@@ -452,6 +462,7 @@ history:
 
 - Chemin : `<source>/i18n/<locale>/<slug>.yaml`. Seuls les fichiers `.yaml` placés directement dans le répertoire de locale sont lus.
 - Un fichier vide est une erreur.
+- Pour `label` et `annotation`, `null` (ou `~`) équivaut à un champ absent. Une entrée où les deux sont absents ou `null` est une erreur.
 - Le nom de locale tient en 6 octets (`la`, `fr_FR`, `en_EN`).
 
 ### Validation
@@ -468,7 +479,8 @@ Les bornes i18n sont indépendantes des bornes de la célébration : aucune corr
 - Seules les sources des chaînes de la cible sont lues.
 - Les locales produites sont l'union des répertoires de ces sources, plus `la`.
 - `label` et `annotation` sont résolus séparément, année par année : la source la plus spécifique qui fournit le champ l'emporte.
-- Un champ absent hérite d'une **source** moins spécifique, jamais d'une période précédente.
+- Un champ absent ou `null` n'est ni une suppression ni un tombstone (marque de retrait) : il peut être hérité d'une **source** moins spécifique de la chaîne.
+- Aucune valeur n'est reprise d'une période précédente du même dictionnaire.
 - Sans label dans la locale, l'enregistrement latin complet est utilisé (`label` et `annotation`).
 - Avec un label dans la locale, l'annotation latine n'est jamais ajoutée.
 
@@ -503,12 +515,49 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 
 ## 10. Limitations et anomalies connues
 
-Cette section recense des limitations et anomalies d'implémentation identifiées, qui restent à traiter séparément. Elle décrit ce que la Forge fait actuellement. Aucun de ces comportements n'est une règle du contrat ni une fonctionnalité : un fichier ne doit pas s'y appuyer.
+Cette section recense des limitations et anomalies d'implémentation identifiées, qui restent à traiter séparément. Elle décrit ce que la Forge fait actuellement. Rien ici n'est une règle du contrat.
+
+| Rubrique | Conséquence pour le rédacteur |
+| --- | --- |
+| §10.1 Contrainte transitoire | **à respecter** : le corpus actuel ne compile pas autrement |
+| §10.2 Permissivités du parseur | **à ne pas utiliser** : forme acceptée, mais hors contrat |
+| §10.3 Autres anomalies | **à éviter** : le résultat est incorrect ou non garanti |
+
+### 10.1 Contrainte transitoire : vocabulaire de `class`
+
+- Le parseur ne reconnaît actuellement que les identifiants anglais ci-dessous ; toute autre valeur est une erreur.
+- Ce vocabulaire ne correspond pas à l'ubiquitous language (vocabulaire commun au domaine et au code) latin adopté par le projet.
+- Une normalisation coordonnée du code Rust et de tous les YAML est nécessaire.
+
+| Identifiant reconnu | Rang (§4.1) | Sujet |
+| --- | --- | --- |
+| `lord` | 1 | célébrations du Seigneur |
+| `virgin` | 2 | célébrations de la Vierge Marie |
+| `saint` | 3 | célébrations des saints |
+| `proper` | 4 | propres locaux |
+
+### 10.2 Permissivités du parseur
+
+**`color`** : les formes non canoniques suivantes sont acceptées sans erreur ni avertissement. La reconnaissance est exacte et sensible à la casse.
+
+| Forme acceptée | Résultat dans le `.kald` |
+| --- | --- |
+| `white` | `albus` |
+| `red` | `rubeus` |
+| `green` | `viridis` |
+| `purple`, `violet` | `violaceus` |
+| `rose` | `rosaceus` |
+| `black` | `niger` |
+| `gold`, `aureus` | `albus` |
+
+`gold` et `aureus` ne sont pas des synonymes de `albus` au parsing : la Forge les conserve comme une septième couleur interne, puis les écrit `albus` dans le `.kald`.
+
+**`mobile.anchor`** : l'ancre interne `tempus_ordinarium_post_epiphaniam` est acceptée dans une temporalité et placée.
+
+### 10.3 Autres anomalies
 
 | Saisie | Comportement observé |
 | --- | --- |
-| valeur de `color` absente de la liste du §4.4, mais reconnue par le parseur | compilation sans erreur |
-| `mobile.anchor: tempus_ordinarium_post_epiphaniam` (ancre interne) | acceptée et placée |
 | `mobile.anchor` inconnue dans une temporalité | aucune erreur ; la célébration n'est placée aucune année |
 | `ordinal: 1` | arrêt brutal en build de debug ; en release, placement à la date de `epiphania` |
 | transfert aboutissant au 29 février d'une année non bissextile | la célébration disparaît de cette année, sans erreur |
