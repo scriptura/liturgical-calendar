@@ -1714,6 +1714,54 @@ mod tests {
             }
         }
 
+        /// Une destination de transfert hors du calendrier n'est jamais drainée
+        /// des insertions en attente : `check_conservation` doit rejeter la
+        /// perte. Une destination négative (`as u16`) suit le même chemin.
+        #[test]
+        fn out_of_calendar_transfer_destination_is_rejected_by_conservation() {
+            let mobile = |offset| TransferTarget::Mobile {
+                anchor: "pascha".to_string(),
+                offset,
+            };
+            // `f` (4) est chassée par `p` (2) à la date (month, day).
+            let run = |month, day, target: TransferTarget| {
+                let mut f = feast("f", fixed(month, day), 4, Saint, Festum, 0);
+                f.history[0].transfers = vec![TransferDef {
+                    collides: vec!["p".to_string()],
+                    target,
+                }];
+                resolve(&registry(&[
+                    feast("p", fixed(month, day), 2, Lord, Sollemnitas, 0),
+                    f,
+                ]))
+            };
+
+            // Témoin : même montage, destination dans l'année.
+            let cal = run(12, 28, TransferTarget::Offset(2)).expect("destination valide");
+            assert_eq!(primary_at(&cal, doy(12, 30)), "f");
+
+            for (label, month, day, target) in [
+                ("offset après le 31/12", 12, 28, TransferTarget::Offset(10)),
+                ("offset avant le 01/01", 1, 3, TransferTarget::Offset(-10)),
+                ("mobile après le 31/12", 12, 28, mobile(365)),
+                ("mobile avant le 01/01", 12, 28, mobile(-365)),
+            ] {
+                match run(month, day, target) {
+                    Err(ForgeError::CelebrationCardinalityViolation {
+                        slug,
+                        origin_doy,
+                        occurrences: 0,
+                        ..
+                    }) => assert_eq!(
+                        (slug.as_str(), origin_doy),
+                        ("f", doy(month, day)),
+                        "{label}"
+                    ),
+                    other => panic!("{label} : {:?}", other.err()),
+                }
+            }
+        }
+
         // ── Lot 3d rev. — exception D1 (Dominica / Feria) ─────────────────────
 
         /// D1 positif : un `Dominica` ou une `Feria` de précédence < 6 évincé

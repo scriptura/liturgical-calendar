@@ -20,6 +20,9 @@ pub enum ParseError {
     /// Lot 2 — contrat v1 : `history: []` explicite (une clé absente est
     /// admise pour un delta de métadonnées racine, une liste vide jamais).
     EmptyFeastHistory { slug: String },
+    /// V4b — offset de temporalité mobile d'amplitude > 365 jours.
+    /// `offset` porte la valeur déclarée dans le YAML.
+    MobileOffsetOutOfRange { slug: String, offset: i32 },
     /// V4a — anchor=tempus_ordinarium + offset présent
     OffsetOnOrdinalAnchor { slug: String },
     /// V4a — anchor=tempus_ordinarium + ordinal absent

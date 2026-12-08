@@ -228,8 +228,11 @@ const PRIMITIVE_ANCHORS: &[&str] = &[
     "epiphania",
 ];
 
+/// V4b / V-T6 — amplitude maximale d'un offset en jours : un an (pseudo-DOY 0..=365).
+const MAX_DAY_OFFSET: u32 = 365;
+
 // ---------------------------------------------------------------------------
-// Parsing de la temporalité mobile (V4a + desucrage pentecostes)
+// Parsing de la temporalité mobile (V4a, V4b + desucrage pentecostes)
 // ---------------------------------------------------------------------------
 
 fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, ForgeError> {
@@ -262,6 +265,14 @@ fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, F
             .into());
         }
         let offset = m.offset.unwrap_or(0);
+        // V4b — borne sur la valeur déclarée, avant desugaring.
+        if offset.unsigned_abs() > MAX_DAY_OFFSET {
+            return Err(ParseError::MobileOffsetOutOfRange {
+                slug: slug.to_string(),
+                offset,
+            }
+            .into());
+        }
         // Desugaring pentecostes → pascha + 49
         let (anchor, offset) = if m.anchor == "pentecostes" {
             ("pascha".to_string(), offset + 49)
@@ -392,9 +403,6 @@ pub(crate) fn validate_field_combination(
 // Parsing transfers (V-T1..V-T6, desucrage pentecostes dans mobile)
 // ---------------------------------------------------------------------------
 
-/// V-T6 — amplitude maximale d'un offset de transfert : un an (pseudo-DOY 0..=365).
-const MAX_TRANSFER_OFFSET: u32 = 365;
-
 fn parse_transfers(
     slug: &str,
     from: u16,
@@ -439,7 +447,7 @@ fn parse_transfers(
         // V-T6 — borne sur la valeur déclarée, avant desugaring et avant toute
         // conversion en DOY (`as u16` en aval).
         if let Some(offset) = t.offset.or_else(|| t.mobile.as_ref().map(|m| m.offset))
-            && offset.unsigned_abs() > MAX_TRANSFER_OFFSET
+            && offset.unsigned_abs() > MAX_DAY_OFFSET
         {
             return Err(ParseError::TransferOffsetOutOfRange {
                 slug: slug.to_string(),
@@ -1781,6 +1789,40 @@ history:
                         ..
                     })) => assert_eq!(found, offset, "{target}"),
                     other => panic!("{target} : {other:?}"),
+                }
+            }
+        }
+    }
+
+    // --- V4b — amplitude de l'offset de temporalité mobile ---
+
+    fn parse_with_mobile(anchor: &str, offset: i32) -> Result<(), ForgeError> {
+        let yaml = format!(
+            "version: 1\ncategory: 1\nclass: lord\nhistory:\n  - mobile: {{ anchor: {anchor}, offset: {offset} }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n"
+        );
+        parse_source_feast("test_slug", &yaml).map(|_| ())
+    }
+
+    #[test]
+    fn mobile_offset_within_one_year_accepted() {
+        for anchor in ["pascha", "pentecostes"] {
+            for offset in [-365, 0, 365] {
+                parse_with_mobile(anchor, offset)
+                    .unwrap_or_else(|e| panic!("{anchor} {offset} : {e:?}"));
+            }
+        }
+    }
+
+    #[test]
+    fn mobile_offset_beyond_one_year_rejected() {
+        for anchor in ["pascha", "pentecostes"] {
+            for offset in [-366, 366, i32::MIN, i32::MAX] {
+                match parse_with_mobile(anchor, offset) {
+                    Err(ForgeError::Parse(ParseError::MobileOffsetOutOfRange {
+                        offset: found,
+                        ..
+                    })) => assert_eq!(found, offset, "{anchor}"),
+                    other => panic!("{anchor} {offset} : {other:?}"),
                 }
             }
         }
