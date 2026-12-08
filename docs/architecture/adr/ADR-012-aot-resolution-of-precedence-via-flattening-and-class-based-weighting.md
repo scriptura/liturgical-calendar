@@ -2,7 +2,6 @@
 
 **Statut** : Accepté
 **Date** : 2026-04-23
-**Auteurs** : Architecte Système / Gemini / Claude
 **Contexte** : Gestion des collisions liturgiques de même rang (Table des Préséances, Jalon 3)
 
 ## 1. Contexte et Problématique
