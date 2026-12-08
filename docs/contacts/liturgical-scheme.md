@@ -1,652 +1,517 @@
-# Liturgical Scheme — Contrat de Données Amont
+# Liturgical Scheme — Contrat de données YAML
 
-**Statut :** REFERENCE-HISTORIQUE ; auparavant "Canonique / Source de Vérité YAML", le statut est actuellement déprécié en attendant la mise à jour de la Forge "migration vers la composition explicite des propres", ce document possède tout de même un intérêt important dans la mesure où il donne le comportement historique de l'application ; à terme ce document sera mis à jour pour refléter l'implémentation.
-**Scope :** `liturgical-calendar-forge` — Étapes 1 (Rule Parsing) et 1bis (i18n Resolution)
-**Version :** 2.1.0
-**Date de révision :** 2026-01-01
+**Statut :** contrat opérationnel de la Forge (`kal-forge`).
+**Portée :** fichiers YAML d'un rite : composition, célébrations, dictionnaires i18n.
+**Hors portée :** ligne de commande, formats binaires `.kald` / `.lits`, runtime.
 
-## 0. Rôle de ce Document
+Chaque section sépare la **syntaxe** (ce que le fichier contient), la **validation** (ce que la Forge rejette) et la **sémantique** (ce que la valeur produit). La section 10 liste les comportements actuels qu'un rédacteur doit éviter.
 
-Ce document est le **contrat de données amont** de la Forge. Il définit exhaustivement le format YAML des fichiers corpus et des dictionnaires i18n. Toute entrée conforme à ce schéma peut être ingérée sans ambiguïté par le pipeline.
+Vocabulaire :
 
-**Flux de transformation :**
+| Terme | Définition |
+| --- | --- |
+| Source | Un propre du corpus, identifié par son chemin sous `corpus/<rite>/`. |
+| Cible | La source dont on compile le calendrier. |
+| Chaîne | Liste ordonnée des sources qui contribuent à une cible pour une année, de la plus générale à la plus spécifique. |
+| Registre effectif | Résultat de la fusion des chaînes d'une cible sur 1969–2399. |
+| Slug | Identifiant d'une célébration : nom du fichier sans extension. |
 
-```
-YAML corpus (version, category, date|mobile, history…)
-+ Dictionnaires i18n (la/, fr/, …)
-  → [Étape 1]    Rule Parsing + Validations V1–V6, V-T1–V-T5
-  → [Étape 1bis] i18n Resolution — corrélation YAML ↔ dicts, fallback latin AOT
-  → [Étapes 2–5] Canonicalization → Resolution → Materialization → Vespers pass
-  → [Étape 6]    Binary Packing
-      → .kald  (CalendarEntry 8 octets/slot — topologie pure, zéro chaîne)
-      → .lits  (labels indexés par FeastID + plage d'années)
-```
+Domaine temporel : années **1969 à 2399**, bornes incluses, granularité annuelle.
 
-**Invariants absolus :**
-
-- Toute entrée YAML est **validée à la compilation** (AOT). Aucune erreur de configuration n'atteint le runtime.
-- Le `slug` est la clé de déduplication humaine, **déduit du stem du nom de fichier** — jamais déclaré dans le corps YAML.
-- **Zéro champ textuel** dans les fichiers corpus. Les labels sont externalisés dans les dictionnaires i18n (§4).
-- Le `feast_registry.lock` et le `variant_registry.lock` sont versionnés — garantissent la stabilité des IDs inter-builds.
-- Tout échec de validation est **fatal** — la Forge n'émet aucun binaire partiel.
-
-## 1. Organisation du Corpus sur Disque
-
-### 1.1 Arborescence
+## 1. Organisation du corpus
 
 ```
 corpus/
-├── romanus/
-│   ├── feast_registry.lock
-│   ├── variant_registry.lock
-│   ├── generale/
-│   │   ├── i18n/
-│   │   │   ├── la/              ← langue source obligatoire
-│   │   │   └── fr/
-│   │   ├── temporale/           ← fêtes avec mobile:
-│   │   └── sanctorale/          ← fêtes avec date:
-│   │       ├── 01/
-│   │       └── …/12/
-│   ├── conferentiarum/
-│   │   └── galliae/             ← Propre de la France
-│   │       ├── i18n/
-│   │       ├── sanctorale/
-│   │       └── temporale/
-│   ├── dioecesana/              ← Propres des diocèses
-│   │   └── lugdunen/            ← Propre de Paris ; "lugdunen/" et pas "lugdunensis", on prend le raccourci d'usage en liturgie ; en minuscules et plus précisément en snack_case si besoin
-│   │       └── sanctorale/
-│   └── alia/                    ← Propres des communautés religieuses et autres instituts
-│       └── praedicatorum/
-│           └── sanctorale/
-└── ambrosianus/                 ← pas opérationnel, ce dossier est un placeholder
-    ├── feast_registry.lock
-    ├── variant_registry.lock
-    └── universale/
-        ├── i18n/
-        ├── temporale/
-        └── sanctorale/
+└── <rite>/                          ex. romanus
+    ├── feast_registry.lock          slug → FeastID (maintenu par la Forge)
+    ├── variant_registry.lock        cible → variant_id (maintenu par la Forge)
+    ├── generale/                    obligatoire
+    ├── conferentiarum/<source>/
+    ├── dioecesana/<source>/
+    └── alia/<source>/
+
+<source>/
+├── composition.yaml                 selon la catégorie (§2)
+├── temporale/**/*.yaml
+├── sanctorale/**/*.yaml
+└── i18n/<locale>/<slug>.yaml
 ```
 
-**Règles structurelles :**
+### Identifiants de source
 
-- Chaque rite est un **espace de nommage isolé** — slugs, FeastIDs et artefacts indépendants.
-- `temporale/` accueille les fêtes déclarées avec `mobile:`. `sanctorale/` accueille celles déclarées avec `date:`.
-- Un scope contenant un fichier `DRAFT` à sa racine est ignoré par `kal-forge` sauf option `-d`.
-- Les dictionnaires i18n sont **colocalisés par scope** : `{scope}/i18n/{lang}/{slug}.yaml`.
+| Forme | Exemple |
+| --- | --- |
+| `generale` | `generale` |
+| `conferentiarum/<nom>` | `conferentiarum/galliae` |
+| `dioecesana/<nom>` | `dioecesana/sancti_stephani` |
+| `alia/<nom>` | `alia/praedicatorum` |
 
-### 1.2 Dérivation du Scope depuis le Chemin
+`<nom>` et les slugs respectent `[a-z][a-z0-9_]*`. Tout sous-répertoire de `conferentiarum/`, `dioecesana/` et `alia/` est une source : un nom non conforme fait échouer la compilation de n'importe quelle cible.
 
-Le scope est déduit du chemin — il n'est pas déclaré dans le YAML.
+Les catégories de répertoire rangent les propres. Elles ne créent aucune relation entre eux : seul `composition.yaml` le fait.
 
-| Chemin                                             | Scope      | FeastID bits [15:14] |
-|----------------------------------------------------|------------|----------------------|
-| `corpus/{rite}/generale/**/{slug}.yaml`            | universal  | `00`                 |
-| `corpus/{rite}/conferentiarum/{ID}/**/{slug}.yaml` | national   | `01`                 |
-| `corpus/{rite}/dioecesana/{ID}/**/{slug}.yaml`     | diocesan   | `10`                 |
-| `corpus/{rite}/alia/{ID}/**/{slug}.yaml`           | diocesan   | `10`                 |
+### Fichiers de célébration
 
-### 1.3 Ordre d'Ingestion (INV-FORGE-1)
+- Lus récursivement sous `temporale/` et `sanctorale/`, extensions `.yaml` ou `.yml`.
+- Un fichier vide ou composé d'espaces est ignoré.
+- Un slug est unique dans une source, les deux répertoires confondus.
+- La répartition `temporale/` / `sanctorale/` est une convention de rangement, non vérifiée. Le caractère fixe ou mobile vient du contenu (§4).
 
-La Forge ingère dans l'ordre, tri lexicographique à chaque niveau :
+### Règles communes à tous les fichiers YAML
 
-```
-1. generale/temporale/
-2. generale/sanctorale/
-3. conferentiarum/{ID}/temporale/  sanctorale/   (tri lex sur ID)
-5. dioecesana/{ID}/temporale/     sanctorale/   (tri lex sur ID)
-6. alia/{ORDO}/temporale/      sanctorale/   (tri lex sur ID)
-```
+- `version: 1` est obligatoire.
+- Les schémas sont fermés : une clé inconnue est une erreur.
 
-Un répertoire absent est ignoré silencieusement.
+## 2. `composition.yaml`
 
-## 2. Format d'un Fichier Corpus
-
-### 2.1 Structure Générale
+### Syntaxe
 
 ```yaml
-version: 1          # Obligatoire
-category: <0–3>     # Sous-espace FeastID — bits [13:12]
-id: <u16>           # Optionnel — FeastID forcé (voir §2.2)
-
-# Exactement UN des deux blocs suivants :
-date:
-  month: <1–12>
-  day:   <1–31>
-mobile:
-  anchor:  <anchor_id>   # voir §3.2
-  offset:  <integer>     # interdit si anchor = tempus_ordinarium
-  ordinal: <1–34>        # exclusif à anchor: tempus_ordinarium
+# corpus/romanus/dioecesana/sancti_stephani/composition.yaml
+version: 1
 
 history:
-  - from: <year>         # défaut : 1969 si omis
-    to:   <year|~>       # null = indéfini (2399)
-    precedence: <1–13>   # Tabella dierum, YAML 1-based → interne 0-based
-    nature:    <string>  # voir §6.2
-    color:     <string>  # voir §6.3
-    period:    <string>  # optionnel — voir §6.4
-    has_vigil_mass: <bool> # optionnel, défaut false
-    transfers:           # optionnel, scoped à [from, to] — voir §2.4
-      - collides: <slug>
-        offset: <i32 ≠ 0>   # OU date: OU mobile: — mutuellement exclusifs
+  - from: 1970
+    include: conferentiarum/galliae
 ```
 
-> **Surcharge partielle :** un fichier de scope national/diocésain peut omettre `date`/`mobile` si la temporalité est héritée du scope universel.
+| Clé | Obligatoire | Type |
+| --- | --- | --- |
+| `version` | oui | `1` |
+| `history` | oui, non vide | liste de périodes |
+| `history[].from` | voir §3 | année |
+| `history[].to` | non | année |
+| `history[].include` | non | **un** identifiant de source (pas de liste) |
 
-### 2.2 Slug et `category`
+### Présence du fichier
 
-**Slug :** déduit du stem du nom de fichier (`path.file_stem()`). Syntaxe : `[a-z][a-z0-9_]*`. Un rename de fichier est un changement d'identité — il entraîne l'allocation d'un nouveau FeastID et la tombstonisation de l'ancien dans le lock.
+| Catégorie | `composition.yaml` | `include` |
+| --- | --- | --- |
+| `generale` | non lu | — |
+| `conferentiarum/` | facultatif ; absent = applicable de 1969 à 2399 | interdit |
+| `dioecesana/` | obligatoire | facultatif |
+| `alia/` | obligatoire | facultatif |
 
-```
-ioannis_pauli_ii.yaml  →  slug = "ioannis_pauli_ii"   ✓
-s_ioannis_pauli_ii.yaml                                ✗  encode le statut
-```
+### Validation
 
-**`category` — layout FeastID u16 :**
+- Les bornes suivent le modèle du §3.
+- `include: generale` est rejeté : le calendrier général est toujours présent.
+- Toute source référencée, dans n'importe quelle période, doit exister et être elle-même valide.
+- Pour chaque année : une source active ne peut pas inclure une source non applicable cette année-là.
+- Pour chaque année : les inclusions ne forment aucun cycle.
 
-```
- 15  14  13  12  11  ...  0
-┌───┬───┬───┬───┬─────────┐
-│ S   S │ C   C │Sequence │
-└───┴───┴───┴───┴─────────┘
-```
+### Sémantique
 
-| `category` | Usage conventionnel                    |
-|------------|----------------------------------------|
-| 0          | Temporal (Dominicales, Pâques, Avent…) |
-| 1          | Sanctoral universel                    |
-| 2          | Propres conférences/diocésains         |
-| 3          | Extensions futures                     |
+Pour une cible et une année :
 
-### 2.3 `history` — Tranches Temporelles
+1. `generale` est toujours en tête de chaîne.
+2. Si la cible n'a pas de période couvrant l'année, la chaîne est `[generale]`. Ce n'est pas une erreur.
+3. Sinon, les `include` actifs sont suivis de proche en proche, avec la même année à chaque niveau.
+4. Une période sans `include` rattache la source au seul général.
+
+Exemple pour `dioecesana/sancti_stephani` :
+
+| Années | Chaîne |
+| --- | --- |
+| 1969 | `generale` |
+| 1970–2399 | `generale` → `conferentiarum/galliae` → `dioecesana/sancti_stephani` |
+
+(`conferentiarum/galliae` n'a pas de `composition.yaml`.)
+
+## 3. Historiques : bornes `from` / `to`
+
+Le même modèle s'applique aux trois historiques : composition, célébration, dictionnaire i18n.
+
+| Cas | Valeur retenue |
+| --- | --- |
+| `from` absent, une seule entrée | 1969 |
+| `from` absent, plusieurs entrées | erreur |
+| `to` absent, une entrée suit | `from` suivant − 1 |
+| `to` absent, dernière entrée | 2399 |
+| `to` explicite | respecté |
+
+Validation :
+
+- `1969 ≤ from ≤ to ≤ 2399` ;
+- les `from` sont strictement croissants dans l'ordre du document ;
+- un `to` explicite supérieur ou égal au `from` suivant est un chevauchement, donc une erreur ;
+- les lacunes entre périodes sont autorisées.
+
+## 4. Célébrations
+
+Un fichier décrit ce qu'**une source** déclare pour un slug. La célébration compilée résulte de la fusion (§5).
+
+### 4.1 Racine
 
 ```yaml
+# corpus/romanus/generale/sanctorale/12/stephani.yaml
+version: 1
+category: 1
+class: saint
 history:
-  - from: 1969     # borne inférieure inclusive (défaut 1969)
-    to: 2013       # borne supérieure inclusive — null/~ = 2399
-    precedence: 12
-    nature: memoria
-    color: albus
-  - from: 2014
-    precedence: 10
-    nature: memoria
-    color: albus
+  - date:
+      month: 12
+      day: 26
+    precedence: 7
+    nature: festum
+    color: rubeus
 ```
 
-Les tranches doivent être **disjointes** (V2d). La Forge trie par `from` croissant avant traitement. Pour une année `y`, une seule entrée peut être active — zéro entrée active = fête absente (Padding Entry).
+| Clé | Obligatoire dans le fichier | Valeurs | Rôle |
+| --- | --- | --- | --- |
+| `version` | oui | `1` | version du schéma |
+| `category` | oui | `0`–`3` | compartiment du FeastID (§7) |
+| `class` | non | `lord`, `virgin`, `saint`, `proper` | départage à préséance égale |
+| `history` | non | liste non vide | données historisées |
 
-### 2.4 `transfers` — Résolution Déclarative des Collisions
+- Le slug vient du nom de fichier. Les clés `id`, `scope`, `date`, `mobile` sont rejetées à la racine.
+- `history: []` est une erreur. Une clé `history` absente est admise pour compléter, à la racine, une célébration introduite par une source moins spécifique de la chaîne.
+- `class` doit être déclarée au moins une fois dans la chaîne, et toutes ses déclarations pour un slug doivent être identiques dans tout le rite.
+- Ordre de priorité de `class` : `lord` > `virgin` > `saint` > `proper`.
 
-Optionnel, déclaré **à l'intérieur** d'une entrée `history[]` — actif uniquement pour sa plage `[from, to]`.
+### 4.2 Entrée de `history`
 
-```yaml
-history:
-  - from: 2008
-    precedence: 4
-    nature: sollemnitas
-    color: albus
-    transfers:
-      - collides: sacratissimi_cordis_iesu   # collision → offset rétrograde (anticipation)
-        offset: -1
-      - collides: dominica_in_palmis         # collision → cible fixe
-        date:
-          month: 3
-          day: 15
-      - collides: feria_ii_hebdomadae_sanctae  # collision → offset avant
-        offset: 2
-      - collides: nativitas_domini           # collision → cible mobile
-        mobile:
-          anchor: pascha
-          offset: -8
-```
+| Clé | Type | Après fusion |
+| --- | --- | --- |
+| `from`, `to` | année | §3 |
+| `date` **ou** `mobile` | bloc (§4.3) | obligatoire |
+| `precedence` | `1`–`13` | obligatoire |
+| `nature` | chaîne (§4.4) | obligatoire |
+| `color` | chaîne (§4.4) | obligatoire |
+| `period` | chaîne (§4.4) | facultatif |
+| `has_vigil_mass` | booléen | défaut `false` |
+| `transfers` | liste (§4.5) | défaut : liste vide |
 
-| Clé        | Type               | Sémantique                                                                                                                  |
-| ---------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `collides` | slug (String)      | Fête dont la présence sur le même DOY déclenche le transfert                                                                |
-| `offset`   | entier signé (i32) | Décalage algébrique en jours depuis le DOY de collision (positif = postposition, négatif = anticipation/report rétrograde). |
-| `date`     | `{month, day}`     | Date fixe de repli                                                                                                          |
-| `mobile`   | `{anchor, offset}` | Cible calculée depuis une ancre primitive — offset signé admis                                                              |
+Dans un fichier, tous ces champs hors bornes sont facultatifs : un champ absent ou `null` signifie **héritage**.
 
-`offset`, `date` et `mobile` sont mutuellement exclusifs (V-T1). `collides` doit référencer un slug du FeastRegistry (V-T2).
+### 4.3 Temporalité
 
-### 2.5 `has_vigil_mass`
+`date` et `mobile` sont exclusifs.
 
-Booléen optionnel (défaut `false`). Quand `true`, indique une **messe de vigile propre** — réservée aux Solennités (V-Vigilia). La Forge lève le bit `HAS_VIGILIA` sur la `CalendarEntry` du DOY et sur celle du DOY−1 (passe vespérale, Étape 5).
-
-
-## 3. Temporalité
-
-### 3.1 Dates Fixes
+**Date fixe**
 
 ```yaml
 date:
   month: 12
-  day: 25
+  day: 26
 ```
 
-Conversion en DOY 0-based : `MONTH_STARTS[month-1] + day - 1`.  
-Le 29 février produit `doy = 59`. Les années non-bissextiles, la Forge écrit une **Padding Entry** (`primary_id = 0`) — la fête n'est pas transférée.
+La date doit exister. Le 29 février est admis ; la célébration n'a pas d'occurrence les années non bissextiles.
 
-### 3.2 Dates Mobiles
+**Date mobile**
 
 ```yaml
+# corpus/romanus/generale/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml (extrait)
 mobile:
   anchor: pascha
-  offset: +39
+  offset: 60
 ```
 
-**Ancres disponibles :**
+| `anchor` | Point de référence |
+| --- | --- |
+| `pascha` | dimanche de Pâques |
+| `pentecostes` | équivaut à `pascha` + 49 |
+| `adventus` | premier dimanche de l'Avent (dimanche le plus proche du 30 novembre) |
+| `nativitas` | dimanche suivant le 25 décembre ; le 30 décembre si le 25 est un dimanche |
+| `epiphania` | premier dimanche strictement après le 6 janvier |
+| `epiphania_dominica` | dimanche compris entre le 2 et le 8 janvier |
+| `tempus_ordinarium` | dimanche du Temps Ordinaire désigné par `ordinal` |
 
-| `anchor_id`         | Champ requis | Définition                                             |
-|---------------------|--------------|--------------------------------------------------------|
-| `pascha`            | `offset`     | Dimanche de Pâques (algorithme Meeus/Jones/Butcher)    |
-| `adventus`          | `offset`     | Premier dimanche de l'Avent (∼ 30 novembre)            |
-| `pentecostes`       | `offset`     | Alias de `pascha + 49`                                 |
-| `nativitas`         | `offset`     | Dimanche dans l'Octave de Noël [Dec 26–31]             |
-| `epiphania`         | `offset`     | Premier dimanche strictement après le 6 janvier [7–13] |
-| `tempus_ordinarium` | `ordinal`    | N-ième dimanche du Temps Ordinaire (1–34)              |
+- `offset` : entier en jours, de −365 à +365 ; absent = 0. La borne porte sur la valeur écrite, avant conversion de `pentecostes`.
+- Une date calculée hors de l'année civile ne produit aucune occurrence cette année-là, sans erreur ni report sur l'année voisine.
 
-`tempus_ordinarium` utilise `ordinal` (pas `offset`). Les deux champs sont mutuellement exclusifs selon l'ancre (V4a). DOY : `DOY(adventus) − 7 × (35 − ordinal)`.
-
-**Fêtes mobiles standards :**
-
-| Fête                     | Ancre           | Offset |
-|--------------------------|-----------------|--------|
-| Dominica in Palmis       | `pascha`        | −7     |
-| Feria IV Cinerum         | `pascha`        | −46    |
-| Ascensio Domini          | `pascha`        | +39    |
-| Pentecostes              | `pascha`        | +49    |
-| Corpus Christi           | `pascha`        | +60    |
-| Sacratissimi Cordis Iesu | `pascha`        | +68    |
-| Sancta Familia           | `nativitas`     | 0      |
-| In Baptismate Domini     | `epiphania`     | 0      |
-
-## 4. Dictionnaires i18n
-
-### 4.1 Format d'un Fichier i18n
+**Dimanche du Temps Ordinaire**
 
 ```yaml
-# corpus/romanus/universale/i18n/la/dominica_ii_paschae.yaml
+# corpus/romanus/generale/temporale/dominica_x_per_annum.yaml
+version: 1
+category: 0
+class: lord
+history:
+  - mobile:
+      anchor: tempus_ordinarium
+      ordinal: 10
+    precedence: 6
+    nature: dominica
+    color: viridis
+```
+
+- `ordinal` est obligatoire avec `tempus_ordinarium` et interdit avec toute autre ancre.
+- `offset` est interdit avec `tempus_ordinarium`.
+- Domaine contrôlé : `1`–`34`. Voir §10 pour `1`.
+- Date : `epiphania` + 7 × (`ordinal` − 1) si elle précède le mercredi des Cendres ; sinon, 7 × (35 − `ordinal`) jours avant `adventus`.
+
+### 4.4 Valeurs admises
+
+**`precedence`** (table des jours liturgiques ; plus petit = prioritaire)
+
+| Valeur | Niveau |
+| --- | --- |
+| 1 | Triduum pascal |
+| 2 | Nativité, Épiphanie, Ascension, Pentecôte ; dimanches de l'Avent, du Carême et de Pâques ; mercredi des Cendres ; Semaine sainte ; octave de Pâques |
+| 3 | Solennités du Seigneur, de la Vierge et des saints du calendrier général ; commémoration des fidèles défunts |
+| 4 | Solennités propres |
+| 5 | Fêtes du Seigneur du calendrier général |
+| 6 | Dimanches du temps de Noël et du Temps Ordinaire |
+| 7 | Fêtes de la Vierge et des saints du calendrier général |
+| 8 | Fêtes propres |
+| 9 | Féries de l'Avent du 17 au 24 décembre ; octave de Noël ; féries de Carême |
+| 10 | Mémoires obligatoires du calendrier général |
+| 11 | Mémoires obligatoires propres |
+| 12 | Mémoires facultatives |
+| 13 | Autres féries |
+
+La valeur binaire est la valeur YAML − 1.
+
+**`nature`** : `sollemnitas`, `festum`, `dominica`, `memoria`, `commemoratio`, `feria`.
+
+**`color`**
+
+| Valeur | Alias admis |
+| --- | --- |
+| `albus` | `white` |
+| `rubeus` | `red` |
+| `viridis` | `green` |
+| `violaceus` | `purple`, `violet` |
+| `rosaceus` | `rose` |
+| `niger` | `black` |
+| `aureus` | `gold` (écrit `albus` dans le `.kald`) |
+
+Le corpus emploie les formes latines.
+
+**`period`** : `tempus_ordinarium`, `tempus_adventus`, `tempus_nativitatis`, `tempus_quadragesimae`, `triduum_paschale`, `tempus_paschale`, `dies_sancti`.
+
+La valeur est contrôlée mais n'a **aucun effet** sur le `.kald` : la période de chaque jour est calculée à partir de la date.
+
+**Combinaisons contrôlées** (dans une entrée, puis après fusion)
+
+- `nature: memoria` impose `precedence` 10, 11 ou 12.
+- `has_vigil_mass: true` impose `nature: sollemnitas`.
+
+**`has_vigil_mass`** marque la célébration comme dotée d'une messe de vigile propre. Le signal de vigile du jour précédent n'est posé que si la célébration est primaire et si les premières vêpres sont attribuées à ce jour.
+
+### 4.5 Transferts
+
+Un bloc `transfers` appartient à une entrée de `history` et ne vaut que pour sa période.
+
+```yaml
+# corpus/romanus/generale/sanctorale/06/in_nativitate_ioannis_baptistae.yaml
+version: 1
+category: 1
+class: saint
+history:
+  - date:
+      month: 6
+      day: 24
+    precedence: 3
+    nature: sollemnitas
+    color: albus
+    transfers:
+      - collides:
+          - sacratissimi_cordis_iesu
+        offset: -1
+```
+
+Cible mobile (entrée à partir de 2008) :
+
+```yaml
+# corpus/romanus/generale/sanctorale/03/ioseph_sponsi_beatae_mariae_virginis.yaml (extrait)
+transfers:
+  - collides:
+      - dominica_in_palmis_de_passione_domini
+      - feria_ii_hebdomadae_sanctae
+      - feria_iii_hebdomadae_sanctae
+      - feria_iv_hebdomadae_sanctae
+      - feria_v_hebdomadae_sanctae
+      - feria_vi_hebdomadae_sanctae
+      - sabbato_sancto
+      - dominica_resurrectionis
+    mobile:
+      anchor: pascha
+      offset: -8
+```
+
+**Syntaxe**
+
+| Clé | Valeurs |
+| --- | --- |
+| `collides` | un slug ou une liste de slugs |
+| `offset` | jours à partir de la date de collision |
+| `date` | `{month, day}` |
+| `mobile` | `{anchor, offset}`, `offset` obligatoire |
+
+**Validation**
+
+- Exactement une cible parmi `offset`, `date`, `mobile`.
+- `offset` direct non nul ; tout offset est compris entre −365 et +365.
+- `mobile.anchor` : `pascha`, `pentecostes`, `adventus`, `nativitas`, `epiphania`.
+- Un slug n'apparaît qu'une fois dans les `collides` d'une même entrée.
+- Chaque slug de `collides` doit appartenir au registre effectif de la cible compilée. Un fichier de `generale` ne peut donc pas référencer une célébration purement locale.
+
+**Sémantique**
+
+Une règle s'applique lorsque la célébration est évincée **et** que la célébration primaire du jour figure dans `collides`. Les règles sont consultées à la date naturelle, ou à une date postérieure désignée par une règle ; elles ne le sont ni pendant la recherche J+1 à J+7, ni après un report vers une date antérieure.
+
+- Sont transférées les célébrations évincées de `precedence` 1 à 6, hors natures `dominica` et `feria`. Ces deux natures, évincées à ces rangs, sont omises.
+- Les célébrations évincées de `precedence` 7 à 13 restent le même jour, en secondaires.
+- Avec une règle, la célébration est reportée à la cible, avant ou après la date de collision, et y entre de nouveau en concurrence.
+- Sans règle applicable, elle prend la première date, de J+1 à J+7, libre ou dont la célébration primaire est de rang inférieur. À défaut, la compilation échoue.
+
+## 5. Fusion et héritage
+
+La fusion porte sur chaque slug, année par année, le long de la chaîne.
+
+- **Existence :** la célébration existe une année donnée si au moins une source de la chaîne a une entrée active. Il n'existe aucun mécanisme de suppression.
+- **Fusion par champ :** la valeur retenue est celle de la source la plus spécifique qui la fournit.
+- **Blocs atomiques :** la temporalité (`date` ou `mobile`) et `transfers` sont remplacés en entier.
+- **Valeurs explicites :** `has_vigil_mass: false` et `transfers: []` remplacent une valeur héritée.
+- **Racine :** `class` est héritée et immuable.
+- **Introduction :** une source sans `history` ne peut qu'accompagner une source moins spécifique qui introduit le slug.
+- **Spécificité :** position dans la chaîne de la source active la plus spécifique, même si son entrée ne surcharge aucun champ.
+
+Surcharge partielle réelle : le propre de France redéfinit la temporalité (`pascha` + 63 au lieu de + 60) d'une célébration générale.
+
+```yaml
+# corpus/romanus/conferentiarum/galliae/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml (extrait)
+version: 1
+category: 0
+history:
+  - mobile:
+      anchor: pascha
+      offset: 63
+```
+
+Après fusion, chaque période active doit avoir : temporalité, `precedence`, `nature`, `color`, ainsi que `class` pour la célébration.
+
+## 6. Collisions rejetées à la compilation
+
+Les données peuvent être valides fichier par fichier et produire un conflit à la même date :
+
+| Situation | Résultat |
+| --- | --- |
+| deux célébrations de `precedence` 1 ou 2 | erreur |
+| deux célébrations de même `precedence` 3 ou 4, de même `class` et de même spécificité | erreur |
+| transfert sans date disponible | erreur |
+
+Dans les autres cas, l'ordre est : `precedence`, puis `class`, puis spécificité décroissante, puis slug.
+
+## 7. Identité : slug, `category`, FeastID
+
+L'identité d'une célébration est commune à toutes les cibles d'un rite. Elle est établie sur **toutes** les sources du rite, quelle que soit la cible compilée.
+
+```
+FeastID (16 bits)
+ 15 14 | 13 12 | 11 ........ 0
+ rang  | cat.  | séquence (1–4095)
+```
+
+| Bits « rang » | Source introductrice la moins spécifique |
+| --- | --- |
+| `0` | `generale` |
+| `1` | `conferentiarum/` |
+| `2` | `dioecesana/` ou `alia/` |
+
+Une source **introduit** un slug lorsqu'elle le déclare avec un `history`.
+
+Validation globale, appliquée à chaque fichier de célébration du rite :
+
+- schéma racine, `version`, `category`, `class` et forme de `history` ;
+- au moins une source introductrice par slug ;
+- même `category` pour toutes les introductrices du rang le plus bas ; les déclarations de rang supérieur ne la remplacent pas ;
+- `class` identique partout où elle est déclarée.
+
+Persistance dans `feast_registry.lock` :
+
+- un slug conserve son FeastID, quelle que soit l'évolution de ses sources ;
+- un slug retiré de tout le rite garde son identifiant réservé et le récupère s'il revient ;
+- renommer un fichier crée une nouvelle identité ;
+- changer la `category` d'un slug déjà enregistré est une erreur.
+
+`category` est un nombre de compartiment : la Forge ne lui attache aucune signification liturgique.
+
+## 8. Dictionnaires i18n
+
+### Syntaxe
+
+```yaml
+# corpus/romanus/generale/i18n/la/dominica_ii_paschae.yaml
 version: 1
 history:
-  - from: 1969        # optionnel — défaut : 1969
-    to: 2000          # optionnel — parsé pour lisibilité, non stocké
+  - from: 1969
     label: "Dominica II Paschæ"
-    annotation: "*In albis*"   # optionnel, Markdown admis
+    annotation: "*In albis*"
+    to: 2000
   - from: 2001
     label: "Dominica II Paschæ"
     annotation: "Seu de divina Misericordia, *In albis*"
 ```
 
-**Règles :**
-
-- `label` est obligatoire dans chaque bloc `history`.
-- `from` est optionnel si la fête n'a qu'une seule tranche (défaut 1969). Si absent et que la fête démarre après 1969, la Forge remappage automatiquement.
-- Si plusieurs tranches partagent le même label, seule la première doit le déclarer — la Forge propage le label vers les tranches suivantes sans entrée explicite.
-- `annotation` est facultatif. Si absent, l'Engine reçoit `annotation_offset = 0xFFFF_FFFF`.
-- Le formatage Markdown (`*italique*`) est transmis tel quel à l'UI cliente.
-
-### 4.2 Clé Composite Implicite
-
-L'identité d'un label est la clé `{slug}.{from}.label` — jamais déclarée, reconstruite par la Forge lors de la corrélation YAML ↔ dictionnaires.
-
-### 4.3 Hiérarchie et Fallback
-
-La Forge traverse les scopes dans l'ordre d'ingestion (§1.3). Pour chaque scope, elle charge `{scope}/i18n/{lang}/`. Les scopes plus spécifiques écrasent les universels (last-write-wins). Si une traduction est absente pour `lang=fr`, le label latin est injecté AOT dans le `.lits` français — l'Engine ne connaît pas de fallback.
-
-### 4.4 Exemple Complet — Thérèse de Lisieux
-
-```yaml
-# corpus/romanus/universale/sanctorale/10/teresiae_a_iesu_infante.yaml
-version: 1
-category: 1
-class: saint
-date:
-  month: 10
-  day: 1
-history:
-  - to: 1997
-    precedence: 10
-    nature: memoria
-    color: albus
-  - from: 1998 # Proclamation comme Docteur de l'Église, Lettres apostoliques Divini amoris scientia du 19 octobre 1997
-    precedence: 10
-    nature: memoria
-    color: albus
-```
-
-```yaml
-# corpus/romanus/universale/i18n/la/teresiae_a_iesu_infante.yaml
-version: 1
-history:
-  - from: 1969
-    label: "S. Teresiæ a Iesu Infante, virginis"
-  - from: 1998
-    label: "S. Teresiæ a Iesu Infante, virginis et Ecclesiæ doctoris"
-```
-
-```yaml
-# corpus/romanus/universale/i18n/fr_FR/teresiae_a_iesu_infante.yaml
-version: 1
-history:
-  - from: 1969
-    label: "Ste Thérèse de l'Enfant Jésus, vierge"
-  # On commente les deux dernières lignes du YAML :
-  #- from: 1998
-  #  label: "Ste Thérèse de l'Enfant Jésus, vierge et docteur de l'Église"
-  # 1998+ étant absent, la Forge injecte alors le label latin en fallback AOT
-```
-
-## 5. Hiérarchie et Scopes
-
-### 5.1 Scopes
-
-| Scope       | Description                   | Champ `region`            | Bits FeastID |
-|-------------|-------------------------------|---------------------------|--------------|
-| `generale`  | Proprium universale du rite   | —                         | `00`         |
-| `conferentiarum`  | Proprium national             | Code ISO 3166-1 (ex: `FR`) | `01`        |
-| `diocesan`  | Propre diocésain ou ordo      | Identifiant (ex: `PARIS`) | `10`         |
-| _(réservé)_ | Usage futur                   | —                         | `11`         |
-
-### 5.2 Fusion des Scopes
-
-Ordre de priorité croissante (le scope le plus local l'emporte) :
-
-```
-generale < conferentiarum < dioecesana < alia
-```
-
-Un fichier de scope local peut omettre `date`/`mobile` — la temporalité est héritée du scope universel. Les labels i18n du scope local écrasent les universels via le même mécanisme last-write-wins.
-
-### 5.3 CompilationTarget et Artefacts
-
-Chaque `CompilationTarget` = `rite × scope` produit un artefact autonome. La CLI `kal-forge` est le point d'entrée.
-
-**Nommage des artefacts (chemin aplati avec `_`) :**
-
-| Scope                       | `.kald`                               | `.lits`                             |
-|-----------------------------|---------------------------------------|-------------------------------------|
-| `romanus/generale`          | `romanus_generale.kald`               | `romanus_generale_la.lits`          |
-| `romanus/conferentiarum/ID` | `romanus_conferentiarum_galliae.kald` | `romanus_conferentiarum_FR_fr.lits` |
-| `ambrosianus/generale`      | `ambrosianus_generale.kald`           | `ambrosianus_generale_la.lits`      |
-
-## 6. Référentiel des Valeurs Admises
-
-### 6.1 `precedence` — Degrés Liturgiques
-
-Valeurs YAML : **1 à 13** (Tabella dierum, rangs I–XIII). La Forge normalise `precedence_yaml − 1 → interne [0–12]` au point Serde. Valeur plus faible = priorité plus haute.
-
-| YAML | Interne | Niveau canonique                                                                                                                                                                                           |
-|------|---------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| 1    | 0       | Triduum Sacrum                                                                                                                                                                                             |
-| 2    | 1       | Nativitas, Epiphania, Ascensio, Pentecostes, Dominicae Adventus, Quadragesimae, Paschales, Octava Paschae, Dominicae Adventus, Quadragesimae, Paschales, Feria IV Cinerum, Hebdomada Sancta                |
-| 3    | 2       | Sollemnitates Domini, BMV, Commemoratio omnium fidelium defunctorum, Sanctorum (Cal. Generali)                                                                                                             |
-| 4    | 3       | Sollemnitates propriae                                                                                                                                                                                     |
-| 5    | 4       | Festa Domini in Calendario Generali                                                                                                                                                                        |
-| 6    | 5       | Dominicae Temporis Nativitatis et per annum                                                                                                                                                                |
-| 7    | 6       | Festa BMV et Sanctorum in Calendario Generali                                                                                                                                                              |
-| 8    | 7       | Festa propria                                                                                                                                                                                              |
-| 9    | 8       | Feriae Adventus (17–24 Dec), Octava Nativitatis, Feriae Quadragesimae                                                                                                                                      |
-| 10   | 9       | Memoriae obligatoriae in Calendario Generali                                                                                                                                                               |
-| 11   | 10      | Memoriae obligatoriae propriae                                                                                                                                                                             |
-| 12   | 11      | Memoriae ad libitum                                                                                                                                                                                        |
-| 13   | 12      | Feriae Adventus (usque ad 16 Dec) ; Feriae Temporis Nativitatis (2 Ian – Sabbatum post Epiphaniam) ; Feriae Temporis Paschalis (Lunae post Octavam Paschae – Sabbatum ante Pentecosten) ; Feriae per annum |
-
-### 6.2 `nature` — Type Liturgique (bits flags [13:11])
-
-| Valeur YAML    | `Nature` Rust          | Valeur numérique |
-|----------------|------------------------|------------------|
-| `sollemnitas`  | `Nature::Sollemnitas`  | 0                |
-| `festum`       | `Nature::Festum`       | 1                |
-| `dominica`     | `Nature::Dominica`     | 2                |
-| `memoria`      | `Nature::Memoria`      | 3                |
-| `commemoratio` | `Nature::Commemoratio` | 4                |
-| `feria`        | `Nature::Feria`        | 5                |
-
-`natura: memoria` implique `precedence ∈ {12, 13}` (V-Natura-Memoria).
-
-### 6.3 `color` — Couleur Liturgique (bits flags [7:4])
-
-| Valeur YAML | `Color` Rust       | Valeur numérique | Usage canonique                          |
-|-------------|--------------------|------------------|------------------------------------------|
-| `albus`     | `Color::Albus`     | 0                | Fêtes du Seigneur, Vierge, Confesseurs   |
-| `rubeus`    | `Color::Rubeus`    | 1                | Passion, Apôtres, Martyrs, Pentecôte     |
-| `viridis`   | `Color::Viridis`   | 2                | Temps ordinaire                          |
-| `violaceus` | `Color::Violaceus` | 3                | Avent, Carême                            |
-| `rosaceus`  | `Color::Rosaceus`  | 4                | Gaudete (Avent III), Laetare (Carême IV) |
-| `niger`     | `Color::Niger`     | 5                | Messes des défunts                       |
-
-### 6.4 `period` — Saison Liturgique (bits flags [10:8], optionnel)
-
-| Valeur YAML            | `LiturgicalPeriod` Rust | Valeur numérique   |
-|------------------------|-------------------------|--------------------|
-| `tempus_ordinarium`    | `TempusOrdinarium`      | 0 (défaut calculé) |
-| `tempus_adventus`      | `TempusAdventus`        | 1                  |
-| `tempus_nativitatis`   | `TempusNativitatis`     | 2                  |
-| `tempus_quadragesimae` | `TempusQuadragesimae`   | 3                  |
-| `triduum_paschale`     | `TriduumPaschale`       | 4                  |
-| `tempus_paschale`      | `TempusPaschale`        | 5                  |
-| `dies_sancti`          | `DiesSancti`            | 6                  |
-
-Si omis, la Forge calcule la saison depuis les `SeasonBoundaries` de l'année (Étape 2).
-
-## 7. Mapping YAML ↔ `CalendarEntry`
-
-| Champ YAML                   | Destination binaire                    | Note                                      |
-|------------------------------|----------------------------------------|-------------------------------------------|
-| _(stem fichier)_             | —                                      | Slug → FeastID. Absent du `.kald`.        |
-| `id`                         | `CalendarEntry.primary_id` [off 0]     | Alloué par la Forge si absent.            |
-| `date` / `mobile`            | DOY 0-based (Étape 2)                  | Absent du `.kald` — implicite par offset. |
-| `transfers`                  | —                                      | Consommé à l'Étape 3 uniquement.          |
-| `history[].precedence`       | `flags` bits [3:0]                     | Valeur interne (YAML − 1).                |
-| `history[].color`            | `flags` bits [7:4]                     |                                           |
-| `history[].period`           | `flags` bits [10:8]                    | Calculé si absent.                        |
-| `history[].nature`           | `flags` bits [13:11]                   |                                           |
-| `history[].has_vigil_mass`   | `flags` bit 15 + bit 15 du DOY−1      | Reporté par la passe vespérale (Étape 5).  |
-| _(clé i18n implicite)_       | Fichier `.lits`                        | Absent du `.kald`.                        |
-| `scope`                      | FeastID bits [15:14]                   |                                           |
-| `category`                   | FeastID bits [13:12]                   |                                           |
-| —                            | `secondary_index` [off 2]              | Alimenté par l'Étape 4.                   |
-| —                            | `secondary_count` [off 6]              | Alimenté par l'Étape 3.                   |
-
-**Encodage `flags` :**
-
-```rust
-fn encode_flags(p: Precedence, c: Color, lp: LiturgicalPeriod, n: Nature) -> u16 {
-    (p as u16) | ((c as u16) << 4) | ((lp as u16) << 8) | ((n as u16) << 11)
-    // bits [15:14] = 0 (réservés hors vespers pass)
-}
-```
-
-## 8. Validations Forge
-
-Toute violation est fatale. Codes de validation par groupe :
-
-### Groupe A — Syntaxe YAML (V1)
-
-- **V1** — Syntaxe YAML valide, `version == 1`, exactement un de `{date, mobile}` présent.
-- Violations : `ParseError::MalformedYaml`, `UnsupportedSchemaVersion`, `MissingTemporalityField`, `AmbiguousTemporalityField`.
-
-### Groupe B — Unicité des Identifiants (V2)
-
-- **V2a** — Unicité des slugs par scope. → `RegistryError::DuplicateSlug`
-- **V2b** — Unicité des FeastIDs explicites. → `RegistryError::FeastIDConflict`
-- **V2c** — Capacité FeastID ≤ 4095 par `(scope, category)`. → `RegistryError::FeastIDExhausted`
-- **V2d** — Unicité temporelle dans `history[]` : au plus une entrée active par année. → `RegistryError::TemporalOverlap`
-
-### Groupe C — Intégrité des Dates (V3)
-
-- **V3a** — Cohérence `month`/`day` (dates fixes et cibles de transfert). → `ParseError::InvalidDate`
-- **V3b** — Plages `[from, to]` ⊆ [1969, 2399], `from ≤ to`. → `RegistryError::InvalidTemporalRange`
-
-### Groupe D — Domaines et Cycles (V4, V5, V6)
-
-- **V4** — Ancres connues, pas de cycle dans le graphe de dépendances. → `ParseError::UnknownAnchor`, `CircularDependency`
-- **V4a** — `offset` interdit si `anchor = tempus_ordinarium` ; `ordinal ∈ [1, 34]`. → `ParseError::OffsetOnOrdinalAnchor`, `MissingOrdinal`, `OrdinalOutOfRange`, `OrdinalOnNonOrdinalAnchor`
-- **V5** — `nature` ∈ valeurs admises (§6.2). → `RegistryError::UnknownNatureString`
-- **V-Natura-Memoria** — `nature = memoria` ⟹ `precedence_yaml ∈ {12, 13}`. → `ParseError::InvalidMemoriaPrecedence`
-- **V-Vigilia** — `has_vigil_mass = true` ⟹ `nature = sollemnitas`. → `ParseError::VigiliaNonSollemnitas`
-- **V6** — Stem fichier : `[a-z][a-z0-9_]*`. → `ParseError::InvalidSlugSyntax`
-- **V2-Bis** — `precedence_yaml ∈ [1, 13]`. → `ParseError::MalformedYaml`
-
-### Groupe E — Bloc `transfers` (V-T1–V-T5)
-
-- **V-T1** — Exactement une option parmi `offset`, `date`, `mobile`. → `ParseError::TransferAmbiguous`, `TransferEmpty`
-- **V-T2** — `collides` ∈ slugs du FeastRegistry. → `ParseError::UnknownCollidesTarget`
-- **V-T3** — `collides` unique au sein d'un même bloc `transfers`. → `ParseError::TransferDuplicateCollides`
-- **V-T4** — `offset` (direct) ≠ 0. → `ParseError::TransferOffsetIsZero`
-- **V-T5** — `mobile.anchor` ∈ ancres primitives (hors `tempus_ordinarium`). → `ParseError::TransferMobileInvalidAnchor`
-
-### Groupe F — i18n (V-I1, V-I2)
-
-- **V-I1** — Pour chaque `(slug, from)` du registry, `i18n/la/{slug}.yaml` doit contenir un bloc avec ce `from`. → `ParseError::I18nMissingLatinKey`
-- **V-I2** — Toute clé `from` d'un dictionnaire doit correspondre à un `from` du registry pour ce slug. → `ParseError::I18nOrphanKey`
-
-## 9. Exemples
-
-### 9.1 Fête Fixe — Nativité du Seigneur
-
-```yaml
-# corpus/romanus/universale/temporale/in_nativitate_domini.yaml
-version: 1
-category: 1
-class: lord
-date:
-  month: 12
-  day: 25
-history:
-  - precedence: 2
-    nature: sollemnitas
-    color: albus
-```
-
-```yaml
-# corpus/romanus/universale/i18n/la/in_nativitate_domini.yaml
-version: 1
-history:
-  - from: 1969
-    label: "In Nativitate Domini"
-```
-
-### 9.2 Fête Mobile — Ascension
-
-```yaml
-# corpus/romanus/universale/temporale/in_ascensione_domini.yaml
-version: 1
-category: 0
-class: lord
-mobile:
-  anchor: pascha
-  offset: 39
-history:
-  - precedence: 2
-    nature: sollemnitas
-    color: albus
-    period: tempus_paschale
-```
-
-### 9.3 Transfers Scoped — Saint Joseph
-
-```yaml
-# corpus/romanus/universale/sanctorale/03/ioseph_sponsi_beatae_mariae_virginis.yaml
-version: 1
-category: 1
-class: saint
-date:
-  month: 3
-  day: 19
-history:
-  - from: 1969
-    to: 2007
-    precedence: 3
-    nature: sollemnitas
-    color: albus
-    # Comportement standard par défaut : Incrémentation déterministe (J+1) gérée par le moteur
-    transfers:
-      # Semaine Sainte : déplacement post-Octave
-      - collides:
-          - dominica_in_palmis_de_passione_domini # Rameaux
-          - feria_ii_hebdomadae_sanctae # Lundi Saint
-          - feria_iii_hebdomadae_sanctae # Mardi Saint
-          - feria_iv_hebdomadae_sanctae # Mercredi Saint
-          - feria_v_hebdomadae_sanctae # Jeudi Saint
-          - feria_vi_hebdomadae_sanctae # Vendredi Saint
-          - sabbato_sancto # Samedi Saint
-          - dominica_resurrectionis # Dimanche de Pâques
-        mobile:
-          anchor: pascha
-          offset: 8
-  - from: 2008
-    precedence: 3
-    nature: sollemnitas
-    color: albus
-    transfers:
-      # Semaine Sainte : déplacement rétrograde
-      # Cible unique : Samedi avant les Rameaux (Easter - 8)
-      - collides:
-          - dominica_in_palmis_de_passione_domini # Rameaux
-          - feria_ii_hebdomadae_sanctae # Lundi Saint
-          - feria_iii_hebdomadae_sanctae # Mardi Saint
-          - feria_iv_hebdomadae_sanctae # Mercredi Saint
-          - feria_v_hebdomadae_sanctae # Jeudi Saint
-          - feria_vi_hebdomadae_sanctae # Vendredi Saint
-          - sabbato_sancto # Samedi Saint
-          - dominica_resurrectionis # Dimanche de Pâques
-        mobile:
-          anchor: pascha
-          offset: -8
-```
-
-### 9.4 Surcharge Nationale
-
-```yaml
-# nationalia/FR/sanctorale/nativitas_domini.yaml
-# date héritée du scope universel
-version: 1
-category: 0
-history:
-  - from: 1969
-    precedence: 1    # promue en rang I pour la France
-    nature: sollemnitas
-    color: albus
-```
-
-### 9.5 Dimanche du Temps Ordinaire
-
-```yaml
-# universale/temporale/dominica_x_per_annum.yaml
-version: 1
-category: 0
-class: lord
-mobile:
-  anchor: tempus_ordinarium
-  ordinal: 10
-history:
-  - precedence: 6
-    nature: dominica
-    color: viridis
-```
-
-## 10. Checklist de Conformité
-
-**Fichier YAML corpus**
-
-- [ ] `version: 1` présent
-- [ ] Placement correct : `temporale/` si `mobile:`, `sanctorale/` si `date:`
-- [ ] Stem fichier : `[a-z][a-z0-9_]*`, neutre (sans statut liturgique encodé)
-- [ ] Exactement un bloc `date:` ou `mobile:`
-- [ ] **Aucun champ textuel** (`title`, `label`, `name`…) dans aucun bloc `history[]`
-- [ ] Plages `[from, to]` disjointes, dans `[1969, 2399]`
-- [ ] `precedence ∈ [1, 13]`
-- [ ] Si `nature: memoria` : `precedence ∈ {12, 13}`
-- [ ] Si `has_vigil_mass: true` : `nature: sollemnitas`
-- [ ] `collides` dans `transfers` : slug existant dans le corpus
-
-**Dictionnaire i18n**
-
-- [ ] `version: 1` présent
-- [ ] `label` présent dans chaque bloc `history`
-- [ ] Un fichier `i18n/la/{slug}.yaml` existe pour chaque fichier YAML corpus soumis
-- [ ] Chaque `from` du dictionnaire correspond à un `from` du YAML corpus (pas de clé orpheline)
-- [ ] `from` peut être omis si la fête n'a qu'une seule tranche (la Forge remappage automatiquement)
-- [ ] Si plusieurs tranches partagent le même label, seule la première doit le déclarer
-- [ ] Les dictionnaires non-latins peuvent être partiels — le fallback est résolu AOT par la Forge
+| Clé | Obligatoire | Règle |
+| --- | --- | --- |
+| `version` | oui | `1` |
+| `history` | oui, non vide | bornes selon §3 |
+| `history[].label` | au moins `label` ou `annotation` | texte |
+| `history[].annotation` | idem | texte, transmis tel quel |
+
+- Chemin : `<source>/i18n/<locale>/<slug>.yaml`. Seuls les fichiers `.yaml` placés directement dans le répertoire de locale sont lus.
+- Un fichier vide est une erreur.
+- Le nom de locale tient en 6 octets (`la`, `fr_FR`, `en_EN`).
+
+### Validation
+
+- `label` : au moins 3 caractères, sans espace en début ni en fin, sans caractère de contrôle autre que la tabulation.
+- `annotation` : non vide.
+- Le slug d'un dictionnaire lu doit appartenir au registre effectif de la cible.
+- Un label **latin** doit exister dans la chaîne pour toute année où la célébration existe.
+
+Les bornes i18n sont indépendantes des bornes de la célébration : aucune correspondance entre les `from` n'est exigée.
+
+### Sémantique
+
+- Seules les sources des chaînes de la cible sont lues.
+- Les locales produites sont l'union des répertoires de ces sources, plus `la`.
+- `label` et `annotation` sont résolus séparément, année par année : la source la plus spécifique qui fournit le champ l'emporte.
+- Un champ absent hérite d'une **source** moins spécifique, jamais d'une période précédente.
+- Sans label dans la locale, l'enregistrement latin complet est utilisé (`label` et `annotation`).
+- Avec un label dans la locale, l'annotation latine n'est jamais ajoutée.
+
+Le repli est résolu à la compilation. Trois avertissements, non bloquants :
+
+| Avertissement | Cause |
+| --- | --- |
+| repli sur le latin | aucun label dans la locale |
+| annotation ignorée | annotation dans la locale sans label dans la locale |
+| entrée jamais active | période i18n sans année commune avec la célébration et sa chaîne |
+
+## 9. Liste de contrôle
+
+**Source**
+
+- [ ] Nom conforme à `[a-z][a-z0-9_]*`
+- [ ] `composition.yaml` présent pour `dioecesana/` et `alia/`
+
+**Célébration**
+
+- [ ] `version: 1`, `category` de 0 à 3
+- [ ] `class` déclarée par la source introductrice ou une autre source de la chaîne
+- [ ] Temporalité placée dans `history[]`
+- [ ] `from` explicite sur chaque entrée dès qu'il y en a plusieurs
+- [ ] Ancre orthographiée selon §4.3
+- [ ] Aucun texte affichable : il va dans `i18n/`
+
+**i18n**
+
+- [ ] Latin disponible pour toutes les années d'existence
+- [ ] Chaque entrée porte `label` ou `annotation`
+
+## 10. Comportements actuels à éviter
+
+La Forge accepte les saisies suivantes sans produire le résultat attendu. Elles ne font pas partie du contrat.
+
+| Saisie | Comportement observé |
+| --- | --- |
+| `mobile.anchor` inconnue dans une temporalité | aucune erreur ; la célébration n'est placée aucune année |
+| `ordinal: 1` | arrêt brutal en build de debug ; en release, placement à la date de `epiphania` |
+| transfert aboutissant au 29 février d'une année non bissextile | la célébration disparaît de cette année, sans erreur |
+| cible de transfert `mobile` située avant le 1er mars, année non bissextile | décalage d'un jour par rapport à la même expression en temporalité |
+| nom de locale de plus de 6 octets | code tronqué dans l'en-tête `.lits` (build release) |
