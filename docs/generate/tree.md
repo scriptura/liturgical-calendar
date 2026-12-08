@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-08 06:21:58
+**Généré le:** 2026-12-08 21:44:10
 
 ## Racine du Workspace
 
@@ -90,9 +90,10 @@
 ├── Cargo.lock
 ├── Cargo.toml
 ├── README.md
+├── lot6-A-revision.diff
 └── rust-toolchain.toml
 
-22 directories, 64 files
+22 directories, 65 files
 ```
 
 ## Documentation du projet
@@ -114,7 +115,7 @@
 │       ├── ADR-010-Boundary-Normalization.md
 │       ├── ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md
 │       └── ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md
-├── contacts
+├── contracts
 │   └── liturgical-scheme.md
 ├── generate
 │   └── tree.md

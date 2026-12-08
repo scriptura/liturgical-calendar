@@ -137,7 +137,7 @@ history:
     label: "Ss. Petri et Pauli, apostolorum"
 ```
 
-Schéma YAML : [`liturgical-scheme.md`](../../docs/contacts/liturgical-scheme.md).
+Schéma YAML : [`liturgical-scheme.md`](../../docs/contracts/liturgical-scheme.md).
 
 ## Stabilité des Identifiants
 

@@ -4,7 +4,13 @@
 **Portée :** fichiers YAML d'un rite : composition, célébrations, dictionnaires i18n.
 **Hors portée :** ligne de commande, formats binaires `.kald` / `.lits`, runtime.
 
-Chaque section sépare la **syntaxe** (ce que le fichier contient), la **validation** (ce que la Forge rejette) et la **sémantique** (ce que la valeur produit). La section 10 liste les comportements actuels qu'un rédacteur doit éviter.
+Chaque section sépare la **syntaxe** (ce que le fichier contient), la **validation** (ce que la Forge rejette) et la **sémantique** (ce que la valeur produit).
+
+| Niveau | Où | Portée |
+| --- | --- | --- |
+| Contrat | §1 à §9 | formes et règles normatives |
+| Comportement implémenté | §1 à §9, rubriques « Sémantique » | effet actuel des valeurs du contrat |
+| Défauts connus | §10 | hors contrat |
 
 Vocabulaire :
 
@@ -265,23 +271,13 @@ La valeur binaire est la valeur YAML − 1.
 
 **`nature`** : `sollemnitas`, `festum`, `dominica`, `memoria`, `commemoratio`, `feria`.
 
-**`color`**
-
-| Valeur | Alias admis |
-| --- | --- |
-| `albus` | `white` |
-| `rubeus` | `red` |
-| `viridis` | `green` |
-| `violaceus` | `purple`, `violet` |
-| `rosaceus` | `rose` |
-| `niger` | `black` |
-| `aureus` | `gold` (écrit `albus` dans le `.kald`) |
-
-Le corpus emploie les formes latines.
+**`color`** : `albus`, `rubeus`, `viridis`, `violaceus`, `rosaceus`, `niger`.
 
 **`period`** : `tempus_ordinarium`, `tempus_adventus`, `tempus_nativitatis`, `tempus_quadragesimae`, `triduum_paschale`, `tempus_paschale`, `dies_sancti`.
 
-La valeur est contrôlée mais n'a **aucun effet** sur le `.kald` : la période de chaque jour est calculée à partir de la date.
+Champ accepté et validé, actuellement **sans effet sur le résultat compilé** : une valeur hors de cette liste est une erreur ; une valeur valide ne modifie ni la résolution, ni le `.kald`, ni les `.lits`. La période écrite dans le `.kald` pour chaque jour est calculée à partir de la date.
+
+L'entrée de `history` qui porte `period` reste une entrée ordinaire au sens du §5.
 
 **Combinaisons contrôlées** (dans une entrée, puis après fusion)
 
@@ -352,7 +348,8 @@ transfers:
 
 Une règle s'applique lorsque la célébration est évincée **et** que la célébration primaire du jour figure dans `collides`. Les règles sont consultées à la date naturelle, ou à une date postérieure désignée par une règle ; elles ne le sont ni pendant la recherche J+1 à J+7, ni après un report vers une date antérieure.
 
-- Sont transférées les célébrations évincées de `precedence` 1 à 6, hors natures `dominica` et `feria`. Ces deux natures, évincées à ces rangs, sont omises.
+- Sont transférées les célébrations évincées de `precedence` 1 à 6, hors natures `dominica` et `feria`.
+- **Omission (règle D1) :** une célébration est omise lorsque les trois conditions sont réunies : `nature` `dominica` ou `feria` ; préséance interne strictement inférieure à 6, soit `precedence` 1 à 6 ; éviction lors d'une élection. Elle n'est alors ni transférée ni conservée en secondaire.
 - Les célébrations évincées de `precedence` 7 à 13 restent le même jour, en secondaires.
 - Avec une règle, la célébration est reportée à la cible, avant ou après la date de collision, et y entre de nouveau en concurrence.
 - Sans règle applicable, elle prend la première date, de J+1 à J+7, libre ou dont la célébration primaire est de rang inférieur. À défaut, la compilation échoue.
@@ -504,12 +501,14 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 - [ ] Latin disponible pour toutes les années d'existence
 - [ ] Chaque entrée porte `label` ou `annotation`
 
-## 10. Comportements actuels à éviter
+## 10. Limitations et anomalies connues
 
-La Forge accepte les saisies suivantes sans produire le résultat attendu. Elles ne font pas partie du contrat.
+Cette section recense des limitations et anomalies d'implémentation identifiées, qui restent à traiter séparément. Elle décrit ce que la Forge fait actuellement. Aucun de ces comportements n'est une règle du contrat ni une fonctionnalité : un fichier ne doit pas s'y appuyer.
 
 | Saisie | Comportement observé |
 | --- | --- |
+| valeur de `color` absente de la liste du §4.4, mais reconnue par le parseur | compilation sans erreur |
+| `mobile.anchor: tempus_ordinarium_post_epiphaniam` (ancre interne) | acceptée et placée |
 | `mobile.anchor` inconnue dans une temporalité | aucune erreur ; la célébration n'est placée aucune année |
 | `ordinal: 1` | arrêt brutal en build de debug ; en release, placement à la date de `epiphania` |
 | transfert aboutissant au 29 février d'une année non bissextile | la célébration disparaît de cette année, sans erreur |

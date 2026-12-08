@@ -1,4 +1,4 @@
-<img src=".github/assets/banner.webp" alt="Le Livre de Kells, folio 291v" width="1500" height="350" style="width: 100%">
+<img src=".github/assets/banner.webp" alt="Le Livre de Kells, folio 291v" width="1500" height="500" style="width: 100%">
 
 # Liturgical Calendar
 
@@ -205,7 +205,7 @@ liturgical-calendar/
 
 ## Guides
 
-- [`liturgical-scheme.md`](docs/contacts/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
+- [`liturgical-scheme.md`](docs/contracts/liturgical-scheme.md) — Contrat de données YAML (format corpus + i18n)
 - [`kal-forge-guide.md`](docs/guides/kal-forge-guide.md) — Mode d'emploi `kal-forge` et `kal-read`
 
 ## Couverture Temporelle
