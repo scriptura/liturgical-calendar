@@ -17,8 +17,6 @@ pub enum ParseError {
     MissingClassAfterMerge { slug: String },
     /// Temporalité : date: ET mobile: simultanément
     AmbiguousTemporalityField { slug: String },
-    /// Temporalité : ni date: ni mobile:
-    MissingTemporalityField { slug: String },
     /// Lot 2 — contrat v1 : `history: []` explicite (une clé absente est
     /// admise pour un delta de métadonnées racine, une liste vide jamais).
     EmptyFeastHistory { slug: String },
@@ -58,6 +56,13 @@ pub enum ParseError {
     },
     /// V-T4 — offset direct == 0 (valeur invalide)
     TransferOffsetZero {
+        slug: String,
+        collides: String,
+        offset: i32,
+    },
+    /// V-T6 — offset de transfert (direct ou mobile) d'amplitude > 365 jours.
+    /// `offset` porte la valeur déclarée dans le YAML.
+    TransferOffsetOutOfRange {
         slug: String,
         collides: String,
         offset: i32,
@@ -104,8 +109,6 @@ pub enum ParseError {
 
 #[derive(Debug)]
 pub enum RegistryError {
-    /// V2-Bis — precedence > 12
-    InvalidPrecedenceValue(u8),
     /// Classe liturgique inconnue (ADR-012)
     UnknownClassString(String),
     /// V5 — nature string inconnue (avec hint optionnel)
@@ -246,12 +249,6 @@ pub enum ForgeError {
         year: u16,
         count: usize,
     },
-    /// Passe 5 — Table finale incohérente après clôture transitive.
-    ResolutionIncomplete {
-        doy: u16,
-        year: u16,
-        detail: String,
-    },
 
     // ── Variants Session C (v5) ────────────────────────────────────────────
     /// Feast Registry saturé — plus de 65 535 fêtes distinctes dans le corpus.
@@ -326,12 +323,6 @@ pub enum ForgeError {
     /// Validation post-écriture `kal_validate_header` échouée.
     KaldValidationFailed {
         code: i32,
-    },
-    /// Un transfert rétrograde ou prévisionnel pointe en dehors du calendrier [0, 365].
-    TargetOutOfRange {
-        slug: String,
-        doy: i32,
-        year: u16,
     },
 }
 

@@ -389,8 +389,11 @@ pub(crate) fn validate_field_combination(
 }
 
 // ---------------------------------------------------------------------------
-// Parsing transfers (V-T1..V-T5, desucrage pentecostes dans mobile)
+// Parsing transfers (V-T1..V-T6, desucrage pentecostes dans mobile)
 // ---------------------------------------------------------------------------
+
+/// V-T6 — amplitude maximale d'un offset de transfert : un an (pseudo-DOY 0..=365).
+const MAX_TRANSFER_OFFSET: u32 = 365;
 
 fn parse_transfers(
     slug: &str,
@@ -431,6 +434,19 @@ fn parse_transfers(
                 .into());
             }
             _ => {}
+        }
+
+        // V-T6 — borne sur la valeur déclarée, avant desugaring et avant toute
+        // conversion en DOY (`as u16` en aval).
+        if let Some(offset) = t.offset.or_else(|| t.mobile.as_ref().map(|m| m.offset))
+            && offset.unsigned_abs() > MAX_TRANSFER_OFFSET
+        {
+            return Err(ParseError::TransferOffsetOutOfRange {
+                slug: slug.to_string(),
+                collides: t.collides.join(", "),
+                offset,
+            }
+            .into());
         }
 
         let target = if let Some(offset) = t.offset {
@@ -1723,5 +1739,50 @@ history:
                 ..
             }))
         ));
+    }
+
+    // --- V-T6 — amplitude des offsets de transfert ---
+
+    fn parse_with_transfer(target: &str) -> Result<(), ForgeError> {
+        let yaml = format!(
+            "version: 1\ncategory: 1\nclass: lord\nhistory:\n  - date: {{ month: 3, day: 19 }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n    transfers:\n      - collides: other_slug\n        {target}\n"
+        );
+        parse_source_feast("test_slug", &yaml).map(|_| ())
+    }
+
+    /// Les trois formes porteuses d'un offset : directe, ancre primitive, et
+    /// alias `pentecostes` (borne appliquée avant le desugaring `+ 49`).
+    fn offset_forms(offset: i32) -> [String; 3] {
+        [
+            format!("offset: {offset}"),
+            format!("mobile: {{ anchor: pascha, offset: {offset} }}"),
+            format!("mobile: {{ anchor: pentecostes, offset: {offset} }}"),
+        ]
+    }
+
+    #[test]
+    fn transfer_offset_within_one_year_accepted() {
+        for offset in [-365, -1, 1, 365] {
+            for target in offset_forms(offset) {
+                parse_with_transfer(&target).unwrap_or_else(|e| panic!("{target} : {e:?}"));
+            }
+        }
+    }
+
+    #[test]
+    fn transfer_offset_beyond_one_year_rejected() {
+        // 65_536 + 1 retombait sur un jour valide par troncature `as u16` ;
+        // les extrêmes `i32` débordaient au desugaring.
+        for offset in [-366, 366, -65_535, 65_537, i32::MIN, i32::MAX] {
+            for target in offset_forms(offset) {
+                match parse_with_transfer(&target) {
+                    Err(ForgeError::Parse(ParseError::TransferOffsetOutOfRange {
+                        offset: found,
+                        ..
+                    })) => assert_eq!(found, offset, "{target}"),
+                    other => panic!("{target} : {other:?}"),
+                }
+            }
+        }
     }
 }

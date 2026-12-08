@@ -1,4 +1,3 @@
-pub use crate::lock::FeastRegistryLock;
 use std::collections::BTreeMap;
 
 // ---------------------------------------------------------------------------
