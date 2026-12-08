@@ -424,6 +424,57 @@ fn missing_latin_label_fails_compilation() {
     assert!(!dir.join("t.kald").exists(), "aucun artefact partiel");
 }
 
+/// Date mobile hors de l'année civile (offset dans la borne V4b) : aucune
+/// erreur, aucune occurrence cette année-là, aucun report sur l'année voisine ;
+/// identité et labels conservés. L'ancre `nativitas` tombe entre le 26 et le
+/// 31/12 : `+ 30` sort toujours de l'année, `+ 3` seulement certaines années.
+#[test]
+fn mobile_date_outside_civil_year_is_not_placed_and_keeps_identity() {
+    let r = rite("outside_year");
+    for (slug, offset) in [("jamais", 30), ("parfois", 3)] {
+        r.write(
+            &format!("generale/temporale/{slug}.yaml"),
+            &format!(
+                "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - mobile: {{ anchor: nativitas, offset: {offset} }}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
+            ),
+        )
+        .i18n("generale", "la", slug, &format!("  - label: \"{slug}\"\n"));
+    }
+    let ids = r.ids("generale");
+    let registry = build_effective_registry(&r.root, &SourceId::generale()).unwrap();
+    for slug in ["jamais", "parfois"] {
+        assert!(registry.get(slug).is_some(), "{slug} : registre effectif");
+        assert!(ids.contains_key(slug), "{slug} : FeastID global");
+    }
+
+    let out = r.compile("generale", &ids, "g");
+
+    for year in 1969..=2399u16 {
+        let placed = feast_ids_of_year(&out.kald, year);
+        assert!(!placed.contains(&ids["jamais"]), "{year}");
+    }
+    // 2027 : ancre le 26/12, placée le 29/12. 2028 et 2029 : ancre les 31 et
+    // 30/12 — absente, y compris en janvier de l'année suivante.
+    assert!(feast_ids_of_year(&out.kald, 2027).contains(&ids["parfois"]));
+    for year in [2028, 2029] {
+        assert!(
+            !feast_ids_of_year(&out.kald, year).contains(&ids["parfois"]),
+            "{year}"
+        );
+    }
+
+    for bytes in out.lits.values() {
+        let lits = parse_lits(bytes);
+        for slug in ["jamais", "parfois"] {
+            assert_eq!(
+                lits.get(ids[slug], 2028).map(|(label, _)| label),
+                Some(slug),
+                "{slug} : label"
+            );
+        }
+    }
+}
+
 // ── Corpus réel (copie temporaire, lecture seule de l'original) ──────────────
 
 fn copy_tree(src: &Path, dst: &Path) {
