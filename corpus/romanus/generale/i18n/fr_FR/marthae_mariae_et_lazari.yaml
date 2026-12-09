@@ -2,5 +2,6 @@ version: 1
 history:
   - from: 1969
     label: "Ste Marthe"
-  - from: 2021 # Décret de la Congrégation pour le Culte Divin, 2 février 2021
+  - from: 2021
+    # Association avec Marie et Lazare, Décret de la Congrégation pour le Culte Divin, 26 janvier 2021 (Prot. N. 35/21)
     label: "Ste Marthe, Marie et St Lazare"

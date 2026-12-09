@@ -24,10 +24,10 @@ history:
         mobile:
           anchor: pascha
           offset: 8
-  - date:
+  - from: 2008
+    date:
       month: 3
       day: 19
-    from: 2008
     precedence: 3
     nature: sollemnitas
     color: albus

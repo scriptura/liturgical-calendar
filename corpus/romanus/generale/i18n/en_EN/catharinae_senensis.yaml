@@ -1,4 +1,7 @@
 version: 1
 history:
   - from: 1969
+    label: "St. Catherine of Siena, virgin"
+  - from: 1971
+    # Proclamation comme Docteur de l'Église par Paul VI le 4 octobre 1970, donc célébration effective à partir de 1971
     label: "St. Catherine of Siena, virgin and doctor of the Church"

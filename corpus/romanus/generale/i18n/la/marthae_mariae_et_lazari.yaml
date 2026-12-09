@@ -2,5 +2,6 @@ version: 1
 history:
   - from: 1969
     label: "S. Marthæ"
-  - from: 2021 # Décret de la Congrégation pour le Culte Divin, 2 février 2021
+  - from: 2021
+    # Association avec Marie et Lazare, Décret de la Congrégation pour le Culte Divin, 26 janvier 2021 (Prot. N. 35/21)
     label: "Ss. Marthæ, Mariæ et Lazari"

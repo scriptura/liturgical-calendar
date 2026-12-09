@@ -1,4 +1,7 @@
 version: 1
 history:
   - from: 1969
+    label: "S. Catharinæ Senensis, virginis"
+  - from: 1971
+    # Proclamation comme Docteur de l'Église par Paul VI le 4 octobre 1970, donc célébration effective à partir de 1971
     label: "S. Catharinæ Senensis, virginis et Ecclesiæ doctoris"

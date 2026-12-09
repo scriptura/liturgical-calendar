@@ -1,48 +1,63 @@
 # liturgical-calendar-forge
 
-Compilateur du calendrier liturgique catholique (Novus Ordo, 1969–2399).
+Compilateur du calendrier liturgique catholique (rite romain, Novus Ordo, 1969–2399).
 
-Ingère un corpus de fichiers YAML décrivant le droit liturgique (fêtes, préséances, transferts), calcule l'intégralité du calendrier sur 431 années, et produit deux artefacts binaires statiques consommés par [`liturgical-calendar-core`](https://crates.io/crates/liturgical-calendar-core) :
+La Forge lit un corpus de fichiers YAML qui décrivent le droit liturgique, résout la composition d'un propre explicitement choisi (la *cible*), calcule les 431 années et écrit deux familles d'artefacts binaires :
 
-- **`.kald`** — topologie calendaire : Feast Registry + Timeline + Secondary Pool
-- **`.lits`** — labels i18n indexés par FeastID et plage d'années, un fichier par langue
+- **`.kald`** — structure calendaire : Feast Registry, Timeline, Secondary Pool ;
+- **`.lits`** — libellés et annotations, un fichier par locale.
 
-## Philosophie
+Le `.kald` et les `.lits` d'une cible sont produits à partir de la même composition résolue. Les artefacts sont lus par [`liturgical-calendar-core`](../core), qui ne connaît ni le corpus, ni les sources, ni leur composition.
 
-Toute la complexité liturgique — calcul de Pâques, résolution des préséances, transferts de fêtes, fallback latin — est traitée **une fois pour toutes** à la compilation. L'Engine runtime ne connaît que des lectures d'offset. Une modification du corpus YAML (canonisation, nouvelle règle) se traduit par une recompilation Forge — jamais par une modification du code applicatif.
+## Rôle dans le workspace
 
-## CLI
+Toute la complexité liturgique est traitée ici, une fois, à la compilation : dates mobiles, composition des propres, fusion, préséances, transferts, repli i18n, identifiants. Une modification du corpus se traduit par une recompilation, jamais par une modification du code du runtime.
 
-### Installation
+La Forge dépend du Core pour les types binaires (`TimelineEntry`, `FeastEntry`) et pour valider le `.kald` qu'elle vient d'écrire.
 
-```bash
-cargo install --path ./crates/forge
-# ou depuis crates.io :
-cargo install liturgical-calendar-forge
-```
+## Binaires
 
-### `kal-forge` — Compilation
+### `kal-forge` — compilation
 
 ```bash
 # Calendrier général du rite romain
-kal-forge --target generale
+cargo run -p liturgical-calendar-forge --bin kal-forge -- --target generale
 
 # Plusieurs propres en une invocation (--target est répétable)
-kal-forge --target conferentiarum/galliae --target dioecesana/sancti_stephani
+cargo run -p liturgical-calendar-forge --bin kal-forge -- \
+    --target conferentiarum/galliae --target dioecesana/sancti_stephani
 ```
 
-| Court | Long       | Défaut        | Description                                  |
-| ----- | ---------- | ------------- | -------------------------------------------- |
-| `-r`  | `--rite`   | `romanus`     | Rite à compiler                              |
+| Court | Long       | Défaut        | Description                                      |
+| ----- | ---------- | ------------- | ------------------------------------------------ |
+| `-r`  | `--rite`   | `romanus`     | Rite à compiler                                  |
 | `-t`  | `--target` | _(requis)_    | Propre racine à compiler (`SourceId`), répétable |
-| `-c`  | `--corpus` | `./corpus`    | Racine du corpus YAML                        |
-| `-o`  | `--out`    | `./artifacts` | Répertoire de sortie                         |
+| `-c`  | `--corpus` | `./corpus`    | Racine du corpus YAML                            |
+| `-o`  | `--out`    | `./artifacts` | Répertoire de sortie                             |
 
-Un `SourceId` vaut `generale`, `conferentiarum/<slug>`, `dioecesana/<slug>` ou `alia/<slug>`. Aucune cible n'est déduite : seules les cibles listées sont compilées. La sélection est validée en entier avant tout effet de bord ; ensuite, l'échec d'une cible n'interrompt pas les autres et le code de retour est non nul.
+Un `SourceId` est le chemin relatif du propre sous `corpus/<rite>/` : `generale`, `conferentiarum/<slug>`, `dioecesana/<slug>` ou `alia/<slug>`.
 
-Chaque cible produit son `.kald` et un `.lits` par locale présente dans sa composition.
+Comportement :
 
-### `kal-read` — Inspection
+- **Aucune cible n'est déduite** : seules les cibles listées sont compilées. L'ordre de traitement est trié, indépendant de la ligne de commande.
+- **Sélection validée avant tout effet** : une cible invalide, dupliquée ou introuvable rejette l'invocation entière, avec toutes les erreurs de sélection rapportées ensemble.
+- **État global chargé une fois** : la table des FeastID du rite est synchronisée et persistée dans `feast_registry.lock`, puis partagée entre les cibles.
+- **Échec isolé** : l'échec d'une cible n'interrompt pas les suivantes ; les cibles en échec sont listées et le code de retour est `1`.
+- **Publication après réussite** : chaque cible est construite dans un répertoire de travail propre sous `--out`, supprimé ensuite ; les `.lits`, puis le `.kald`, ne sont déplacés vers `--out` qu'une fois la compilation réussie.
+- **Journal sur `stderr`** : `variant_id` de la cible, nombre de célébrations effectives, `build_id`, avertissements i18n, fichiers publiés.
+
+Nommage : `<rite>/<SourceId>` aplati avec `_` ; une locale s'ajoute en suffixe du `.lits`.
+
+| Cible                            | `.kald`                               | `.lits` (une par locale)                            |
+| -------------------------------- | ------------------------------------- | --------------------------------------------------- |
+| `romanus/generale`               | `romanus_generale.kald`               | `romanus_generale_la.lits`, `…_fr_FR.lits`, …       |
+| `romanus/conferentiarum/galliae` | `romanus_conferentiarum_galliae.kald` | `romanus_conferentiarum_galliae_la.lits`, …         |
+
+Les `.lits` d'une cible portent le `build_id` de son `.kald` (les 8 premiers octets du SHA-256) ; la Forge le vérifie après écriture.
+
+### `kal-read` — inspection
+
+Lit une journée dans un `.kald` (et ses libellés dans un `.lits` facultatif) pour contrôler un artefact.
 
 ```bash
 cargo run -q -p liturgical-calendar-forge --bin kal-read -- \
@@ -69,51 +84,80 @@ year=2026  doy=354
   annotation     : *Rorate cæli*
 ```
 
-Avec fêtes secondaires :
+`doy` est l'indice 0-based dans les 366 emplacements de l'année ; en année non bissextile, `doy = 59` est un emplacement de remplissage. Quand la journée porte des célébrations secondaires, elles sont listées à la suite :
+
+```bash
+… --year 2025 --doy 160
+```
 
 ```
+  …
+  secondary      : 1 entrée(s) (offset=106)
+  …
+  label          : Beatæ Mariæ Virginis Ecclesiæ Matris
+
   Célébrations secondaires :
 
-    [0] registry_index=115
-    feast_id       : 0x1006
-    flags          : 0x1809
-    precedence     : MemoriaeObligatoriaGenerales (9)
-    color          : Albus (0)
-    period         : TempusOrdinarium (0)
-    nature         : Memoria (3)
-    has_vigil_mass : false
-    label          : S. Aloisii Gonzaga, religiosi
+    [0] registry_index=108
+    feast_id       : 0x1044
+    …
+    label          : S. Ephræm, diaconi et Ecclesiæ doctoris
 ```
 
 ## Pipeline de compilation
 
 ```
 corpus/<rite>/
-  ↓ Identité      scan global de toutes les sources → table des FeastID (feast_registry.lock)
-  ↓ Composition   graphe temporel de la cible (composition.yaml) → époques
+  ↓ Identité      inventaire de toutes les sources → table globale des FeastID
+  ↓ Composition   graphe de la cible (composition.yaml) → époques de chaîne constante
   ↓ Registre      fusion des sources par célébration, puis par champ → registre effectif
-  ↓ i18n          dictionnaires des mêmes époques, fallback latin résolu à la compilation
-  ↓ Étapes 3–5a   Canonicalization → Resolution (toutes les années, 431×)
-  ↓ Étape 5b      Pass 1 AOT — Feast Registry (invariants, déduplication globale)
-  ↓ Étape 5c      Pass 2 AOT — Timeline + Secondary Pool, puis vêpres (occurrence_flags)
-  ↓ Étape 6       Binary Packing — .kald + .lits par locale
+  ↓ i18n          dictionnaires des mêmes époques ; latin obligatoire, repli résolu ici
+  ↓ Étapes 3–5a   Canonicalization → Resolution, pour chacune des 431 années
+  ↓ Étape 5b      Pass 1 — Feast Registry (invariants, déduplication)
+  ↓ Étape 5c      Pass 2 — Timeline + Secondary Pool, puis vêpres
+  ↓ Étape 6       Binary Packing — .kald, puis un .lits par locale
 ```
 
-La séparation en deux passes AOT est structurelle : le Feast Registry doit être complet avant que la Timeline puisse être générée (chaque `TimelineEntry` référence un `registry_index`). Les invariants d'une fête (couleur, nature, préséance) ne sont sérialisés qu'une fois quelle que soit la durée de sa présence dans le corpus.
+- **Identité.** Les FeastID sont communes à toutes les cibles d'un rite : elles sont établies à partir de toutes les sources de `corpus/<rite>/`, indépendamment de la cible et de l'année.
+- **Composition.** Pour une cible et une année, la chaîne va du général au plus spécifique. Une *époque* est un intervalle maximal d'années à chaîne identique.
+- **Un seul chemin pour `.kald` et `.lits`.** Les époques qui construisent le registre effectif sélectionnent aussi les sources i18n. Il n'existe pas de découverte de sources propre aux libellés.
+- **Deux passes AOT.** Le Feast Registry doit être complet avant la génération de la Timeline : chaque `TimelineEntry` référence un `registry_index`. Les invariants d'une fête (couleur, nature, préséance) ne sont sérialisés qu'une fois.
+- **Fatal par cible.** Toute violation de validation interrompt la compilation de la cible concernée ; ses artefacts ne sont publiés qu'après une compilation réussie.
 
-Toute violation de validation est **fatale** pour la cible concernée : ses artefacts sont construits dans un répertoire de travail isolé et ne sont publiés qu'après une compilation réussie.
+### Trois notions distinctes
 
-## Corpus
+| Notion                | Question                                       | Où                                           |
+| --------------------- | ---------------------------------------------- | -------------------------------------------- |
+| Ordre de composition  | quelles sources contribuent, dans quel ordre ? | `composition`                                |
+| Fusion                | quelle valeur retenir pour un champ ?          | `effective` : source la plus spécifique, par célébration puis par champ ; l'absence d'un champ signifie héritage |
+| Préséance liturgique  | quelle célébration l'emporte un jour donné ?   | `resolution` : `precedence`, puis `class`, puis spécificité, puis slug |
+
+## Corpus et composition
 
 ```
 corpus/<rite>/
-  generale/                 calendrier général, toujours présent
+  generale/                 calendrier général, toujours présent implicitement
   conferentiarum/<slug>/    propres de conférence
   dioecesana/<slug>/        propres diocésains
-  alia/<slug>/              autres propres
+  alia/<slug>/              propres particuliers
 ```
 
-Chaque source contient `temporale/`, `sanctorale/` et `i18n/<locale>/`. Le slug d'une célébration est le nom de son fichier. Les propres `dioecesana/` et `alia/` déclarent un `composition.yaml`, qui peut inclure un propre par période.
+Chaque source contient `temporale/`, `sanctorale/` et `i18n/<locale>/`. Le slug d'une célébration est le nom de son fichier.
+
+`composition.yaml`, à la racine du propre, est exigé pour `dioecesana/` et `alia/` ; `conferentiarum/` l'accepte (périodes d'applicabilité, sans `include`). Chaque période peut inclure au plus un propre intermédiaire :
+
+```yaml
+# corpus/romanus/dioecesana/sancti_stephani/composition.yaml
+version: 1
+
+history:
+  - from: 1970
+    include: conferentiarum/galliae
+```
+
+Toute la chaîne est évaluée pour une même année de compilation ; une source non encore applicable ne contribue pas (ici, avant 1970, la cible retombe sur le général).
+
+Exemple de célébration et de son libellé latin :
 
 ```yaml
 # corpus/romanus/generale/sanctorale/06/petri_et_pauli.yaml
@@ -137,29 +181,47 @@ history:
     label: "Ss. Petri et Pauli, apostolorum"
 ```
 
-Schéma YAML : [`liturgical-scheme.md`](../../docs/contracts/liturgical-scheme.md).
+Le contrat complet (syntaxe, valeurs admises, historiques, transferts, fusion, collisions, i18n) est dans [`docs/contracts/liturgical-scheme.md`](../../docs/contracts/liturgical-scheme.md).
 
-## Stabilité des Identifiants
+## Identifiants stables
 
-Deux fichiers lock versionnés garantissent la stabilité des FeastIDs et variant_ids entre compilations :
+Deux fichiers versionnés fixent les identifiants entre compilations :
 
 ```
-corpus/{rite}/feast_registry.lock     — FeastID par slug, unique pour tout le rite
-corpus/{rite}/variant_registry.lock   — variant_id par cible (<rite>/<SourceId>)
+corpus/<rite>/feast_registry.lock     FeastID par slug, unique pour tout le rite
+corpus/<rite>/variant_registry.lock   variant_id par cible (<rite>/<SourceId>)
 ```
 
-Un slug retiré de toutes les sources est **tombstoné** — son ID ne sera jamais réalloué à un autre slug ; il le récupère s'il réapparaît.
+- Un slug retiré de toutes les sources est tombstoné (`[[tombstones]]`) : son ID n'est jamais réalloué à un autre slug, et il le retrouve s'il réapparaît.
+- Un `variant_id` est alloué à la première compilation d'une cible puis persisté ; une clé historique reste une réservation.
+- `feast_registry.lock` n'est écrit qu'en cas de succès de la synchronisation.
 
-## Artefacts Produits
+## i18n
 
-Nommage : `<rite>/<SourceId>` aplati avec `_` comme séparateur.
+- Le latin est obligatoire pour toute période structurelle ; son absence est une erreur.
+- Les autres locales se rabattent sur le latin à la compilation ; le runtime ne recherche aucune traduction.
+- Le repli latin, l'annotation ignorée et l'entrée inactive sont signalés par des avertissements sur `stderr`, dans un ordre déterministe.
+- Le `.lits` d'une locale couvre tout le registre effectif de la cible.
 
-| Cible                            | `.kald`                               | `.lits`                                       |
-| -------------------------------- | ------------------------------------- | --------------------------------------------- |
-| `romanus/generale`               | `romanus_generale.kald`               | `romanus_generale_la.lits`                    |
-| `romanus/conferentiarum/galliae` | `romanus_conferentiarum_galliae.kald` | `romanus_conferentiarum_galliae_fr_FR.lits`   |
+## Organisation du code
 
-## Utilisation Programmatique
+| Module                     | Responsabilité                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------ |
+| `composition`              | `SourceId`, `composition.yaml`, chaîne de sources par année, époques                 |
+| `ingestion`, `parsing`     | chargement d'une source, contrat YAML                                                 |
+| `effective`                | registre effectif : fusion par célébration puis par champ, spécificité par segment   |
+| `identity`, `lock`         | inventaire global, FeastID, `feast_registry.lock`                                    |
+| `variant_lock`             | `variant_registry.lock`                                                              |
+| `i18n`, `lits_writer`      | résolution des libellés (repli latin) ; sérialisation `.lits` (interne au crate)     |
+| `canonicalization`         | calendrier d'une année : Pâques, bornes des temps, ancres                            |
+| `resolution`               | résolution des conflits en cinq passes, transferts                                   |
+| `materialization`          | Feast Registry, Timeline, Secondary Pool, vêpres                                     |
+| `packing`                  | sérialisation `.kald`, validation par le Core après écriture                         |
+| `registry`, `error`        | types du registre ; erreurs                                                          |
+
+## Utilisation programmatique
+
+`compile_effective_with_i18n` est l'unique point d'entrée de compilation de la bibliothèque. Les verrous ne sont ni lus ni écrits par cette fonction : la table des FeastID et le `variant_id` viennent de l'appelant. L'API est celle d'un projet en cours de développement : ne la considérez pas comme stable.
 
 ```rust
 use std::path::Path;
@@ -199,10 +261,18 @@ fn main() -> Result<(), ForgeError> {
 }
 ```
 
+## Tests
+
+```bash
+cargo test -p liturgical-calendar-forge
+```
+
+Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la plage complète 1969–2399 (`full_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
+
 ## Dépendances
 
-- [`liturgical-calendar-core`](https://crates.io/crates/liturgical-calendar-core) — types `TimelineEntry`, `FeastEntry`, validation header
-- `serde` + `serde_yml` — désérialisation YAML
+- [`liturgical-calendar-core`](../core) — types binaires et validation du `.kald`
+- `serde`, `serde_yml` — lecture du YAML
+- `toml` — fichiers lock
 - `sha2` — SHA-256 du payload `.kald`
-- `toml` — lecture/écriture des fichiers lock
-- `clap` — interface CLI
+- `clap` — interface en ligne de commande
