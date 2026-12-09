@@ -1,73 +1,144 @@
 # ADR-012 — Résolution AOT de la Préséance via Aplatissement (Flattening) et Pondération par Classe
 
 **Statut** : Accepté
-**Date** : 2026-04-23
-**Contexte** : Gestion des collisions liturgiques de même rang (Table des Préséances, Jalon 3)
+**Date** : 2026-04-23, révisé le 2026-12-09
+**Contexte** : Départage des célébrations de même préséance
 
-## 1. Contexte et Problématique
+## 1. Contexte
 
-La _Table des préséances des jours liturgiques_ définit 13 rangs de priorité. Cependant, plusieurs célébrations peuvent occuper le même rang (notamment le **Rang 3** : Solennités du Seigneur, de la Vierge et des Saints). En cas d'occurrence simultanée sur le même jour civil (ex: 29 juin 1973), une règle de bris d'égalité s'applique : **Seigneur > Vierge > Saints**.
+La table des jours liturgiques ordonne les célébrations selon 13 niveaux de préséance. Plusieurs célébrations peuvent partager un niveau et tomber le même jour. La préséance seule ne les ordonne pas.
 
-L'architecture actuelle de l'Engine (`liturgical-calendar-core`) est conçue pour être "logic-less" et performante (O(1)). Toute logique conditionnelle complexe lors de la sélection de la fête à afficher (Runtime) constituerait une violation du modèle DOD (Data-Oriented Design) et introduirait des branchements CPU inutiles.
+Exemple : en 1973, le Sacré-Cœur et les saints Pierre et Paul tombent le 29 juin, tous deux en `precedence: 3`. La célébration du Seigneur l'emporte ; celle des saints est transférée.
 
-## 2. Décision Architecturale
+La table fait intervenir le sujet de la célébration : le Seigneur, la Vierge Marie, les saints, un propre local. Cette information est une donnée du corpus. Elle ne se déduit ni de la préséance, ni du slug, ni du FeastID.
 
-Le moteur de résolution n'utilisera plus seulement le rang numérique, mais un poids de tri composite calculé lors de la phase de `parsing`. L'intégralité de la logique de résolution de ces conflits s'oppère côté **Forge (AOT)**. 
+La Forge compile les calendriers avant leur lecture (AOT, _ahead of time_). Le Core lit des jours déjà résolus.
 
-### 2.1 Enrichissement du Schéma YAML
+## 2. Décision
 
-Le champ `class` devient **obligatoire** dans le corpus universel pour lever toute ambiguïté sémantique.
+À préséance égale, les célébrations sont départagées par leur classe. La Forge applique ce départage à la compilation ; la classe n'est pas transmise au Core.
 
-- **Valeurs admises** : `lord` (poids 0), `virgin` (poids 1), `saint` (poids 2), `proper` (poids 3).
-- **Contrainte** : Le défaut silencieux est proscrit pour garantir la fiabilité du pipeline.
+### 2.1 Donnée d'entrée : `class`
 
-### 2.2 Mécanique de Flattening (Forge-only)
+| `class` | Variante Rust | Poids | Sujet |
+| --- | --- | --- | --- |
+| `dominus` | `Dominus` | 0 | célébrations du Seigneur |
+| `virgo` | `Virgo` | 1 | célébrations de la Vierge Marie |
+| `sanctus` | `Sanctus` | 2 | célébrations des saints |
+| `proprium` | `Proprium` | 3 | propres locaux (patron, titulaire, dédicace) |
 
-La Forge utilise une structure de comparaison interne, la `ResolutionKey`, pour trier les candidats d'un même jour. Ce poids est codé sur **6 bits** :
+Le plus petit poids est prioritaire : `dominus` > `virgo` > `sanctus` > `proprium`. L'ensemble est fermé et la reconnaissance exacte : toute autre valeur est une erreur.
 
-| Bits    | Usage                       | Plage           |
-| :------ | :-------------------------- | :-------------- |
-| **5:2** | Préséance Interne (0-based) | 0 à 15 (4 bits) |
-| **1:0** | Classe (Nature du sujet)    | 0 à 3 (2 bits)  |
+`class` est une propriété de la célébration, non historisée :
 
-Le calcul du `sort_weight` est défini par :  
-`sort_weight = (internal_precedence << 2) | class_weight`
+- elle est écrite à la racine du fichier, hors de `history` ;
+- une déclaration peut l'omettre : la valeur est alors héritée de la chaîne des sources ;
+- le registre effectif (résultat de la fusion des sources d'une cible) doit en fournir une pour chaque célébration ;
+- toutes les déclarations explicites d'un même slug sont identiques dans tout le rite, y compris entre sources sans lien de composition.
 
-Cette valeur permet une comparaison scalaire directe (entier `u8`). La valeur la plus faible représente la priorité la plus haute.
+Aucune valeur par défaut n'existe. La syntaxe et la validation sont définies par le [contrat YAML](../../contracts/liturgical-scheme.md).
 
-### 2.3 Préservation du Format Binaire (Engine)
+### 2.2 Priorité composite
 
-L'Engine reste agnostique de cette classe. Le format `.kald` continue de stocker uniquement la `precedence` (4 bits) après résolution. La "victoire" d'une fête sur une autre est actée lors de la phase de `Materialization`, rendant le champ `class` inutile au Runtime.
+La préséance et la classe sont aplaties en un seul entier :
 
-## 3. Rationale (Justification)
+```
+sort_weight = (internal_precedence << 2) | class_weight
+```
 
-1. **Efficacité CPU (DOD)** : La résolution de conflit au runtime passe d'une suite de `if/else` sémantiques à une comparaison d'entiers atomique.
-2. **Déterminisme AOT** : Toutes les règles métier complexes (Table des Préséances) sont "gelées" dans la donnée binaire.
-3. **Robustesse du Corpus** : Le champ obligatoire force l'architecte du contenu à statuer explicitement sur la nature de chaque fête, empêchant les régressions silencieuses lors de l'ajout de nouvelles entrées.
-4. **Optimisation Mémoire** : Utilisation des 4 bits de préséance à leur plein potentiel sans augmenter l'empreinte de la structure `CalendarEntry` (8 octets).
+| Bits | Contenu | Domaine encodable |
+| --- | --- | --- |
+| 5:2 | préséance interne (`precedence` YAML − 1) | 0–15 ; le corpus produit 0–12 |
+| 1:0 | poids de classe | 0–3 |
+
+`sort_weight` tient dans un `u8`. Une valeur plus faible est prioritaire. La préséance occupant les bits de poids fort, **aucune classe ne compense un écart de préséance**.
+
+`sort_weight` est le premier terme d'une clé comparée dans l'ordre lexicographique (`ResolutionKey`) :
+
+| Ordre | Critère | Sens |
+| --- | --- | --- |
+| 1 | `sort_weight` : préséance, puis classe | croissant |
+| 2 | spécificité de la source | la plus spécifique d'abord |
+| 3 | slug | croissant |
+
+La spécificité est la position, dans la chaîne de la cible pour l'année résolue, de la source active la plus spécifique. Le slug, unique, rend l'ordre total. La clé ne contient pas de FeastID et ne dépend pas de l'ordre d'insertion des candidats.
+
+La Forge conserve la préséance et le poids de classe de chaque célébration placée ; la clé est calculée à partir de ces valeurs lors des comparaisons.
+
+### 2.3 Portée dans la résolution
+
+**Élection d'un jour.** La clé ordonne tous les candidats d'un jour, quel que soit leur niveau de préséance. Elle détermine :
+
+- la célébration primaire ;
+- l'ordre des célébrations secondaires ;
+- par conséquent, quelles célébrations évincées sont soumises aux règles de transfert.
+
+La même clé s'applique lorsqu'un jour est réélu après l'arrivée d'une célébration transférée.
+
+La préséance comparée est la préséance **au moment de l'élection** : une mémoire déclassée en commémoraison par la saison est classée avec sa préséance déclassée. Sa classe ne change pas.
+
+**Collisions rejetées.** Certaines situations sont des erreurs de compilation, contrôlées sur les célébrations à leur date naturelle, avant l'élection :
+
+| Situation à la date naturelle | Rôle de la classe |
+| --- | --- |
+| deux célébrations de `precedence` 1 ou 2 | aucun : erreur quelles que soient les classes |
+| deux célébrations de même `precedence` 3 ou 4 | erreur si la classe **et** la spécificité sont aussi égales ; sinon la clé les ordonne |
+| autres niveaux | la clé les ordonne |
+
+Ces contrôles ne sont pas rejoués sur les célébrations arrivées par transfert.
+
+**Hors de la clé.** La classe n'intervient pas dans la recherche d'une date de report sans règle déclarée :
+
+- les célébrations en attente sont traitées par date courante, puis par slug ;
+- une date est disponible si elle est libre ou si la préséance de sa célébration primaire est strictement inférieure en priorité ; une classe plus prioritaire ne suffit pas à préséance égale.
+
+Cet ADR ne définit ni les règles de transfert, ni les omissions, ni la fusion des sources.
+
+### 2.4 Matérialisation
+
+Le résultat du départage est porté par la structure du calendrier compilé :
+
+- l'index de la célébration primaire de chaque jour ;
+- la liste ordonnée des secondaires ;
+- la date de chaque célébration après transfert éventuel.
+
+Les entrées de fête du `.kald` portent le FeastID, la préséance, la couleur, la nature et l'indicateur de messe de vigile. Elles ne contiennent ni `class`, ni spécificité, ni `sort_weight`. Les `.lits` portent les textes, pas les critères de résolution.
+
+Le Core n'a donc ni comparaison de classe à effectuer, ni champ à décoder pour interpréter le résultat.
+
+## 3. Justification
+
+1. **Hiérarchie garantie par l'encodage.** Placer la préséance dans les bits de poids fort rend impossible une inversion préséance / classe.
+2. **Un seul ordre.** L'élection initiale et les réélections utilisent la même clé.
+3. **Déterminisme.** Les mêmes sources produisent le même ordre, indépendamment des identifiants alloués et de l'ordre de lecture.
+4. **Séparation des responsabilités.** La règle métier et ses données restent dans la Forge ; le format binaire ne transporte que le résultat.
+5. **Donnée explicite.** Une célébration sans classe après fusion est une erreur : le départage ne repose jamais sur une valeur supposée.
 
 ## 4. Conséquences
 
-### 4.1 Impact sur la Forge
+### 4.1 Forge
 
-- Mise à jour de `parsing.rs` : Injection du champ `class` dans `YamlHistoryEntry`.
-- Mise à jour de `resolution.rs` : Implémentation du tri via `ResolutionKey`.
-- Validation stricte : Échec de la compilation si `class` est absent dans `universale/`.
+- Elle valide `class`, contrôle sa cohérence dans le rite et l'exige après fusion.
+- Elle porte l'intégralité du départage.
+- Les deux bits de classe sont tous utilisés : une cinquième classe imposerait de modifier l'encodage de la clé.
 
-### 4.2 Impact sur le Corpus
+### 4.2 Corpus
 
-- Migration de plusieurs centaines de fichiers YAML pour inclure `class: lord | virgin | saint | proper`.
+- La source qui introduit une célébration, ou une autre source de sa chaîne, doit déclarer sa classe.
+- Modifier une classe peut changer la célébration primaire, l'ordre des secondaires ou une date de transfert. Le calendrier doit être recompilé.
+- À égalité de préséance, de classe et de spécificité, le nom du slug a un effet observable sur l'ordre.
 
-### 4.3 Impact sur l'Engine
+### 4.3 Core
 
-- Aucun. La compatibilité ascendante du format `.kald` est maintenue.
+- Aucune dépendance à la classe.
+- Le départage n'ajoute aucun champ au format binaire.
 
-## 5. Mapping de Référence (Table de Tri)
+## 5. Table de référence
 
-| Rang YAML | Préséance Interne | Class  | `sort_weight` (Hex)             |
-| :-------- | :---------------- | :----- | :------------------------------ |
-| 1         | 0                 | Lord   | `0x00`                          |
-| 3         | 2                 | Lord   | `0x08` (ex: Sacré-Cœur)         |
-| 3         | 2                 | Virgin | `0x09` (ex: Annonciation)       |
-| 3         | 2                 | Saint  | `0x0A` (ex: St Jean-Baptiste)   |
-| 6         | 5                 | Lord   | `0x14` (ex: Dimanche Ordinaire) |
+| `precedence` YAML | Préséance interne | Classe | `sort_weight` | Exemple |
+| --- | --- | --- | --- | --- |
+| 1 | 0 | `Dominus` | `0x00` | Triduum pascal |
+| 3 | 2 | `Dominus` | `0x08` | Sacré-Cœur |
+| 3 | 2 | `Virgo` | `0x09` | Assomption |
+| 3 | 2 | `Sanctus` | `0x0A` | Nativité de saint Jean-Baptiste |
+| 6 | 5 | `Dominus` | `0x14` | dimanche du Temps Ordinaire |
