@@ -119,7 +119,7 @@ Chaque source contient `temporale/`, `sanctorale/` et `i18n/<locale>/`. Le slug 
 # corpus/romanus/generale/sanctorale/06/petri_et_pauli.yaml
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date:
       month: 6

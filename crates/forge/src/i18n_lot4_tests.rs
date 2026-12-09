@@ -46,7 +46,7 @@ impl Rite {
         self.write(
             &format!("{source}/sanctorale/{slug}.yaml"),
             &format!(
-                "version: 1\ncategory: {category}\nclass: saint\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    from: {from}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
+                "version: 1\ncategory: {category}\nclass: sanctus\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    from: {from}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
             ),
         )
     }
@@ -391,7 +391,7 @@ fn i18n_boundaries_inside_a_segment_and_structural_frontiers_are_preserved() {
     // `beta` : deux segments structurels (1969, 2000), une seule entrée i18n.
     r.write(
         "generale/sanctorale/beta.yaml",
-        "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - date: { month: 7, day: 11 }\n    from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n  - date: { month: 7, day: 11 }\n    from: 2000\n    precedence: 12\n    nature: memoria\n    color: albus\n",
+        "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: { month: 7, day: 11 }\n    from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n  - date: { month: 7, day: 11 }\n    from: 2000\n    precedence: 12\n    nature: memoria\n    color: albus\n",
     );
     let (t, _, _) = run(&r, "generale").unwrap();
     let ids = ids_for(&r, "generale");

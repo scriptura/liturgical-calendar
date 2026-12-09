@@ -44,7 +44,7 @@ fn minimal_rite_with_annotation(base: &Path) -> PathBuf {
     let yaml_pascha = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha
@@ -58,7 +58,7 @@ history:
     let yaml_ii = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha

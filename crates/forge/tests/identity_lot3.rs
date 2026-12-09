@@ -76,7 +76,7 @@ fn full(category: u8, class: &str, month: u8, day: u8) -> String {
     )
 }
 
-const PASCHA: &str = "version: 1\ncategory: 0\nclass: lord\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: tempus_paschale\n";
+const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: tempus_paschale\n";
 
 /// Rite de référence, valide pour l'univers et pour trois cibles :
 ///
@@ -90,23 +90,23 @@ const PASCHA: &str = "version: 1\ncategory: 0\nclass: lord\nhistory:\n  - mobile
 fn reference_rite(name: &str) -> Rite {
     let r = Rite::new(name);
     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
-        .feast("generale", "a", &full(1, "saint", 1, 10))
-        .feast("generale", "b", &full(1, "saint", 1, 11))
-        .feast("conferentiarum/c", "n", &full(3, "saint", 2, 10))
+        .feast("generale", "a", &full(1, "sanctus", 1, 10))
+        .feast("generale", "b", &full(1, "sanctus", 1, 11))
+        .feast("conferentiarum/c", "n", &full(3, "sanctus", 2, 10))
         .feast("conferentiarum/c", "a", "version: 1\ncategory: 2\n")
         .write(
             "dioecesana/d/composition.yaml",
             "version: 1\nhistory:\n  - include: conferentiarum/c\n",
         )
-        .feast("dioecesana/d", "x", &full(2, "proper", 3, 10))
+        .feast("dioecesana/d", "x", &full(2, "proprium", 3, 10))
         .write(
             "dioecesana/e/composition.yaml",
             "version: 1\nhistory:\n  - from: 1969\n",
         )
-        .feast("dioecesana/e", "y", &full(2, "proper", 4, 10))
-        .feast("dioecesana/e", "n", &full(2, "saint", 2, 11))
+        .feast("dioecesana/e", "y", &full(2, "proprium", 4, 10))
+        .feast("dioecesana/e", "n", &full(2, "sanctus", 2, 11))
         .write("alia/z/DRAFT", "")
-        .feast("alia/z", "w", &full(2, "proper", 5, 10))
+        .feast("alia/z", "w", &full(2, "proprium", 5, 10))
         // Bruit : jamais lu par l'inventaire.
         .write(
             "generale/i18n/la/a.yaml",
@@ -133,15 +133,15 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
     let r1 = reference_rite("order_1");
     // Même contenu, fichiers créés dans l'ordre inverse.
     let r2 = Rite::new("order_2");
-    r2.feast("alia/z", "w", &full(2, "proper", 5, 10))
+    r2.feast("alia/z", "w", &full(2, "proprium", 5, 10))
         .write("alia/z/DRAFT", "")
-        .feast("dioecesana/e", "n", &full(2, "saint", 2, 11))
-        .feast("dioecesana/e", "y", &full(2, "proper", 4, 10))
-        .feast("dioecesana/d", "x", &full(2, "proper", 3, 10))
+        .feast("dioecesana/e", "n", &full(2, "sanctus", 2, 11))
+        .feast("dioecesana/e", "y", &full(2, "proprium", 4, 10))
+        .feast("dioecesana/d", "x", &full(2, "proprium", 3, 10))
         .feast("conferentiarum/c", "a", "version: 1\ncategory: 2\n")
-        .feast("conferentiarum/c", "n", &full(3, "saint", 2, 10))
-        .feast("generale", "b", &full(1, "saint", 1, 11))
-        .feast("generale", "a", &full(1, "saint", 1, 10))
+        .feast("conferentiarum/c", "n", &full(3, "sanctus", 2, 10))
+        .feast("generale", "b", &full(1, "sanctus", 1, 11))
+        .feast("generale", "a", &full(1, "sanctus", 1, 10))
         .write("generale/temporale/dominica_resurrectionis.yaml", PASCHA);
 
     let p1 = scan_identity_sources(&r1.root).unwrap();
@@ -213,7 +213,7 @@ fn out_of_chain_liturgical_defect_does_not_block_the_universe() {
     r.feast(
         "alia/z",
         "w",
-        "version: 1\ncategory: 2\nclass: proper\nhistory:\n  - precedence: 99\n    nature: nonsense\n    mobile: { anchor: nowhere, offset: 0 }\n    transfers: oops\n",
+        "version: 1\ncategory: 2\nclass: proprium\nhistory:\n  - precedence: 99\n    nature: nonsense\n    mobile: { anchor: nowhere, offset: 0 }\n    transfers: oops\n",
     );
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     assert!(table.get("w").is_some());
@@ -271,7 +271,7 @@ fn slug_without_any_introducer_is_a_global_error() {
 fn category_conflict_between_unrelated_min_rank_introducers() {
     let r = reference_rite("category_conflict");
     // alia/z et dioecesana/d : même rang technique, aucune chaîne commune.
-    r.feast("alia/z", "x", &full(3, "proper", 3, 10));
+    r.feast("alia/z", "x", &full(3, "proprium", 3, 10));
     assert!(matches!(
         r.sync(&r.lock_path("feast_registry.lock")),
         Err(ForgeError::CategoryConflict { .. })
@@ -281,7 +281,7 @@ fn category_conflict_between_unrelated_min_rank_introducers() {
 #[test]
 fn class_conflict_between_unrelated_sources() {
     let r = reference_rite("class_conflict");
-    r.feast("alia/z", "y", "version: 1\ncategory: 2\nclass: saint\n");
+    r.feast("alia/z", "y", "version: 1\ncategory: 2\nclass: sanctus\n");
     assert!(matches!(
         r.sync(&r.lock_path("feast_registry.lock")),
         Err(ForgeError::ClassConflict { .. })
@@ -371,11 +371,11 @@ fn slug_removed_from_whole_rite_is_tombstoned_then_revived() {
     assert_eq!(l1.tombstones.get(&x).map(String::as_str), Some("x"));
 
     // Un nouveau slug du même compartiment ne reçoit pas l'ID retiré.
-    r.feast("dioecesana/d", "x2", &full(2, "proper", 3, 11));
+    r.feast("dioecesana/d", "x2", &full(2, "proprium", 3, 11));
     let t2 = r.sync(&lock).unwrap();
     assert_ne!(t2.get("x2"), Some(x));
 
-    r.feast("dioecesana/d", "x", &full(2, "proper", 3, 10));
+    r.feast("dioecesana/d", "x", &full(2, "proprium", 3, 10));
     let t3 = r.sync(&lock).unwrap();
     assert_eq!(t3.get("x"), Some(x));
 }
@@ -385,8 +385,8 @@ fn adding_a_source_or_slug_does_not_move_existing_ids() {
     let r = reference_rite("additions");
     let lock = r.lock_path("feast_registry.lock");
     let t0 = r.sync(&lock).unwrap();
-    r.feast("alia/q", "aa", &full(1, "saint", 6, 1)) // nouvelle source
-        .feast("generale", "aaa", &full(1, "saint", 6, 2)) // slug lexicographiquement tôt
+    r.feast("alia/q", "aa", &full(1, "sanctus", 6, 1)) // nouvelle source
+        .feast("generale", "aaa", &full(1, "sanctus", 6, 2)) // slug lexicographiquement tôt
         .write(
             "dioecesana/e/composition.yaml",
             "version: 1\nhistory:\n  - include: conferentiarum/c\n",
@@ -419,7 +419,7 @@ fn pinned_compartment_is_stable_when_introducer_rank_changes() {
     let x = r.sync(&lock).unwrap().get("x").unwrap();
     assert_eq!(scope_bits_of(x), 2);
     // x est désormais aussi introduit par generale (rang 0), même catégorie.
-    r.feast("generale", "x", &full(2, "proper", 3, 10));
+    r.feast("generale", "x", &full(2, "proprium", 3, 10));
     let again = r.sync(&lock).unwrap().get("x").unwrap();
     assert_eq!(again, x);
     assert_eq!(scope_bits_of(again), 2);
@@ -432,7 +432,7 @@ fn pinned_id_with_new_incompatible_category_fails_without_rewrite() {
     r.sync(&lock).unwrap();
     let before = fs::read(&lock).unwrap();
     // x : catégorie 2 épinglée ; generale l'introduit désormais en 1.
-    r.feast("generale", "x", &full(1, "proper", 3, 10));
+    r.feast("generale", "x", &full(1, "proprium", 3, 10));
     assert!(matches!(
         r.sync(&lock),
         Err(ForgeError::FeastIdCategoryMismatch { .. })
@@ -536,7 +536,7 @@ fn epoch_introducer_change_keeps_global_category() {
         .feast(
             "generale",
             "x",
-            "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - to: 1999\n    date: { month: 3, day: 10 }\n    precedence: 12\n    nature: memoria\n    color: albus\n",
+            "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - to: 1999\n    date: { month: 3, day: 10 }\n    precedence: 12\n    nature: memoria\n    color: albus\n",
         )
         .write(
             "dioecesana/d/composition.yaml",
@@ -545,7 +545,7 @@ fn epoch_introducer_change_keeps_global_category() {
         .feast(
             "dioecesana/d",
             "x",
-            "version: 1\ncategory: 2\nclass: saint\nhistory:\n  - from: 2000\n    date: { month: 3, day: 10 }\n    precedence: 12\n    nature: memoria\n    color: albus\n",
+            "version: 1\ncategory: 2\nclass: sanctus\nhistory:\n  - from: 2000\n    date: { month: 3, day: 10 }\n    precedence: 12\n    nature: memoria\n    color: albus\n",
         );
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let reg = build_effective_registry(&r.root, &sid("dioecesana/d")).unwrap();

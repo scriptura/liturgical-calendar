@@ -757,7 +757,7 @@ mod tests {
         let yaml_iosephi = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 3
@@ -774,7 +774,7 @@ history:
         let yaml_palmis = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha
@@ -813,7 +813,7 @@ history:
         let yaml_iosephi = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date:
       month: 3
@@ -844,7 +844,7 @@ history:
         let yaml_sabbato = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha

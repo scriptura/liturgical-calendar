@@ -52,7 +52,7 @@ impl Rite {
         self.write(
             &format!("{source}/sanctorale/{slug}.yaml"),
             &format!(
-                "version: 1\ncategory: {category}\nclass: saint\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n"
+                "version: 1\ncategory: {category}\nclass: sanctus\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n"
             ),
         )
     }
@@ -116,7 +116,7 @@ fn lock_table(root: &Path) -> liturgical_calendar_forge::FeastIdTable {
     sync_feast_registry_lock(root, &dir.join("feast.lock")).unwrap()
 }
 
-const PASCHA: &str = "version: 1\ncategory: 0\nclass: lord\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: tempus_paschale\n";
+const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: tempus_paschale\n";
 
 /// `generale` (alpha 10/07, beta 11/07, pascha), `conferentiarum/c`,
 /// `dioecesana/d` (inclut `c`).
@@ -435,7 +435,7 @@ fn mobile_date_outside_civil_year_is_not_placed_and_keeps_identity() {
         r.write(
             &format!("generale/temporale/{slug}.yaml"),
             &format!(
-                "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - mobile: {{ anchor: nativitas, offset: {offset} }}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
+                "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - mobile: {{ anchor: nativitas, offset: {offset} }}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
             ),
         )
         .i18n("generale", "la", slug, &format!("  - label: \"{slug}\"\n"));

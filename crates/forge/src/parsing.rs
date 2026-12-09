@@ -180,10 +180,10 @@ fn parse_period(s: &str) -> Result<LiturgicalPeriod, RegistryError> {
 
 pub(crate) fn parse_class(s: &str) -> Result<LiturgicalClass, RegistryError> {
     match s {
-        "lord" => Ok(LiturgicalClass::Lord),
-        "virgin" => Ok(LiturgicalClass::Virgin),
-        "saint" => Ok(LiturgicalClass::Saint),
-        "proper" => Ok(LiturgicalClass::Proper),
+        "dominus" => Ok(LiturgicalClass::Dominus),
+        "virgo" => Ok(LiturgicalClass::Virgo),
+        "sanctus" => Ok(LiturgicalClass::Sanctus),
+        "proprium" => Ok(LiturgicalClass::Proprium),
         other => Err(RegistryError::UnknownClassString(other.to_string())),
     }
 }
@@ -726,7 +726,7 @@ mod tests {
         let yaml = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha
@@ -749,7 +749,7 @@ history:
         let yaml = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha
@@ -771,7 +771,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date:
       month: 5
@@ -806,7 +806,7 @@ history:
         let yaml = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha
@@ -824,7 +824,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date:
       month: 5
@@ -842,7 +842,7 @@ history:
         let yaml = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: tempus_ordinarium
@@ -864,7 +864,7 @@ history:
         let yaml = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha
@@ -888,7 +888,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 5
@@ -913,7 +913,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 5
@@ -931,7 +931,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 5
@@ -949,7 +949,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 5
@@ -969,7 +969,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 5
@@ -993,7 +993,7 @@ history:
         let yaml = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pentecostes
@@ -1023,7 +1023,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 3
@@ -1052,7 +1052,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 3
@@ -1080,7 +1080,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 3
@@ -1106,7 +1106,7 @@ history:
         let yaml = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 3
@@ -1138,7 +1138,7 @@ history:
         let yaml = r#"
 version: 2
 category: 1
-class: lord
+class: dominus
 history:
   - date:
       month: 1
@@ -1157,11 +1157,11 @@ history:
     // --- parse_class — ADR-012 ---
 
     #[test]
-    fn class_lord_parsed() {
+    fn class_dominus_parsed() {
         let yaml = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: pascha
@@ -1171,15 +1171,15 @@ history:
     color: albus
 "#;
         let def = parse_source_feast("sacratissimi_cordis", yaml).unwrap();
-        assert_eq!(def.class, Some(LiturgicalClass::Lord));
+        assert_eq!(def.class, Some(LiturgicalClass::Dominus));
     }
 
     #[test]
-    fn class_saint_parsed() {
+    fn class_sanctus_parsed() {
         let yaml = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date:
       month: 6
@@ -1189,7 +1189,50 @@ history:
     color: rubeus
 "#;
         let def = parse_source_feast("petri_et_pauli", yaml).unwrap();
-        assert_eq!(def.class, Some(LiturgicalClass::Saint));
+        assert_eq!(def.class, Some(LiturgicalClass::Sanctus));
+    }
+
+    #[test]
+    fn class_canonical_values_keep_resolution_weights() {
+        let expected = [
+            ("dominus", LiturgicalClass::Dominus, 0u8),
+            ("virgo", LiturgicalClass::Virgo, 1),
+            ("sanctus", LiturgicalClass::Sanctus, 2),
+            ("proprium", LiturgicalClass::Proprium, 3),
+        ];
+        for (raw, class, weight) in expected {
+            assert_eq!(parse_class(raw).unwrap(), class, "{raw}");
+            assert_eq!(class as u8, weight, "{raw}");
+            let yaml = format!(
+                "version: 1
+category: 1
+class: {raw}
+"
+            );
+            assert_eq!(parse_source_feast("x", &yaml).unwrap().class, Some(class));
+        }
+    }
+
+    #[test]
+    fn class_former_and_non_canonical_values_rejected() {
+        for raw in [
+            "lord", "virgin", "saint", "proper", "Dominus", "VIRGO", "hero", "",
+        ] {
+            assert!(
+                matches!(
+                    parse_class(raw),
+                    Err(RegistryError::UnknownClassString(ref s)) if s == raw
+                ),
+                "{raw:?}"
+            );
+            let yaml = format!(
+                "version: 1
+category: 1
+class: \"{raw}\"
+"
+            );
+            assert!(parse_source_feast("x", &yaml).is_err(), "{raw:?}");
+        }
     }
 
     #[test]
@@ -1237,7 +1280,7 @@ history:
     const YAML_IOSEPHI: &str = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date:
       month: 3
@@ -1334,7 +1377,7 @@ history:
         let yaml = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - from: 1969
     to: 1999
@@ -1353,7 +1396,7 @@ history:
         let f = parse_source_feast("in_epiphania_domini", yaml).unwrap();
         assert_eq!(f.slug, "in_epiphania_domini");
         assert_eq!(f.category, 0);
-        assert_eq!(f.class, Some(LiturgicalClass::Lord));
+        assert_eq!(f.class, Some(LiturgicalClass::Dominus));
         let h = f.history.unwrap();
         assert_eq!((h[0].from, h[0].to), (1969, 1999));
         assert_eq!(
@@ -1422,9 +1465,9 @@ history:
 
     #[test]
     fn v1_history_absent_is_none() {
-        let f = parse_source_feast("x", "version: 1\ncategory: 3\nclass: saint\n").unwrap();
+        let f = parse_source_feast("x", "version: 1\ncategory: 3\nclass: sanctus\n").unwrap();
         assert_eq!(f.history, None);
-        assert_eq!(f.class, Some(LiturgicalClass::Saint));
+        assert_eq!(f.class, Some(LiturgicalClass::Sanctus));
     }
 
     #[test]
@@ -1732,7 +1775,7 @@ history:
     /// première entrée `from: 1969`, sans `to`) : plus de `TemporalOverlap`.
     #[test]
     fn migrated_two_entry_history_infers_to() {
-        let yaml = "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - from: 1969\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n  - from: 2008\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n";
+        let yaml = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - from: 1969\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n  - from: 2008\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n";
         let f = parse_source_feast("ioseph", yaml).unwrap();
         let b: Vec<(u16, u16)> = f.history.unwrap().iter().map(|e| (e.from, e.to)).collect();
         assert_eq!(b, vec![(1969, 2007), (2008, 2399)]);
@@ -1753,7 +1796,7 @@ history:
 
     fn parse_with_transfer(target: &str) -> Result<(), ForgeError> {
         let yaml = format!(
-            "version: 1\ncategory: 1\nclass: lord\nhistory:\n  - date: {{ month: 3, day: 19 }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n    transfers:\n      - collides: other_slug\n        {target}\n"
+            "version: 1\ncategory: 1\nclass: dominus\nhistory:\n  - date: {{ month: 3, day: 19 }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n    transfers:\n      - collides: other_slug\n        {target}\n"
         );
         parse_source_feast("test_slug", &yaml).map(|_| ())
     }
@@ -1798,7 +1841,7 @@ history:
 
     fn parse_with_mobile(anchor: &str, offset: i32) -> Result<(), ForgeError> {
         let yaml = format!(
-            "version: 1\ncategory: 1\nclass: lord\nhistory:\n  - mobile: {{ anchor: {anchor}, offset: {offset} }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n"
+            "version: 1\ncategory: 1\nclass: dominus\nhistory:\n  - mobile: {{ anchor: {anchor}, offset: {offset} }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n"
         );
         parse_source_feast("test_slug", &yaml).map(|_| ())
     }

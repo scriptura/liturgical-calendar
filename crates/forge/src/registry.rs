@@ -44,14 +44,14 @@ pub enum LiturgicalPeriod {
 /// pour calculer le `sort_weight` de `ResolutionKey`.
 /// L'Engine ignore ce champ — il consomme un output déjà résolu.
 ///
-/// Encodage : lord=0, virgin=1, saint=2, proper=3.
+/// Encodage : dominus=0, virgo=1, sanctus=2, proprium=3.
 /// Valeur plus faible = priorité plus haute à rang de préséance égal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LiturgicalClass {
-    Lord = 0,   // Fêtes du Seigneur
-    Virgin = 1, // Fêtes de la Vierge Marie
-    Saint = 2,  // Fêtes des Saints
-    Proper = 3, // Propres locaux (patron, titulaire, dédicace)
+    Dominus = 0,  // Fêtes du Seigneur
+    Virgo = 1,    // Fêtes de la Vierge Marie
+    Sanctus = 2,  // Fêtes des Saints
+    Proprium = 3, // Propres locaux (patron, titulaire, dédicace)
 }
 
 // ---------------------------------------------------------------------------

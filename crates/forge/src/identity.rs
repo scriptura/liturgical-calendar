@@ -751,11 +751,11 @@ mod tests {
     #[test]
     fn class_conflict_across_unrelated_sources() {
         let probes = [
-            with_class(probe("generale", "s", 1, true), LiturgicalClass::Saint),
-            with_class(probe("alia/z", "s", 1, false), LiturgicalClass::Saint),
+            with_class(probe("generale", "s", 1, true), LiturgicalClass::Sanctus),
+            with_class(probe("alia/z", "s", 1, false), LiturgicalClass::Sanctus),
             with_class(
                 probe("dioecesana/d", "s", 1, false),
-                LiturgicalClass::Proper,
+                LiturgicalClass::Proprium,
             ),
         ];
         assert!(matches!(

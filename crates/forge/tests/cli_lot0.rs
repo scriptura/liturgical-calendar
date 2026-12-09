@@ -20,7 +20,7 @@ use liturgical_calendar_forge::{VariantRegistryLock, lock::FeastRegistryLock};
 
 const YAML_PASCHA: &str = "version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - from: 1969
     mobile:
@@ -91,7 +91,7 @@ impl Sandbox {
     }
 
     fn feast(&self, source: &str, slug: &str, month: u8) {
-        self.feast_with(source, slug, month, Some("saint"));
+        self.feast_with(source, slug, month, Some("sanctus"));
     }
 
     /// Ajoute un propre de conférence valide, avec son label latin.

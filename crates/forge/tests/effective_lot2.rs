@@ -79,7 +79,7 @@ fn id(s: &str) -> SourceId {
 
 fn full(month: u8, day: u8, prec: u8, nature: &str, color: &str) -> String {
     format!(
-        "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: {prec}\n    nature: {nature}\n    color: {color}\n"
+        "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: {prec}\n    nature: {nature}\n    color: {color}\n"
     )
 }
 
@@ -205,7 +205,7 @@ fn scenario(name: &str) -> Rite {
         "temporale/epi.yaml",
         r#"version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - from: 1969
     to: 1990
@@ -231,7 +231,7 @@ history:
         "sanctorale/03/iosephi.yaml",
         r#"version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - from: 1969
     to: 2007
@@ -280,7 +280,7 @@ history:
         "sanctorale/patroni.yaml",
         r#"version: 1
 category: 2
-class: proper
+class: proprium
 history:
   - from: 1980
     date: { month: 9, day: 9 }
@@ -292,7 +292,7 @@ history:
     r.feast(
         "dioecesana/d",
         "temporale/epi.yaml",
-        "version: 1\ncategory: 0\nclass: lord\nhistory:\n  - from: 2000\n    to: 2010\n    period: tempus_nativitatis\n",
+        "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - from: 2000\n    to: 2010\n    period: tempus_nativitatis\n",
     );
     // alia/z : hors chaîne, ne doit rien changer.
     r.feast(
@@ -526,7 +526,7 @@ fn legacy_root_layout_rejected_by_new_pipeline() {
     r.feast(
         "generale",
         "sanctorale/s.yaml",
-        "version: 1\ncategory: 1\nclass: saint\ndate:\n  month: 5\n  day: 1\nhistory:\n  - precedence: 10\n    nature: memoria\n    color: albus\n",
+        "version: 1\ncategory: 1\nclass: sanctus\ndate:\n  month: 5\n  day: 1\nhistory:\n  - precedence: 10\n    nature: memoria\n    color: albus\n",
     );
     let err = r.build("generale").unwrap_err();
     assert!(matches!(err, ForgeError::Parse(_)));

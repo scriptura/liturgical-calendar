@@ -10,7 +10,7 @@ Chaque section sépare la **syntaxe** (ce que le fichier contient), la **validat
 | --- | --- | --- |
 | Contrat | §1 à §9 | formes et règles normatives |
 | Comportement implémenté | §1 à §9, rubriques « Sémantique » | effet actuel des valeurs du contrat |
-| Contrainte transitoire, permissivités et anomalies | §10 | hors contrat |
+| Permissivités et anomalies | §10 | hors contrat |
 
 Vocabulaire :
 
@@ -153,7 +153,7 @@ Un fichier décrit ce qu'**une source** déclare pour un slug. La célébration 
 # corpus/romanus/generale/sanctorale/12/stephani.yaml
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date:
       month: 12
@@ -167,7 +167,7 @@ history:
 | --- | --- | --- | --- |
 | `version` | oui | `1` | version du schéma |
 | `category` | oui | `0`–`3` | compartiment du FeastID (§7) |
-| `class` | non | identifiant de classe liturgique (§10.1) | départage à préséance égale |
+| `class` | non | `dominus`, `virgo`, `sanctus`, `proprium` | départage à préséance égale |
 | `history` | non | liste non vide | données historisées |
 
 - Le slug vient du nom de fichier. Les clés `id`, `scope`, `date`, `mobile` sont rejetées à la racine.
@@ -176,14 +176,14 @@ history:
 
 `class` qualifie le sujet de la célébration. À `precedence` égale, l'ordre de priorité est :
 
-| Rang | Sujet |
-| --- | --- |
-| 1 (prioritaire) | célébrations du Seigneur |
-| 2 | célébrations de la Vierge Marie |
-| 3 | célébrations des saints |
-| 4 | propres locaux (patron, titulaire, dédicace) |
+| Rang | `class` | Sujet |
+| --- | --- | --- |
+| 1 (prioritaire) | `dominus` | célébrations du Seigneur |
+| 2 | `virgo` | célébrations de la Vierge Marie |
+| 3 | `sanctus` | célébrations des saints |
+| 4 | `proprium` | propres locaux (patron, titulaire, dédicace) |
 
-Le contrat ne fixe pas d'identifiants canoniques pour ces classes. Les valeurs `class` visibles dans les exemples reproduisent le corpus actuel (§10.1).
+La reconnaissance est exacte et sensible à la casse. Toute autre valeur est une erreur.
 
 ### 4.2 Entrée de `history`
 
@@ -242,7 +242,7 @@ mobile:
 # corpus/romanus/generale/temporale/dominica_x_per_annum.yaml
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - mobile:
       anchor: tempus_ordinarium
@@ -304,7 +304,7 @@ Un bloc `transfers` appartient à une entrée de `history` et ne vaut que pour s
 # corpus/romanus/generale/sanctorale/06/in_nativitate_ioannis_baptistae.yaml
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date:
       month: 6
@@ -519,24 +519,10 @@ Cette section recense des limitations et anomalies d'implémentation identifiée
 
 | Rubrique | Conséquence pour le rédacteur |
 | --- | --- |
-| §10.1 Contrainte transitoire | **à respecter** : le corpus actuel ne compile pas autrement |
-| §10.2 Permissivités du parseur | **à ne pas utiliser** : forme acceptée, mais hors contrat |
-| §10.3 Autres anomalies | **à éviter** : le résultat est incorrect ou non garanti |
+| §10.1 Permissivités du parseur | **à ne pas utiliser** : forme acceptée, mais hors contrat |
+| §10.2 Autres anomalies | **à éviter** : le résultat est incorrect ou non garanti |
 
-### 10.1 Contrainte transitoire : vocabulaire de `class`
-
-- Le parseur ne reconnaît actuellement que les identifiants anglais ci-dessous ; toute autre valeur est une erreur.
-- Ce vocabulaire ne correspond pas à l'ubiquitous language (vocabulaire commun au domaine et au code) latin adopté par le projet.
-- Une normalisation coordonnée du code Rust et de tous les YAML est nécessaire.
-
-| Identifiant reconnu | Rang (§4.1) | Sujet |
-| --- | --- | --- |
-| `lord` | 1 | célébrations du Seigneur |
-| `virgin` | 2 | célébrations de la Vierge Marie |
-| `saint` | 3 | célébrations des saints |
-| `proper` | 4 | propres locaux |
-
-### 10.2 Permissivités du parseur
+### 10.1 Permissivités du parseur
 
 **`color`** : les formes non canoniques suivantes sont acceptées sans erreur ni avertissement. La reconnaissance est exacte et sensible à la casse.
 
@@ -554,7 +540,7 @@ Cette section recense des limitations et anomalies d'implémentation identifiée
 
 **`mobile.anchor`** : l'ancre interne `tempus_ordinarium_post_epiphaniam` est acceptée dans une temporalité et placée.
 
-### 10.3 Autres anomalies
+### 10.2 Autres anomalies
 
 | Saisie | Comportement observé |
 | --- | --- |

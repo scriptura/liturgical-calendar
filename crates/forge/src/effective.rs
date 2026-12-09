@@ -457,7 +457,7 @@ mod tests {
     const FULL_G: &str = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - date: { month: 5, day: 1 }
     precedence: 10
@@ -473,7 +473,7 @@ history:
         let iosephi = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - from: 1969
     to: 2007
@@ -525,7 +525,7 @@ history:
         let local = r#"
 version: 1
 category: 2
-class: proper
+class: proprium
 history:
   - date: { month: 9, day: 9 }
     precedence: 4
@@ -545,7 +545,7 @@ history:
         let g = r#"
 version: 1
 category: 1
-class: lord
+class: dominus
 history:
   - date: { month: 8, day: 15 }
     precedence: 3
@@ -616,7 +616,7 @@ history:
         let g = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - from: 1969
     to: 1999
@@ -674,7 +674,7 @@ history:
         let g = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - from: 1969
     to: 1979
@@ -733,7 +733,7 @@ history:
         let g = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - from: 1969
     to: 1979
@@ -780,7 +780,7 @@ history:
         let epi_g = r#"
 version: 1
 category: 0
-class: lord
+class: dominus
 history:
   - date: { month: 1, day: 6 }
     precedence: 2
@@ -797,7 +797,7 @@ history:
         let adal_g = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - from: 1996
     date: { month: 4, day: 23 }
@@ -846,7 +846,7 @@ history:
         let g = r#"
 version: 1
 category: 1
-class: saint
+class: sanctus
 history:
   - from: 1969
     to: 1999
@@ -877,22 +877,22 @@ history:
 
     #[test]
     fn class_absent_inherits_and_identical_is_accepted() {
-        let d_same = "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - color: rubeus\n";
+        let d_same = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d_same)])]);
         let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
-        assert_eq!(reg.get("s").unwrap().class, Some(LiturgicalClass::Saint));
+        assert_eq!(reg.get("s").unwrap().class, Some(LiturgicalClass::Sanctus));
     }
 
     #[test]
     fn class_conflict_is_an_error() {
-        let d = "version: 1\ncategory: 1\nclass: lord\nhistory:\n  - color: rubeus\n";
+        let d = "version: 1\ncategory: 1\nclass: dominus\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
         assert!(matches!(
             err,
             ForgeError::ClassConflict {
-                first_class: LiturgicalClass::Saint,
-                second_class: LiturgicalClass::Lord,
+                first_class: LiturgicalClass::Sanctus,
+                second_class: LiturgicalClass::Dominus,
                 ..
             }
         ));
@@ -942,7 +942,7 @@ history:
         let c2 = "conferentiarum/c2";
         let c_def = |cat: u8| {
             format!(
-                "version: 1\ncategory: {cat}\nclass: saint\nhistory:\n  - date: {{ month: 4, day: 4 }}\n    precedence: 12\n    nature: memoria\n    color: albus\n"
+                "version: 1\ncategory: {cat}\nclass: sanctus\nhistory:\n  - date: {{ month: 4, day: 4 }}\n    precedence: 12\n    nature: memoria\n    color: albus\n"
             )
         };
         let (a, b) = (c_def(3), c_def(1));
@@ -960,7 +960,7 @@ history:
 
     #[test]
     fn history_absent_delta_accepted_when_introduced_before() {
-        let d = "version: 1\ncategory: 3\nclass: saint\n";
+        let d = "version: 1\ncategory: 3\nclass: sanctus\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d)])]);
         let f = merge_effective(&whole(&[G, D]), &srcs)
             .unwrap()
@@ -973,7 +973,7 @@ history:
 
     #[test]
     fn new_slug_without_history_is_an_error() {
-        let d = "version: 1\ncategory: 3\nclass: saint\n";
+        let d = "version: 1\ncategory: 3\nclass: sanctus\n";
         let srcs = sources(&[(G, &[]), (D, &[("arcadii", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
         assert!(matches!(
@@ -986,7 +986,7 @@ history:
 
     #[test]
     fn missing_temporality_reports_segment_bounds() {
-        let g = "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - from: 1990\n    precedence: 12\n    nature: memoria\n    color: albus\n";
+        let g = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - from: 1990\n    precedence: 12\n    nature: memoria\n    color: albus\n";
         let srcs = sources(&[(G, &[("f", g)])]);
         let err = merge_effective(&whole(&[G]), &srcs).unwrap_err();
         assert!(matches!(
@@ -1007,7 +1007,7 @@ history:
             ("color", "    precedence: 12\n    nature: memoria\n"),
         ] {
             let g = format!(
-                "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - to: 2000\n    date: {{ month: 1, day: 2 }}\n{body}"
+                "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - to: 2000\n    date: {{ month: 1, day: 2 }}\n{body}"
             );
             let srcs = sources(&[(G, &[("f", g.as_str())])]);
             let err = merge_effective(&whole(&[G]), &srcs).unwrap_err();
@@ -1023,7 +1023,7 @@ history:
     #[test]
     fn local_only_segment_missing_fields_fails() {
         // Union : D actif seul (G inactif) sans couleur → erreur.
-        let g = "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - to: 1999\n    date: { month: 1, day: 2 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
+        let g = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - to: 1999\n    date: { month: 1, day: 2 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
         let d = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    date: { month: 1, day: 2 }\n    precedence: 12\n    nature: memoria\n";
         let srcs = sources(&[(G, &[("f", g)]), (D, &[("f", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
@@ -1039,7 +1039,7 @@ history:
 
     #[test]
     fn memoria_with_inherited_precedence_rejected_after_merge() {
-        let g = "version: 1\ncategory: 1\nclass: saint\nhistory:\n  - date: { month: 1, day: 2 }\n    precedence: 7\n    nature: festum\n    color: albus\n";
+        let g = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: { month: 1, day: 2 }\n    precedence: 7\n    nature: festum\n    color: albus\n";
         let d = "version: 1\ncategory: 1\nhistory:\n  - nature: memoria\n";
         let srcs = sources(&[(G, &[("f", g)]), (D, &[("f", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
@@ -1204,7 +1204,7 @@ history:
     #[test]
     fn category_introducer_change_with_same_category_is_accepted() {
         let c2 = "conferentiarum/c2";
-        let def = "version: 1\ncategory: 3\nclass: saint\nhistory:\n  - date: { month: 4, day: 4 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
+        let def = "version: 1\ncategory: 3\nclass: sanctus\nhistory:\n  - date: { month: 4, day: 4 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
         let srcs = sources(&[(G, &[]), (C, &[("x", def)]), (c2, &[("x", def)]), (D, &[])]);
         let epochs = vec![ep(1969, 1999, &[G, C, D]), ep(2000, 2399, &[G, c2, D])];
         let reg = merge_effective(&epochs, &srcs).unwrap();

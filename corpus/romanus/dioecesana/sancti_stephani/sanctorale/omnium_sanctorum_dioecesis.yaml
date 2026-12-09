@@ -1,7 +1,7 @@
 # corpus/romanus/dioecesanae/sancti_stephani/sanctorale/omnium_sanctorum_dioecesis.yaml
 version: 1
 category: 2
-class: saint
+class: sanctus
 history:
   - date:
       month: 11

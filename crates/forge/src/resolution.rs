@@ -1050,7 +1050,7 @@ mod tests {
         // 2. Assemblage de l'entité avec ses métadonnées
         let sc_def = FeastDef {
             slug: "sacratissimi_cordis_iesu".to_string(), // Identifiant textuel
-            class: Some(crate::registry::LiturgicalClass::Lord),
+            class: Some(crate::registry::LiturgicalClass::Dominus),
             history: vec![sc_history],
         };
         registry.insert(sc_def);
@@ -1075,7 +1075,7 @@ mod tests {
         // 2. Assemblage de l'entité avec ses métadonnées
         let jb_def = FeastDef {
             slug: "nativitas_ioannis_baptistae".to_string(),
-            class: Some(crate::registry::LiturgicalClass::Saint),
+            class: Some(crate::registry::LiturgicalClass::Sanctus),
             history: vec![jb_history],
         };
         registry.insert(jb_def);
@@ -1231,7 +1231,7 @@ mod tests {
                 .collect()
         }
 
-        use LiturgicalClass::{Lord, Proper, Saint};
+        use LiturgicalClass::{Dominus, Proprium, Sanctus};
         use Nature::{Dominica, Festum, Memoria, Sollemnitas};
 
         // ── 8.1 Clé et P2 ──────────────────────────────────────────────────────
@@ -1269,17 +1269,53 @@ mod tests {
 
         // ── 8.2 Mécanisme A — classement général ───────────────────────────────
 
+        /// `dominus > virgo > sanctus > proprium` à précédence égale. Slugs et
+        /// spécificités sont inversés pour que seule la classe départage.
+        #[test]
+        fn class_order_dominus_virgo_sanctus_proprium() {
+            let ranked = [
+                ("d", Dominus, 0usize),
+                ("c", LiturgicalClass::Virgo, 1),
+                ("b", Sanctus, 2),
+                ("a", Proprium, 3),
+            ];
+            for (i, (high, high_class, high_spec)) in ranked.iter().enumerate() {
+                for (low, low_class, low_spec) in &ranked[i + 1..] {
+                    let reg = registry(&[
+                        feast(low, fixed(7, 10), 9, *low_class, Memoria, *low_spec),
+                        feast(high, fixed(7, 10), 9, *high_class, Memoria, *high_spec),
+                    ]);
+                    let cal = resolve(&reg).unwrap();
+                    assert_eq!(primary_at(&cal, doy(7, 10)), *high, "{high} > {low}");
+                    assert_eq!(secondaries_at(&cal, doy(7, 10)), vec![*low]);
+                }
+            }
+        }
+
+        /// À classe identique, la classe ne départage pas : le slug tranche.
+        #[test]
+        fn equal_class_falls_through_to_next_criteria() {
+            for class in [Dominus, LiturgicalClass::Virgo, Sanctus, Proprium] {
+                let reg = registry(&[
+                    feast("z", fixed(7, 10), 9, class, Memoria, 1),
+                    feast("a", fixed(7, 10), 9, class, Memoria, 1),
+                ]);
+                let cal = resolve(&reg).unwrap();
+                assert_eq!(primary_at(&cal, doy(7, 10)), "a", "{class:?}");
+            }
+        }
+
         #[test]
         fn precedence_dominates_class() {
-            // Précédence 2 en `proper` contre précédence 3 en `lord`.
+            // Précédence 2 en `proprium` contre précédence 3 en `dominus`.
             let d = doy(7, 10);
             let reg = registry(&[
-                feast("a_p3_lord", fixed(7, 10), 3, Lord, Sollemnitas, 0),
-                feast("z_p2_proper", fixed(7, 10), 2, Proper, Sollemnitas, 0),
+                feast("a_p3_dominus", fixed(7, 10), 3, Dominus, Sollemnitas, 0),
+                feast("z_p2_proprium", fixed(7, 10), 2, Proprium, Sollemnitas, 0),
             ]);
             let cal = resolve(&reg).unwrap();
-            assert_eq!(primary_at(&cal, d), "z_p2_proper");
-            let moved = days_of(&cal, "a_p3_lord");
+            assert_eq!(primary_at(&cal, d), "z_p2_proprium");
+            let moved = days_of(&cal, "a_p3_dominus");
             assert_eq!(moved.len(), 1);
             assert_ne!(moved[0], d, "perdant transféré (elect), pas exclu");
         }
@@ -1289,8 +1325,8 @@ mod tests {
             // Générale de précédence 2 contre locale plus spécifique de 3.
             let d = doy(7, 10);
             let reg = registry(&[
-                feast("general_p2", fixed(7, 10), 2, Saint, Sollemnitas, 0),
-                feast("local_p3", fixed(7, 10), 3, Saint, Sollemnitas, 2),
+                feast("general_p2", fixed(7, 10), 2, Sanctus, Sollemnitas, 0),
+                feast("local_p3", fixed(7, 10), 3, Sanctus, Sollemnitas, 2),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, d), "general_p2");
@@ -1304,12 +1340,26 @@ mod tests {
             for (prec, nature) in [(3u8, Sollemnitas), (4, Festum)] {
                 let d = doy(7, 10);
                 let reg = registry(&[
-                    feast("general_lord", fixed(7, 10), prec, Lord, nature.clone(), 0),
-                    feast("local_saint", fixed(7, 10), prec, Saint, nature.clone(), 2),
+                    feast(
+                        "general_dominus",
+                        fixed(7, 10),
+                        prec,
+                        Dominus,
+                        nature.clone(),
+                        0,
+                    ),
+                    feast(
+                        "local_sanctus",
+                        fixed(7, 10),
+                        prec,
+                        Sanctus,
+                        nature.clone(),
+                        2,
+                    ),
                 ]);
                 let cal = resolve(&reg).unwrap();
-                assert_eq!(primary_at(&cal, d), "general_lord", "précédence {prec}");
-                let moved = days_of(&cal, "local_saint");
+                assert_eq!(primary_at(&cal, d), "general_dominus", "précédence {prec}");
+                let moved = days_of(&cal, "local_sanctus");
                 assert_eq!(moved.len(), 1, "précédence {prec} : transférée, pas exclue");
                 assert_ne!(moved[0], d);
             }
@@ -1321,8 +1371,8 @@ mod tests {
         fn specificity_orders_above_precedence_3_transfer_at_4() {
             let d = doy(7, 10);
             let reg = registry(&[
-                feast("a_general", fixed(7, 10), 4, Saint, Festum, 0),
-                feast("z_local", fixed(7, 10), 4, Saint, Festum, 1),
+                feast("a_general", fixed(7, 10), 4, Sanctus, Festum, 0),
+                feast("z_local", fixed(7, 10), 4, Sanctus, Festum, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, d), "z_local", "spécificité avant slug");
@@ -1338,8 +1388,8 @@ mod tests {
         fn specificity_orders_above_precedence_3_secondary_at_9() {
             let d = doy(7, 10);
             let reg = registry(&[
-                feast("a_general", fixed(7, 10), 9, Saint, Memoria, 0),
-                feast("z_local", fixed(7, 10), 9, Saint, Memoria, 1),
+                feast("a_general", fixed(7, 10), 9, Sanctus, Memoria, 0),
+                feast("z_local", fixed(7, 10), 9, Sanctus, Memoria, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, d), "z_local", "spécificité avant slug");
@@ -1357,9 +1407,9 @@ mod tests {
             // classe : la plus spécifique d'abord, malgré l'ordre des slugs.
             let d = doy(7, 10);
             let reg = registry(&[
-                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
-                feast("a_general", fixed(7, 10), 9, Saint, Memoria, 0),
-                feast("z_local", fixed(7, 10), 9, Saint, Memoria, 2),
+                feast("p", fixed(7, 10), 2, Dominus, Sollemnitas, 0),
+                feast("a_general", fixed(7, 10), 9, Sanctus, Memoria, 0),
+                feast("z_local", fixed(7, 10), 9, Sanctus, Memoria, 2),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, d), "p");
@@ -1370,17 +1420,17 @@ mod tests {
         fn slug_decides_last() {
             let d = doy(7, 10);
             let reg = registry(&[
-                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
-                feast("c", fixed(7, 10), 9, Saint, Memoria, 1),
-                feast("b", fixed(7, 10), 9, Saint, Memoria, 1),
-                feast("a", fixed(7, 10), 10, Saint, Memoria, 1),
+                feast("p", fixed(7, 10), 2, Dominus, Sollemnitas, 0),
+                feast("c", fixed(7, 10), 9, Sanctus, Memoria, 1),
+                feast("b", fixed(7, 10), 9, Sanctus, Memoria, 1),
+                feast("a", fixed(7, 10), 10, Sanctus, Memoria, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(secondaries_at(&cal, d), vec!["b", "c", "a"]);
 
             let reg = registry(&[
-                feast("y", fixed(7, 11), 9, Saint, Memoria, 1),
-                feast("x", fixed(7, 11), 9, Saint, Memoria, 1),
+                feast("y", fixed(7, 11), 9, Sanctus, Memoria, 1),
+                feast("x", fixed(7, 11), 9, Sanctus, Memoria, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 11)), "x");
@@ -1393,7 +1443,7 @@ mod tests {
         fn reelection_uses_same_key() {
             // Rétrograde : `r` (4) chassée du 25/07 par `p25` (2), règle
             // Offset(-1) → 24/07, où `m_a` (spéc. 0) et `m_z` (spéc. 1) existent.
-            let mut r = feast("r", fixed(7, 25), 4, Saint, Festum, 0);
+            let mut r = feast("r", fixed(7, 25), 4, Sanctus, Festum, 0);
             r.history[0].transfers = vec![TransferDef {
                 collides: vec!["p25".into()],
                 target: TransferTarget::Offset(-1),
@@ -1402,13 +1452,13 @@ mod tests {
             // file générique → 11/08, où `n_a` (spéc. 0) et `n_z` (spéc. 1).
             let reg = registry(&[
                 r,
-                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
-                feast("m_a", fixed(7, 24), 9, Saint, Memoria, 0),
-                feast("m_z", fixed(7, 24), 9, Saint, Memoria, 1),
-                feast("q", fixed(8, 10), 4, Saint, Festum, 0),
-                feast("p10", fixed(8, 10), 2, Lord, Sollemnitas, 0),
-                feast("n_a", fixed(8, 11), 9, Saint, Memoria, 0),
-                feast("n_z", fixed(8, 11), 9, Saint, Memoria, 1),
+                feast("p25", fixed(7, 25), 2, Dominus, Sollemnitas, 0),
+                feast("m_a", fixed(7, 24), 9, Sanctus, Memoria, 0),
+                feast("m_z", fixed(7, 24), 9, Sanctus, Memoria, 1),
+                feast("q", fixed(8, 10), 4, Sanctus, Festum, 0),
+                feast("p10", fixed(8, 10), 2, Dominus, Sollemnitas, 0),
+                feast("n_a", fixed(8, 11), 9, Sanctus, Memoria, 0),
+                feast("n_z", fixed(8, 11), 9, Sanctus, Memoria, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 24)), "r");
@@ -1427,8 +1477,8 @@ mod tests {
             for prec in [2u8, 3] {
                 let d = doy(7, 10);
                 let reg = registry(&[
-                    feast("a_general", fixed(7, 10), prec, Saint, Sollemnitas, 0),
-                    feast("z_local", fixed(7, 10), prec, Saint, Sollemnitas, 1),
+                    feast("a_general", fixed(7, 10), prec, Sanctus, Sollemnitas, 0),
+                    feast("z_local", fixed(7, 10), prec, Sanctus, Sollemnitas, 1),
                 ]);
                 let cal = resolve(&reg).unwrap();
                 assert_eq!(primary_at(&cal, d), "z_local", "précédence {prec}");
@@ -1447,12 +1497,15 @@ mod tests {
         /// la règle s'applique (aucun filtre préalable ne l'intercepte).
         #[test]
         fn less_specific_follows_declared_transfer_rule() {
-            let mut g = feast("a_general", fixed(7, 10), 3, Saint, Sollemnitas, 0);
+            let mut g = feast("a_general", fixed(7, 10), 3, Sanctus, Sollemnitas, 0);
             g.history[0].transfers = vec![TransferDef {
                 collides: vec!["z_local".into()],
                 target: TransferTarget::Offset(-1),
             }];
-            let reg = registry(&[g, feast("z_local", fixed(7, 10), 3, Saint, Sollemnitas, 1)]);
+            let reg = registry(&[
+                g,
+                feast("z_local", fixed(7, 10), 3, Sanctus, Sollemnitas, 1),
+            ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 10)), "z_local");
             assert_eq!(days_of(&cal, "a_general"), vec![doy(7, 9)]);
@@ -1464,12 +1517,12 @@ mod tests {
             // prioritaire : elle gagne par la classe, l'autre est transférée.
             let d = doy(7, 10);
             let reg = registry(&[
-                feast("general_saint", fixed(7, 10), 3, Saint, Sollemnitas, 0),
-                feast("local_lord", fixed(7, 10), 3, Lord, Sollemnitas, 1),
+                feast("general_sanctus", fixed(7, 10), 3, Sanctus, Sollemnitas, 0),
+                feast("local_dominus", fixed(7, 10), 3, Dominus, Sollemnitas, 1),
             ]);
             let cal = resolve(&reg).unwrap();
-            assert_eq!(primary_at(&cal, d), "local_lord");
-            let moved = days_of(&cal, "general_saint");
+            assert_eq!(primary_at(&cal, d), "local_dominus");
+            let moved = days_of(&cal, "general_sanctus");
             assert_eq!(moved.len(), 1, "non exclue");
             assert_ne!(moved[0], d);
         }
@@ -1480,8 +1533,8 @@ mod tests {
             // locale gagne par la précédence ; la générale n'est pas exclue.
             let d = doy(7, 10);
             let reg = registry(&[
-                feast("general_p3", fixed(7, 10), 3, Saint, Sollemnitas, 0),
-                feast("local_p2", fixed(7, 10), 2, Saint, Sollemnitas, 1),
+                feast("general_p3", fixed(7, 10), 3, Sanctus, Sollemnitas, 0),
+                feast("local_p2", fixed(7, 10), 2, Sanctus, Sollemnitas, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, d), "local_p2");
@@ -1506,7 +1559,7 @@ mod tests {
                         offset: 0,
                     },
                     0,
-                    Lord,
+                    Dominus,
                     Sollemnitas,
                     0,
                 ),
@@ -1517,12 +1570,12 @@ mod tests {
                         offset: -14,
                     },
                     1,
-                    Lord,
+                    Dominus,
                     Dominica,
                     0,
                 ),
-                feast("local_easter", fixed(4, 20), 3, Proper, Sollemnitas, 2),
-                feast("local_lent", fixed(4, 6), 3, Proper, Sollemnitas, 2),
+                feast("local_easter", fixed(4, 20), 3, Proprium, Sollemnitas, 2),
+                feast("local_lent", fixed(4, 6), 3, Proprium, Sollemnitas, 2),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, easter), "pascha");
@@ -1540,8 +1593,8 @@ mod tests {
         fn no_exclusion_above_3() {
             for (prec, nature) in [(4u8, Festum), (9, Memoria)] {
                 let reg = registry(&[
-                    feast("a_general", fixed(7, 10), prec, Saint, nature.clone(), 0),
-                    feast("z_local", fixed(7, 10), prec, Saint, nature.clone(), 1),
+                    feast("a_general", fixed(7, 10), prec, Sanctus, nature.clone(), 0),
+                    feast("z_local", fixed(7, 10), prec, Sanctus, nature.clone(), 1),
                 ]);
                 let cal = resolve(&reg).unwrap();
                 assert_eq!(
@@ -1569,9 +1622,9 @@ mod tests {
         #[test]
         fn retrograde_incoming_loser_is_requeued() {
             let reg = registry(&[
-                retro("r", 4, Saint, Festum),
-                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
-                feast("s24", fixed(7, 24), 3, Proper, Sollemnitas, 0),
+                retro("r", 4, Sanctus, Festum),
+                feast("p25", fixed(7, 25), 2, Dominus, Sollemnitas, 0),
+                feast("s24", fixed(7, 24), 3, Proprium, Sollemnitas, 0),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 24)), "s24");
@@ -1585,10 +1638,10 @@ mod tests {
         #[test]
         fn retrograde_displaced_primary_is_requeued() {
             let reg = registry(&[
-                retro("r", 2, Saint, Sollemnitas),
-                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
-                feast("f24", fixed(7, 24), 4, Saint, Festum, 0),
-                feast("m24", fixed(7, 24), 9, Saint, Memoria, 0),
+                retro("r", 2, Sanctus, Sollemnitas),
+                feast("p25", fixed(7, 25), 2, Dominus, Sollemnitas, 0),
+                feast("f24", fixed(7, 24), 4, Sanctus, Festum, 0),
+                feast("m24", fixed(7, 24), 9, Sanctus, Memoria, 0),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 24)), "r");
@@ -1608,10 +1661,10 @@ mod tests {
         #[test]
         fn retrograde_requeues_every_loser() {
             let reg = registry(&[
-                retro("r1", 2, Saint, Sollemnitas),
-                retro("r2", 3, Saint, Sollemnitas),
-                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
-                feast("f24", fixed(7, 24), 4, Saint, Festum, 0),
+                retro("r1", 2, Sanctus, Sollemnitas),
+                retro("r2", 3, Sanctus, Sollemnitas),
+                feast("p25", fixed(7, 25), 2, Dominus, Sollemnitas, 0),
+                feast("f24", fixed(7, 24), 4, Sanctus, Festum, 0),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 24)), "r1");
@@ -1697,11 +1750,11 @@ mod tests {
             // 28/12 : `f` (4) chassée par `p` (2) ; 29–31/12 occupés par des
             // solennités : aucune place avant la fin d'année.
             let reg = registry(&[
-                feast("p", fixed(12, 28), 2, Lord, Sollemnitas, 0),
-                feast("f", fixed(12, 28), 4, Saint, Festum, 0),
-                feast("s29", fixed(12, 29), 3, Proper, Sollemnitas, 1),
-                feast("s30", fixed(12, 30), 3, Proper, Sollemnitas, 1),
-                feast("s31", fixed(12, 31), 3, Proper, Sollemnitas, 1),
+                feast("p", fixed(12, 28), 2, Dominus, Sollemnitas, 0),
+                feast("f", fixed(12, 28), 4, Sanctus, Festum, 0),
+                feast("s29", fixed(12, 29), 3, Proprium, Sollemnitas, 1),
+                feast("s30", fixed(12, 30), 3, Proprium, Sollemnitas, 1),
+                feast("s31", fixed(12, 31), 3, Proprium, Sollemnitas, 1),
             ]);
             match resolve(&reg) {
                 Err(ForgeError::TransferFailed {
@@ -1725,13 +1778,13 @@ mod tests {
             };
             // `f` (4) est chassée par `p` (2) à la date (month, day).
             let run = |month, day, target: TransferTarget| {
-                let mut f = feast("f", fixed(month, day), 4, Saint, Festum, 0);
+                let mut f = feast("f", fixed(month, day), 4, Sanctus, Festum, 0);
                 f.history[0].transfers = vec![TransferDef {
                     collides: vec!["p".to_string()],
                     target,
                 }];
                 resolve(&registry(&[
-                    feast("p", fixed(month, day), 2, Lord, Sollemnitas, 0),
+                    feast("p", fixed(month, day), 2, Dominus, Sollemnitas, 0),
                     f,
                 ]))
             };
@@ -1769,10 +1822,10 @@ mod tests {
         #[test]
         fn dominica_and_feria_below_6_are_intentionally_omitted() {
             let reg = registry(&[
-                feast("sol", fixed(7, 13), 2, Lord, Sollemnitas, 0),
-                feast("dominica", fixed(7, 13), 5, Lord, Dominica, 0),
-                feast("sol2", fixed(7, 14), 2, Lord, Sollemnitas, 0),
-                feast("feria", fixed(7, 14), 5, Lord, Nature::Feria, 0),
+                feast("sol", fixed(7, 13), 2, Dominus, Sollemnitas, 0),
+                feast("dominica", fixed(7, 13), 5, Dominus, Dominica, 0),
+                feast("sol2", fixed(7, 14), 2, Dominus, Sollemnitas, 0),
+                feast("feria", fixed(7, 14), 5, Dominus, Nature::Feria, 0),
             ]);
             let cal =
                 resolve(&reg).expect("omission D1 attendue, pas CelebrationCardinalityViolation");
@@ -1785,10 +1838,10 @@ mod tests {
         #[test]
         fn d1_exception_does_not_extend_to_other_natures() {
             let reg = registry(&[
-                feast("dominica", fixed(7, 13), 5, Lord, Dominica, 0),
-                feast("memoria_ad_lib", fixed(7, 13), 11, Saint, Memoria, 0),
-                feast("memoria_obl", fixed(7, 13), 9, Saint, Memoria, 0),
-                feast("festum", fixed(7, 13), 6, Saint, Festum, 0),
+                feast("dominica", fixed(7, 13), 5, Dominus, Dominica, 0),
+                feast("memoria_ad_lib", fixed(7, 13), 11, Sanctus, Memoria, 0),
+                feast("memoria_obl", fixed(7, 13), 9, Sanctus, Memoria, 0),
+                feast("festum", fixed(7, 13), 6, Sanctus, Festum, 0),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 13)), "dominica");
@@ -1865,12 +1918,12 @@ mod tests {
         /// jamais consommée ; la postcondition la signale explicitement.
         #[test]
         fn unconsumed_insertion_is_reported() {
-            let mut f = feast("f", fixed(12, 28), 4, Saint, Festum, 0);
+            let mut f = feast("f", fixed(12, 28), 4, Sanctus, Festum, 0);
             f.history[0].transfers = vec![TransferDef {
                 collides: vec!["p".into()],
                 target: TransferTarget::Offset(10),
             }];
-            let reg = registry(&[f, feast("p", fixed(12, 28), 2, Lord, Sollemnitas, 0)]);
+            let reg = registry(&[f, feast("p", fixed(12, 28), 2, Dominus, Sollemnitas, 0)]);
             match resolve(&reg) {
                 Err(ForgeError::CelebrationCardinalityViolation {
                     slug,
@@ -1961,8 +2014,8 @@ mod tests {
         fn v7b_same_precedence_class_source_collides() {
             for prec in [2u8, 3] {
                 let reg = registry(&[
-                    feast("a", fixed(7, 10), prec, Saint, Sollemnitas, 1),
-                    feast("b", fixed(7, 10), prec, Saint, Sollemnitas, 1),
+                    feast("a", fixed(7, 10), prec, Sanctus, Sollemnitas, 1),
+                    feast("b", fixed(7, 10), prec, Sanctus, Sollemnitas, 1),
                 ]);
                 assert!(
                     matches!(resolve(&reg), Err(ForgeError::SolemnityCollision { .. })),
@@ -1974,8 +2027,8 @@ mod tests {
         #[test]
         fn v7b_distinct_sources_no_collision() {
             let reg = registry(&[
-                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 0),
-                feast("b", fixed(7, 10), 3, Saint, Sollemnitas, 1),
+                feast("a", fixed(7, 10), 3, Sanctus, Sollemnitas, 0),
+                feast("b", fixed(7, 10), 3, Sanctus, Sollemnitas, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(
@@ -1988,8 +2041,8 @@ mod tests {
         #[test]
         fn v7b_distinct_classes_no_collision() {
             let reg = registry(&[
-                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 1),
-                feast("b", fixed(7, 10), 3, Lord, Sollemnitas, 1),
+                feast("a", fixed(7, 10), 3, Sanctus, Sollemnitas, 1),
+                feast("b", fixed(7, 10), 3, Dominus, Sollemnitas, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 10)), "b", "la classe départage");
@@ -1998,8 +2051,8 @@ mod tests {
         #[test]
         fn v7b_distinct_precedences_no_collision() {
             let reg = registry(&[
-                feast("a", fixed(7, 10), 3, Saint, Sollemnitas, 1),
-                feast("b", fixed(7, 10), 2, Saint, Sollemnitas, 1),
+                feast("a", fixed(7, 10), 3, Sanctus, Sollemnitas, 1),
+                feast("b", fixed(7, 10), 2, Sanctus, Sollemnitas, 1),
             ]);
             let cal = resolve(&reg).unwrap();
             assert_eq!(primary_at(&cal, doy(7, 10)), "b", "la précédence départage");
@@ -2011,7 +2064,7 @@ mod tests {
         /// une cascade (déplacement d'un jour déjà occupé), une insertion
         /// rétrograde et des secondaires à départager.
         fn permutation_scenario() -> Vec<FeastDef> {
-            let mut r = feast("r", fixed(7, 25), 4, Saint, Festum, 0);
+            let mut r = feast("r", fixed(7, 25), 4, Sanctus, Festum, 0);
             r.history[0].transfers = vec![TransferDef {
                 collides: vec!["p25".into()],
                 target: TransferTarget::Offset(-1),
@@ -2019,21 +2072,21 @@ mod tests {
             vec![
                 // 10/07 : f_a et f_b (4, même classe, même spécificité)
                 // chassées par p (2) → file : (doy, slug) → f_a 11/07, f_b 12/07.
-                feast("p", fixed(7, 10), 2, Lord, Sollemnitas, 0),
-                feast("f_a", fixed(7, 10), 4, Saint, Festum, 1),
-                feast("f_b", fixed(7, 10), 4, Saint, Festum, 1),
-                feast("m1", fixed(7, 10), 9, Saint, Memoria, 0),
-                feast("m2", fixed(7, 10), 9, Saint, Memoria, 0),
+                feast("p", fixed(7, 10), 2, Dominus, Sollemnitas, 0),
+                feast("f_a", fixed(7, 10), 4, Sanctus, Festum, 1),
+                feast("f_b", fixed(7, 10), 4, Sanctus, Festum, 1),
+                feast("m1", fixed(7, 10), 9, Sanctus, Memoria, 0),
+                feast("m2", fixed(7, 10), 9, Sanctus, Memoria, 0),
                 // Cascade : s3 (3) chassée du 20/07 arrive le 21/07 et en
                 // déplace fe4 (4), réinjectée dans la file.
-                feast("p20", fixed(7, 20), 2, Lord, Sollemnitas, 0),
-                feast("s3", fixed(7, 20), 3, Saint, Sollemnitas, 0),
-                feast("fe4", fixed(7, 21), 4, Saint, Festum, 0),
+                feast("p20", fixed(7, 20), 2, Dominus, Sollemnitas, 0),
+                feast("s3", fixed(7, 20), 3, Sanctus, Sollemnitas, 0),
+                feast("fe4", fixed(7, 21), 4, Sanctus, Festum, 0),
                 // Rétrograde vers le 24/07, déjà occupé par deux mémoires.
                 r,
-                feast("p25", fixed(7, 25), 2, Lord, Sollemnitas, 0),
-                feast("m_a", fixed(7, 24), 9, Saint, Memoria, 0),
-                feast("m_b", fixed(7, 24), 9, Saint, Memoria, 0),
+                feast("p25", fixed(7, 25), 2, Dominus, Sollemnitas, 0),
+                feast("m_a", fixed(7, 24), 9, Sanctus, Memoria, 0),
+                feast("m_b", fixed(7, 24), 9, Sanctus, Memoria, 0),
             ]
         }
 
@@ -2114,7 +2167,7 @@ mod tests {
             let base = vec![
                 mk("s_general", 9, 3, 2, 0), // moins spécifique : transférée, jamais exclue
                 mk("s_local", 1, 3, 2, 2),
-                mk("lord_p3", 5, 3, 0, 0),
+                mk("dominus_p3", 5, 3, 0, 0),
                 mk("m_x", 7, 9, 2, 1),
                 mk("m_y", 2, 9, 2, 1),
                 mk("m_local", 8, 9, 2, 3),
@@ -2130,7 +2183,7 @@ mod tests {
             assert_eq!(
                 expected,
                 (
-                    "lord_p3".to_string(),
+                    "dominus_p3".to_string(),
                     vec!["m_local".to_string(), "m_x".to_string(), "m_y".to_string()],
                     vec!["s_general".to_string(), "s_local".to_string()],
                 )
