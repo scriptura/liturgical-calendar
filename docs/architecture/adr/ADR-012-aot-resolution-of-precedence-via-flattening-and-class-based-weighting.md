@@ -36,7 +36,7 @@ Le plus petit poids est prioritaire : `dominus` > `virgo` > `sanctus` > `propriu
 - le registre effectif (résultat de la fusion des sources d'une cible) doit en fournir une pour chaque célébration ;
 - toutes les déclarations explicites d'un même slug sont identiques dans tout le rite, y compris entre sources sans lien de composition.
 
-Aucune valeur par défaut n'existe. La syntaxe et la validation sont définies par le [contrat YAML](../../contracts/liturgical-scheme.md).
+Aucune valeur par défaut n'existe. La syntaxe et la validation sont définies par le [contrat YAML](../../contracts/liturgical-scheme.md) (`docs/contracts/liturgical-scheme.md`).
 
 ### 2.2 Priorité composite
 
@@ -61,7 +61,7 @@ sort_weight = (internal_precedence << 2) | class_weight
 | 2 | spécificité de la source | la plus spécifique d'abord |
 | 3 | slug | croissant |
 
-La spécificité est la position, dans la chaîne de la cible pour l'année résolue, de la source active la plus spécifique. Le slug, unique, rend l'ordre total. La clé ne contient pas de FeastID et ne dépend pas de l'ordre d'insertion des candidats.
+La spécificité est la position, dans la chaîne de la cible pour l'année résolue, de la source active la plus spécifique. Le slug, unique, est le dernier critère déterministe : il départage les candidats admis par les contrôles préalables (§2.3) et ne rend pas acceptable une collision que ces contrôles rejettent. La clé ne contient pas de FeastID et ne dépend pas de l'ordre d'insertion des candidats.
 
 La Forge conserve la préséance et le poids de classe de chaque célébration placée ; la clé est calculée à partir de ces valeurs lors des comparaisons.
 
