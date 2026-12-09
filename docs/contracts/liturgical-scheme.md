@@ -174,14 +174,14 @@ history:
 - `history: []` est une erreur. Une clé `history` absente est admise pour compléter, à la racine, une célébration introduite par une source moins spécifique de la chaîne.
 - `class` doit être déclarée au moins une fois dans la chaîne, et toutes ses déclarations pour un slug doivent être identiques dans tout le rite.
 
-`class` qualifie le sujet de la célébration. À `precedence` égale, l'ordre de priorité est :
+`class` qualifie le sujet de la célébration. À `precedence` égale, le plus petit poids est prioritaire : `dominus` > `virgo` > `sanctus` > `proprium`.
 
-| Rang | `class` | Sujet |
+| `class` | Poids | Sujet |
 | --- | --- | --- |
-| 1 (prioritaire) | `dominus` | célébrations du Seigneur |
-| 2 | `virgo` | célébrations de la Vierge Marie |
-| 3 | `sanctus` | célébrations des saints |
-| 4 | `proprium` | propres locaux (patron, titulaire, dédicace) |
+| `dominus` | 0 | célébrations du Seigneur |
+| `virgo` | 1 | célébrations de la Vierge Marie |
+| `sanctus` | 2 | célébrations des saints |
+| `proprium` | 3 | propres locaux (patron, titulaire, dédicace) |
 
 La reconnaissance est exacte et sensible à la casse. Toute autre valeur est une erreur.
 
