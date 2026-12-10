@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-10 09:18:58
+**Généré le:** 2026-12-10 12:59:18
 
 ## Racine du Workspace
 
@@ -19,7 +19,6 @@
 │   │   │   └── types.rs
 │   │   ├── Cargo.toml
 │   │   ├── README.md
-│   │   ├── build.rs
 │   │   └── cbindgen.toml
 │   ├── forge
 │   │   ├── src
@@ -92,7 +91,7 @@
 ├── README.md
 └── rust-toolchain.toml
 
-22 directories, 64 files
+22 directories, 63 files
 ```
 
 ## Documentation du projet

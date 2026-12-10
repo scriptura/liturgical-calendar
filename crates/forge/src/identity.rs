@@ -208,7 +208,7 @@ pub fn scan_identity_sources(rite_root: &Path) -> Result<Vec<IdentityProbe>, For
 pub struct Identity {
     /// Compartiment initial (bits 15..14) : rang minimal des introductrices.
     /// N'est utilisé que pour allouer un **nouveau** slug.
-    pub scope_bits: u8,
+    pub rank_bits: u8,
     /// Catégorie des introductrices de rang minimal (bits 13..12).
     pub category: u8,
 }
@@ -323,7 +323,7 @@ pub fn resolve_identities(probes: &[IdentityProbe]) -> Result<IdentityUniverse, 
         identities.insert(
             slug.to_string(),
             Identity {
-                scope_bits: min_rank,
+                rank_bits: min_rank,
                 category: first.category,
             },
         );
@@ -383,7 +383,7 @@ impl FeastIdTable {
 ///    - actif dans le lock → l'ID épinglé fait autorité (compartiment
 ///      conservé) ;
 ///    - tombstoné → il récupère son ID ;
-///    - inconnu → allocation dans `(scope_bits, category)` de l'univers ;
+///    - inconnu → allocation dans `(rank_bits, category)` de l'univers ;
 ///    - dans les deux premiers cas, la catégorie encodée doit égaler celle de
 ///      l'univers, sinon [`ForgeError::FeastIdCategoryMismatch`] (aucune
 ///      réallocation).
@@ -418,7 +418,7 @@ pub fn assign_feast_ids(
                 }
                 pinned
             }
-            None => next.allocate_new(slug, identity.scope_bits, identity.category)?,
+            None => next.allocate_new(slug, identity.rank_bits, identity.category)?,
         };
         ids.insert(slug.clone(), id);
     }
@@ -600,21 +600,21 @@ mod tests {
         assert_eq!(
             u.get("stephani"),
             Some(&Identity {
-                scope_bits: 0,
+                rank_bits: 0,
                 category: 1
             })
         );
         assert_eq!(
             u.get("regis"),
             Some(&Identity {
-                scope_bits: 1,
+                rank_bits: 1,
                 category: 3
             })
         );
         assert_eq!(
             u.get("local"),
             Some(&Identity {
-                scope_bits: 2,
+                rank_bits: 2,
                 category: 2
             })
         );
@@ -630,7 +630,7 @@ mod tests {
         assert_eq!(
             u.get("s"),
             Some(&Identity {
-                scope_bits: 2,
+                rank_bits: 2,
                 category: 2
             })
         );
@@ -664,7 +664,7 @@ mod tests {
         assert_eq!(
             u.get("s"),
             Some(&Identity {
-                scope_bits: 2,
+                rank_bits: 2,
                 category: 2
             })
         );
@@ -683,7 +683,7 @@ mod tests {
         assert_eq!(
             u.get("s"),
             Some(&Identity {
-                scope_bits: 0,
+                rank_bits: 0,
                 category: 1
             })
         );
@@ -702,7 +702,7 @@ mod tests {
         assert_eq!(
             u.get("s"),
             Some(&Identity {
-                scope_bits: 0,
+                rank_bits: 0,
                 category: 1
             })
         );
@@ -797,11 +797,11 @@ mod tests {
         IdentityUniverse {
             identities: items
                 .iter()
-                .map(|&(s, scope_bits, category)| {
+                .map(|&(s, rank_bits, category)| {
                     (
                         s.to_string(),
                         Identity {
-                            scope_bits,
+                            rank_bits,
                             category,
                         },
                     )
@@ -831,7 +831,7 @@ mod tests {
         // Le slug est désormais introduit par une source de rang inférieur.
         let second = assign_feast_ids(&universe(&[("s", 0, 2)]), &mut lock).unwrap();
         assert_eq!(first.get("s"), second.get("s"));
-        assert_eq!(crate::lock::scope_bits_of(second.get("s").unwrap()), 2);
+        assert_eq!(crate::lock::rank_bits_of(second.get("s").unwrap()), 2);
     }
 
     #[test]

@@ -277,10 +277,10 @@ pub enum ForgeError {
         kald_path: std::path::PathBuf,
         reason: String,
     },
-    /// Composante de FeastID hors plage (`scope > 2`, `category > 3`,
+    /// Composante de FeastID hors plage (`rank > 2`, `category > 3`,
     /// séquence hors `1..=4095`) : jamais tronquée.
     FeastIdComponentOutOfRange {
-        scope: u8,
+        rank: u8,
         category: u8,
         sequence: u16,
     },
@@ -307,9 +307,9 @@ pub enum ForgeError {
     MissingFeastId {
         slug: String,
     },
-    /// Plus d'IDs disponibles pour ce couple (scope, category).
+    /// Plus d'IDs disponibles pour ce couple (rank, category).
     FeastIDExhausted {
-        scope: u8,
+        rank: u8,
         category: u8,
     },
     /// Plus de variant_id disponibles (> 65 535 cibles — cas théorique).

@@ -14,7 +14,7 @@ pub const KALD_FORMAT_VERSION: u16 = 6;
 /// - bits [3:0]   → `Precedence`     (0–12)
 /// - bits [7:4]   → `Color`          (0–5)
 /// - bits [10:8]  → réservés, nuls   (v5 : `LiturgicalPeriod` — supprimé en v6)
-/// - bits [13:11] → `Nature`         (0–4)
+/// - bits [13:11] → `Nature`         (0–5 ; 6–7 réservés)
 /// - bit  [14]    → `has_vigil_mass` — invariant corpus
 /// - bit  [15]    → réservé, nul
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

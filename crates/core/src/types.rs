@@ -87,7 +87,7 @@ pub enum Nature {
 }
 
 impl Nature {
-    /// Variants 5–7 → `Err`.
+    /// Valeurs 0–5 admises ; toute autre valeur (dont 6–7, réservées) → `Err`.
     pub fn try_from_u8(val: u8) -> Result<Self, DomainError> {
         match val {
             0 => Ok(Self::Sollemnitas),

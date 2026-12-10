@@ -1,8 +1,26 @@
-//! Façade du calendrier liturgique catholique (Novus Ordo, 1969–2399).
+//! Façade du calendrier liturgique catholique (Novus Ordo).
 //!
-//! Ce crate est le point d'entrée unique pour les utilisateurs Rust.
-//! Il ré-exporte l'intégralité de la surface publique de
-//! [`liturgical-calendar-core`](https://docs.rs/liturgical-calendar-core).
+//! Ce crate est le point d'entrée des utilisateurs Rust. Il ré-exporte, sans
+//! logique propre, une partie de la surface publique de
+//! [`liturgical-calendar-core`](https://docs.rs/liturgical-calendar-core) :
+//!
+//! - validation et lecture : [`kal_validate_header`], [`kal_read_entry`],
+//!   [`kal_read_feast`], [`kal_read_secondary`] ;
+//! - structures : [`Header`], [`TimelineEntry`], [`FeastEntry`] ;
+//! - types de domaine : [`Precedence`], [`Nature`], [`Color`],
+//!   [`LiturgicalPeriod`], [`DomainError`] ;
+//! - codes de retour : [`KAL_ENGINE_OK`] et les constantes `KAL_ERR_*` ;
+//! - labels i18n : [`lits_provider`].
+//!
+//! `kal_scan_flags` et `kal_validate_header_fast` ne sont pas ré-exportées :
+//! elles s'appellent depuis `liturgical-calendar-core`.
+//!
+//! # Plage temporelle
+//!
+//! La façade ne fixe aucune plage d'années. Les limites sont celles de
+//! l'artefact `.kald` chargé : les champs `epoch` et `range` de son [`Header`]
+//! couvrent les années `epoch..epoch + range`. Hors de cette plage,
+//! [`kal_read_entry`] retourne [`KAL_ERR_INDEX_OOB`].
 //!
 //! # Accès à une entrée
 //!
@@ -56,12 +74,6 @@
 //!         println!("{}", lits_entry.label);
 //!     }
 //! }
-//! ```
-//!
-//! # Intégration C / FFI
-//!
-//! ```bash
-//! cargo build -p liturgical-calendar-core --features gen-headers
 //! ```
 
 #![cfg_attr(not(test), no_std)]

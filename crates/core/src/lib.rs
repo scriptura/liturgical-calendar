@@ -1,12 +1,13 @@
-//! Engine de lecture du format binaire `.kald` v5 — `no_std`, `no_alloc`.
+//! Engine de lecture du format binaire `.kald` v6 — `no_std`, `no_alloc`.
 //!
-//! Surface publique : [`kal_validate_header`], [`kal_read_entry`],
-//! [`kal_read_feast`], [`kal_read_secondary`].
+//! Surface FFI : [`kal_validate_header`], [`kal_validate_header_fast`],
+//! [`kal_read_entry`], [`kal_read_feast`], [`kal_read_secondary`],
+//! [`kal_scan_flags`].
 //!
-//! Changements v4 → v5 :
-//! - [`CalendarEntry`] remplacé par [`TimelineEntry`] (occurrences) + [`FeastEntry`] (invariants).
-//! - [`kal_read_feast`] : nouveau — résout un `registry_index` en [`FeastEntry`].
-//! - `kal_scan_flags` : supprimé — remplacé par [`kal_read_feast`] + accesseurs sur [`FeastEntry`].
+//! [`kal_scan_flags`] parcourt la Timeline sur une plage d'années et sélectionne
+//! les slots dont la célébration primaire vérifie
+//! `FeastEntry.flags & flag_mask == flag_value`. Elle valide le header sans
+//! vérifier le SHA-256.
 
 #![cfg_attr(not(test), no_std)]
 #![warn(missing_docs)]
@@ -15,7 +16,7 @@
 pub mod entry;
 /// Interface C-ABI : fonctions FFI et codes de retour.
 pub mod ffi;
-/// Structure `Header` v5 et validation du fichier `.kald`.
+/// Structure `Header` v6 et validation du fichier `.kald`.
 pub mod header;
 /// Projecteur zero-copy sur un buffer `.lits`.
 pub mod lits_provider;

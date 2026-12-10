@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 // ---------------------------------------------------------------------------
-// Layout FeastID — [ Scope: 2 bits | Category: 2 bits | Sequence: 12 bits ]
+// Layout FeastID — [ Rank: 2 bits | Category: 2 bits | Sequence: 12 bits ]
 // ---------------------------------------------------------------------------
 
 /// Première séquence allouable dans un compartiment (0 est réservé :
@@ -12,35 +12,35 @@ use std::path::Path;
 pub const FIRST_SEQUENCE: u16 = 1;
 /// Dernière séquence allouable dans un compartiment (incluse).
 pub const LAST_SEQUENCE: u16 = 0x0FFF;
-/// Nombre de compartiments `(scope_bits, category)` : 4 × 4.
+/// Nombre de compartiments `(rank_bits, category)` : 4 × 4.
 pub const BUCKET_COUNT: usize = 16;
 
-/// Plus grande valeur admise des bits Scope (`11` n'est pas défini).
-pub const MAX_SCOPE_BITS: u8 = 2;
+/// Plus grande valeur admise des bits Rank (`11` n'est pas défini).
+pub const MAX_RANK_BITS: u8 = 2;
 /// Plus grande catégorie représentable sur deux bits.
 pub const MAX_CATEGORY: u8 = 3;
 
 /// Assemble un FeastID depuis ses trois champs.
 ///
-/// Aucune troncature : un champ hors plage (`scope > 2`, `category > 3`,
+/// Aucune troncature : un champ hors plage (`rank > 2`, `category > 3`,
 /// séquence hors `1..=4095`) est rejeté par
 /// [`ForgeError::FeastIdComponentOutOfRange`].
-pub fn build_feast_id(scope: u8, category: u8, sequence: u16) -> Result<u16, ForgeError> {
-    if scope > MAX_SCOPE_BITS
+pub fn build_feast_id(rank: u8, category: u8, sequence: u16) -> Result<u16, ForgeError> {
+    if rank > MAX_RANK_BITS
         || category > MAX_CATEGORY
         || !(FIRST_SEQUENCE..=LAST_SEQUENCE).contains(&sequence)
     {
         return Err(ForgeError::FeastIdComponentOutOfRange {
-            scope,
+            rank,
             category,
             sequence,
         });
     }
-    Ok(((scope as u16) << 14) | ((category as u16) << 12) | sequence)
+    Ok(((rank as u16) << 14) | ((category as u16) << 12) | sequence)
 }
 
 /// Bits 15..14.
-pub fn scope_bits_of(id: u16) -> u8 {
+pub fn rank_bits_of(id: u16) -> u8 {
     (id >> 14) as u8
 }
 
@@ -54,10 +54,10 @@ pub fn sequence_of(id: u16) -> u16 {
     id & 0x0FFF
 }
 
-/// Index du compartiment `(scope_bits, category)` dans une table de
+/// Index du compartiment `(rank_bits, category)` dans une table de
 /// `BUCKET_COUNT` cases.
-pub fn bucket_index(scope: u8, category: u8) -> usize {
-    (((scope & 0x3) << 2) | (category & 0x3)) as usize
+pub fn bucket_index(rank: u8, category: u8) -> usize {
+    (((rank & 0x3) << 2) | (category & 0x3)) as usize
 }
 
 // ---------------------------------------------------------------------------
@@ -68,7 +68,7 @@ pub fn bucket_index(scope: u8, category: u8) -> usize {
 ///
 /// Invariants (vérifiés au chargement, maintenus par les opérations) :
 ///
-/// - **I1** — chaque ID a une séquence dans `1..=4095` et des bits Scope ≠ `11` ;
+/// - **I1** — chaque ID a une séquence dans `1..=4095` et des bits Rank ≠ `11` ;
 /// - **I2** — un ID apparaît au plus une fois dans `entries ∪ tombstones` ;
 /// - **I3** — un slug apparaît au plus une fois dans `entries ∪ tombstones`
 ///   (un slug n'a jamais qu'un seul FeastID au cours de sa vie) ;
@@ -235,30 +235,30 @@ impl FeastRegistryLock {
         Some(id)
     }
 
-    /// Hauts de compartiment : pour chaque `(scope_bits, category)`, la plus
+    /// Hauts de compartiment : pour chaque `(rank_bits, category)`, la plus
     /// grande séquence connue parmi les IDs actifs **et** retirés (0 si vide).
     pub fn high_water(&self) -> [u16; BUCKET_COUNT] {
         let mut hw = [0u16; BUCKET_COUNT];
         for &id in self.entries.values().chain(self.tombstones.keys()) {
-            let slot = &mut hw[bucket_index(scope_bits_of(id), category_of(id))];
+            let slot = &mut hw[bucket_index(rank_bits_of(id), category_of(id))];
             *slot = (*slot).max(sequence_of(id));
         }
         hw
     }
 
-    /// Alloue un nouvel ID dans `(scope, category)` pour un slug inconnu du
+    /// Alloue un nouvel ID dans `(rank, category)` pour un slug inconnu du
     /// lock (ni actif ni retiré) et l'enregistre.
     ///
     /// La séquence est `max(actifs ∪ retirés du compartiment) + 1` : allocation
     /// monotone, aucun ID déjà émis ne peut être réémis.
-    pub fn allocate_new(&mut self, slug: &str, scope: u8, category: u8) -> Result<u16, ForgeError> {
+    pub fn allocate_new(&mut self, slug: &str, rank: u8, category: u8) -> Result<u16, ForgeError> {
         // Garde avant tout calcul d'index : `bucket_index` masque ses entrées.
-        build_feast_id(scope, category, FIRST_SEQUENCE)?;
-        let next = self.high_water()[bucket_index(scope, category)] + 1;
+        build_feast_id(rank, category, FIRST_SEQUENCE)?;
+        let next = self.high_water()[bucket_index(rank, category)] + 1;
         if next > LAST_SEQUENCE {
-            return Err(ForgeError::FeastIDExhausted { scope, category });
+            return Err(ForgeError::FeastIDExhausted { rank, category });
         }
-        let id = build_feast_id(scope, category, next)?;
+        let id = build_feast_id(rank, category, next)?;
         self.pin(slug, id);
         Ok(id)
     }
@@ -269,8 +269,8 @@ fn check_id(id: u16) -> Result<(), String> {
     if !(FIRST_SEQUENCE..=LAST_SEQUENCE).contains(&seq) {
         return Err(format!("FeastID {id:#06x} : séquence 0 interdite"));
     }
-    if scope_bits_of(id) == 0b11 {
-        return Err(format!("FeastID {id:#06x} : bits Scope `11` non définis"));
+    if rank_bits_of(id) == 0b11 {
+        return Err(format!("FeastID {id:#06x} : bits Rank `11` non définis"));
     }
     Ok(())
 }
@@ -292,7 +292,7 @@ mod tests {
     fn build_and_split_feast_id() {
         let id = build_feast_id(2, 3, 0x0ABC).unwrap();
         assert_eq!(id, 0xBABC);
-        assert_eq!(scope_bits_of(id), 2);
+        assert_eq!(rank_bits_of(id), 2);
         assert_eq!(category_of(id), 3);
         assert_eq!(sequence_of(id), 0x0ABC);
     }
@@ -409,7 +409,7 @@ mod tests {
     }
 
     #[test]
-    fn sequence_zero_and_scope_11_are_rejected() {
+    fn sequence_zero_and_rank_11_are_rejected() {
         let zero = "tombstones = []\n[entries]\na = 4096\n"; // 0x1000
         assert!(matches!(parse(zero), Err(ForgeError::LockFileMalformed(_))));
         let padding = "tombstones = []\n[entries]\na = 0\n";
@@ -417,9 +417,9 @@ mod tests {
             parse(padding),
             Err(ForgeError::LockFileMalformed(_))
         ));
-        let scope3 = "tombstones = []\n[entries]\na = 49153\n"; // 0xC001
+        let rank3 = "tombstones = []\n[entries]\na = 49153\n"; // 0xC001
         assert!(matches!(
-            parse(scope3),
+            parse(rank3),
             Err(ForgeError::LockFileMalformed(_))
         ));
     }
@@ -477,7 +477,7 @@ mod tests {
         assert!(matches!(
             lock.allocate_new("over", 2, 1),
             Err(ForgeError::FeastIDExhausted {
-                scope: 2,
+                rank: 2,
                 category: 1
             })
         ));

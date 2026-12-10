@@ -18,9 +18,6 @@ sha2 = { version = "0.10", default-features = false }
 # Nettement plus précis que Criterion sur cette plage de latence.
 divan = "0.1"
 
-[features]
-gen-headers = []
-
 # Divan requiert harness = false : il fournit son propre main().
 [[bench]]
 name = "core_bench"

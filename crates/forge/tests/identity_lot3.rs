@@ -19,7 +19,7 @@ use liturgical_calendar_forge::identity::{
     FeastIdTable, assign_feast_ids, resolve_identities, scan_identity_sources,
     sync_feast_registry_lock,
 };
-use liturgical_calendar_forge::lock::{FeastRegistryLock, category_of, scope_bits_of};
+use liturgical_calendar_forge::lock::{FeastRegistryLock, category_of, rank_bits_of};
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -161,7 +161,7 @@ fn draft_sources_are_part_of_the_universe() {
     let r = reference_rite("draft");
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let w = table.get("w").expect("slug d'une source DRAFT");
-    assert_eq!(scope_bits_of(w), 2);
+    assert_eq!(rank_bits_of(w), 2);
     assert_eq!(category_of(w), 2);
 }
 
@@ -250,7 +250,7 @@ fn absent_history_is_not_an_introduction() {
     // catégorie globale reste celle de generale.
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let a = table.get("a").unwrap();
-    assert_eq!((scope_bits_of(a), category_of(a)), (0, 1));
+    assert_eq!((rank_bits_of(a), category_of(a)), (0, 1));
 }
 
 #[test]
@@ -417,12 +417,12 @@ fn pinned_compartment_is_stable_when_introducer_rank_changes() {
     let r = reference_rite("compartment_stability");
     let lock = r.lock_path("feast_registry.lock");
     let x = r.sync(&lock).unwrap().get("x").unwrap();
-    assert_eq!(scope_bits_of(x), 2);
+    assert_eq!(rank_bits_of(x), 2);
     // x est désormais aussi introduit par generale (rang 0), même catégorie.
     r.feast("generale", "x", &full(2, "proprium", 3, 10));
     let again = r.sync(&lock).unwrap().get("x").unwrap();
     assert_eq!(again, x);
-    assert_eq!(scope_bits_of(again), 2);
+    assert_eq!(rank_bits_of(again), 2);
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn feast_id_category_comes_from_universe_even_outside_target_chain() {
     let reg_e = build_effective_registry(&r.root, &sid("dioecesana/e")).unwrap();
     let ids_e = table.ids_for(&reg_e).unwrap();
     assert_eq!(category_of(ids_e["n"]), 3);
-    assert_eq!(scope_bits_of(ids_e["n"]), 1);
+    assert_eq!(rank_bits_of(ids_e["n"]), 1);
     let ids_d = r.target_ids(&table, "dioecesana/d");
     assert_eq!(ids_e["n"], ids_d["n"]);
 }
@@ -554,5 +554,5 @@ fn epoch_introducer_change_keeps_global_category() {
     assert!(x.active_version_for(2010).is_some());
     let ids = table.ids_for(&reg).unwrap();
     assert_eq!(category_of(ids["x"]), 1);
-    assert_eq!(scope_bits_of(ids["x"]), 0);
+    assert_eq!(rank_bits_of(ids["x"]), 0);
 }
