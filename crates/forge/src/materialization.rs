@@ -21,7 +21,7 @@ use liturgical_calendar_core::{
 };
 
 use crate::{
-    canonicalization::{SeasonBoundaries, is_leap_year},
+    canonicalization::{SeasonBoundaries, civil_days_between, is_leap_year, shift_civil_days},
     error::ForgeError,
     resolution::ResolvedCalendar,
 };
@@ -140,6 +140,10 @@ pub(crate) fn encode_feast_flags(
 
 /// Calcule l'ordinal de semaine liturgique pour un DOY dans une période.
 ///
+/// Les distances à l'ancre comptent des jours civils. Seuls le Carême et le
+/// segment I du Temps Ordinaire peuvent franchir le slot 59 ; les autres
+/// intervalles débutent après lui.
+///
 /// | Période             | Retour      | Base de calcul                      |
 /// |---------------------|-------------|-------------------------------------|
 /// | TempusOrdinarium SI | 1–8 (env.)  | `⌊(doy − epiphania) / 7⌋ + 1`       |
@@ -150,7 +154,7 @@ pub(crate) fn encode_feast_flags(
 /// | DiesSancti          | 6           | fixe (Hebdomada VI Quadragesimae)   |
 /// | TriduumPaschale     | 0           | pas d'ordinal applicable            |
 /// | TempusPaschale      | 1–7         | `⌊(doy − easter) / 7⌋ + 1`          |
-fn liturgical_week_of(doy: u16, period: LiturgicalPeriod, sb: &SeasonBoundaries) -> u8 {
+fn liturgical_week_of(year: u16, doy: u16, period: LiturgicalPeriod, sb: &SeasonBoundaries) -> u8 {
     match period {
         LiturgicalPeriod::TempusOrdinarium => {
             if doy > sb.pentecost {
@@ -162,13 +166,13 @@ fn liturgical_week_of(doy: u16, period: LiturgicalPeriod, sb: &SeasonBoundaries)
             } else {
                 // Segment I — ordinal depuis le Baptême du Seigneur (epiphania).
                 // Dominica I = epiphania → semaine 1; Dominica II = epiphania+7 → semaine 2.
-                (doy.saturating_sub(sb.epiphania) / 7 + 1) as u8
+                (civil_days_between(year, sb.epiphania, doy) / 7 + 1) as u8
             }
         }
         LiturgicalPeriod::TempusAdventus => (doy.saturating_sub(sb.adventus) / 7 + 1) as u8,
         LiturgicalPeriod::TempusNativitatis => 1,
         LiturgicalPeriod::TempusQuadragesimae => {
-            (doy.saturating_sub(sb.ash_wednesday) / 7 + 1) as u8
+            (civil_days_between(year, sb.ash_wednesday, doy) / 7 + 1) as u8
         }
         LiturgicalPeriod::DiesSancti => 6, // Semaine Sainte = Hebdomada VI Quadragesimae
         LiturgicalPeriod::TriduumPaschale => 0,
@@ -245,7 +249,7 @@ pub(crate) fn generate_year(
         }
 
         let period = season_boundaries.period_of(doy);
-        let week = liturgical_week_of(doy, period, season_boundaries);
+        let week = liturgical_week_of(year, doy, period, season_boundaries);
         let period_bits = (period as u8 & 0x07) << 2;
 
         let day = match resolved.days.get(&doy) {
@@ -350,11 +354,15 @@ pub(crate) fn generate_year(
 ///   - bit 0 (HAS_VESPERAE_I) : si `tomorrow_prec ≤ 3 || tomorrow_prec == 5`
 ///     ET `today_prec ≥ tomorrow_prec || today_prec == 0` (Triduum).
 ///   - bit 1 (HAS_VIGILIA)    : reporté depuis `FeastEntry.has_vigil_mass()` de demain.
+///
+/// « Demain » est le jour civil suivant : en année commune, le 1er mars suit le
+/// 28 février et le slot 59 n'est ni lu comme lendemain ni modifié.
 pub(crate) fn vespers_lookahead_pass(
+    year: u16,
     entries: &mut [TimelineEntry; 366],
     feast_registry: &[FeastEntry],
     next_year_jan1: Option<&TimelineEntry>,
-) {
+) -> Result<(), ForgeError> {
     /// Extrait la préséance depuis le Feast Registry.
     /// Retourne `0xFF` pour les slots padding (`primary_index == 0`) :
     /// valeur hors domaine [0,12] garantissant qu'un slot vide ne bloque
@@ -378,16 +386,23 @@ pub(crate) fn vespers_lookahead_pass(
             .is_some_and(|fe| fe.flags & (1 << 14) != 0)
     }
 
+    let is_leap = is_leap_year(year);
+
     for doy in 0u16..=365u16 {
-        let (tomorrow_prec, tomorrow_has_vigil) = if doy < 365 {
-            let t = &entries[doy as usize + 1];
-            (prec_of(t, feast_registry), vigil_of(t, feast_registry))
-        } else {
-            match next_year_jan1 {
-                Some(e) => (prec_of(e, feast_registry), vigil_of(e, feast_registry)),
+        if !is_leap && doy == 59 {
+            continue;
+        }
+
+        // `None` : `doy` est le 31 décembre.
+        let tomorrow = match shift_civil_days(year, doy, 1)? {
+            Some(next) => &entries[next as usize],
+            None => match next_year_jan1 {
+                Some(jan1) => jan1,
                 None => continue,
-            }
+            },
         };
+        let tomorrow_prec = prec_of(tomorrow, feast_registry);
+        let tomorrow_has_vigil = vigil_of(tomorrow, feast_registry);
 
         // Demain doit être une fête à préséance élevée pour mériter des Premières Vêpres.
         // 0xFF (padding) → has_first_vespers = false, correctement ignoré.
@@ -413,4 +428,6 @@ pub(crate) fn vespers_lookahead_pass(
         }
         entries[doy as usize].occurrence_flags = occ;
     }
+
+    Ok(())
 }

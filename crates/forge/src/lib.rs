@@ -151,10 +151,15 @@ fn compile_core(
     }
 
     // Vespers lookahead — accès simultané i et i+1 via split_at_mut.
-    for i in 0..all_entries.len() {
+    for (i, (resolved, _)) in all_resolved.iter().enumerate() {
         let (left, right) = all_entries.split_at_mut(i + 1);
         let next_jan1 = right.first().map(|e| &e[0]);
-        vespers_lookahead_pass(&mut left[i], feast_registry.as_slice(), next_jan1);
+        vespers_lookahead_pass(
+            resolved.year,
+            &mut left[i],
+            feast_registry.as_slice(),
+            next_jan1,
+        )?;
     }
 
     // ── Étape 6 — Binary Packing `.kald` ─────────────────────────────────────

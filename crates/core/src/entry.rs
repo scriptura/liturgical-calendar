@@ -85,8 +85,10 @@ impl Default for FeastEntry {
 /// - `1..=registry_count` = registry_index valide dans le Feast Registry.
 ///
 /// `occurrence_flags` :
-/// - bit 0      : `has_vesperae_i` — ce soir commence les Premières Vêpres de DOY+1.
-/// - bit 1      : `has_vigilia`    — ce soir a une Messe de Vigile propre (DOY+1).
+/// - bit 0      : `has_vesperae_i` — ce soir commence les Premières Vêpres du lendemain civil.
+/// - bit 1      : `has_vigilia`    — ce soir a une Messe de Vigile propre (lendemain civil).
+///   Lendemain civil : DOY+1, sauf en année non bissextile après le slot 58,
+///   où c'est le slot 60.
 ///   (bits 0–1 positionnés exclusivement par `vespers_lookahead_pass`)
 /// - bits [4:2] : `LiturgicalPeriod` (0–6) — positionné par `generate_year`.
 /// - bits [7:5] : réservés, nuls.
@@ -164,13 +166,13 @@ impl TimelineEntry {
         self.primary_index == 0
     }
 
-    /// `true` si ce soir civil commence les Premières Vêpres de DOY+1.
+    /// `true` si ce soir civil commence les Premières Vêpres du lendemain civil.
     #[inline]
     pub fn has_vesperae_i(&self) -> bool {
         self.occurrence_flags & (1 << 0) != 0
     }
 
-    /// `true` si ce soir civil a une Messe de Vigile propre pour DOY+1.
+    /// `true` si ce soir civil a une Messe de Vigile propre pour le lendemain civil.
     #[inline]
     pub fn has_vigilia(&self) -> bool {
         self.occurrence_flags & (1 << 1) != 0

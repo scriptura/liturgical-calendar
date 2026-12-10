@@ -362,6 +362,16 @@ pub(crate) fn shift_civil_days(year: u16, origin: u16, n: i32) -> Result<Option<
         .and_then(|doy| u16::try_from(doy).ok()))
 }
 
+/// Nombre de jours civils de `from` à `to` (pseudo-DOY de `year`), `0` si
+/// `to <= from`.
+///
+/// `from` et `to` désignent des jours réels : le slot 59 d'une année commune,
+/// quand l'intervalle le franchit, n'est pas compté.
+pub(crate) fn civil_days_between(year: u16, from: u16, to: u16) -> u16 {
+    let crosses_phantom_slot = !is_leap_year(year) && from < 59 && to > 59;
+    to.saturating_sub(from) - u16::from(crosses_phantom_slot)
+}
+
 // ---------------------------------------------------------------------------
 // PreResolvedTransfers
 // ---------------------------------------------------------------------------
@@ -955,6 +965,22 @@ history:
     fn shift_civil_days_extreme_offsets_leave_the_year() {
         for n in [i32::MIN, i32::MAX, 65_536 + 1] {
             assert_eq!(shift_civil_days(2027, 100, n).unwrap(), None, "n={n}");
+        }
+    }
+
+    #[test]
+    fn civil_days_between_matches_exhaustive_oracle() {
+        for year in [2000u16, 2027, 2028, 2100] {
+            let days = civil_days(year);
+            for (from_rank, &from) in days.iter().enumerate() {
+                for (to_rank, &to) in days.iter().enumerate() {
+                    assert_eq!(
+                        usize::from(civil_days_between(year, from, to)),
+                        to_rank.saturating_sub(from_rank),
+                        "year={year} from={from} to={to}"
+                    );
+                }
+            }
         }
     }
 }

@@ -137,9 +137,8 @@ fn full_range_padding_entries_correct() {
                 "year {year} (non-bissextile) : doy=59 = padding pur, liturgical_week doit être 0",
             );
             assert_eq!(
-                e.occurrence_flags & 0b1111_1100,
-                0,
-                "year {year} (non-bissextile) : doy=59 = padding pur, bits period/reserved doivent être nuls",
+                e.occurrence_flags, 0,
+                "year {year} (non-bissextile) : doy=59 = padding pur, occurrence_flags doit être nul",
             );
         }
     }
