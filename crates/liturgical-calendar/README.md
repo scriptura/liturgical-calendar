@@ -1,103 +1,98 @@
 # liturgical-calendar
 
-Façade du calendrier liturgique catholique (Novus Ordo, 1969–2399).
+Façade Rust du calendrier liturgique catholique (Novus Ordo) : lecture, à l'exécution, d'artefacts précompilés `.kald` (structure) et `.lits` (libellés).
 
-Point d'entrée unique pour les intégrateurs Rust. Ré-exporte l'intégralité de la surface publique de [`liturgical-calendar-core`](https://crates.io/crates/liturgical-calendar-core) — moteur `no_std`, `no_alloc`, accès O(1) par `(année, jour_de_l_année)`.
+Ce crate ne contient aucune règle liturgique et ne lit pas de corpus YAML. Il consomme des artefacts déjà résolus, produits par la Forge.
+
+## Rôle de la façade
+
+`liturgical-calendar` ré-exporte l'API de lecture de [`liturgical-calendar-core`](../core/README.md) sous un seul nom de dépendance. C'est le point d'entrée recommandé pour une application Rust : les noms et les signatures sont ceux du Core.
+
+Ce que la façade ré-exporte :
+
+- les fonctions de lecture : `kal_validate_header`, `kal_read_entry`, `kal_read_feast`, `kal_read_secondary` ;
+- les structures `Header`, `TimelineEntry`, `FeastEntry` ;
+- les codes de retour `KAL_ENGINE_OK` et `KAL_ERR_*` ;
+- les types de domaine `Color`, `DomainError`, `LiturgicalPeriod`, `Nature`, `Precedence` ;
+- le module `lits_provider` (lecture des libellés).
+
+Ce qu'elle ne ré-exporte pas : `kal_scan_flags` (filtrage par flags sur une plage d'années) et `kal_validate_header_fast` (validation structurelle sans SHA-256). Pour les utiliser, dépendre directement de `liturgical-calendar-core`.
+
+Le contrat détaillé des fonctions, des structures et des codes de retour est documenté dans le [README du Core](../core/README.md).
+
+## Installation
+
+- Version du crate : Voir le manifeste du workspace. Le crate est publié sur [crates.io](https://crates.io/crates/liturgical-calendar).
+- Aucune feature Cargo n'est déclarée.
+- Le crate est `no_std` ; les exemples ci-dessous utilisent `std` pour charger les fichiers.
+
+## Préparation des données
+
+Le crate ne fournit aucun artefact. Les fichiers `.kald` (un par propre compilé) et `.lits` (un par locale) sont produits par la Forge à partir du corpus YAML ; leur production est décrite dans le [README de la Forge](../forge/README.md) et la vue d'ensemble dans le [README racine](../../README.md).
+
+Le `.lits` doit provenir de la même compilation que le `.kald` : leur appariement se vérifie par le `build_id` (voir l'exemple).
 
 ## Utilisation
 
-```toml
-[dependencies]
-liturgical-calendar = "0.1.4"
-```
+Les fonctions `kal_*` sont `unsafe extern "C"` : le contrat de pointeurs est celui de la C-ABI du Core, y compris depuis Rust. Le consommateur valide le `.kald` une fois au chargement, puis effectue ses lectures.
 
 ```rust
+use core::mem::MaybeUninit;
+use liturgical_calendar::lits_provider::LitsProvider;
 use liturgical_calendar::{
-    kal_read_entry, kal_read_feast,
-    TimelineEntry, FeastEntry, KAL_ENGINE_OK,
+    FeastEntry, Header, KAL_ENGINE_OK, TimelineEntry, kal_read_entry, kal_read_feast,
+    kal_validate_header,
 };
 
-let kald: Vec<u8> = std::fs::read("romanus_universale.kald")?;
+fn main() {
+    // Octets chargés par l'application (fichier, ressource embarquée, réseau…).
+    let kald = std::fs::read("romanus_generale.kald").unwrap();
+    let lits = std::fs::read("romanus_generale_la.lits").unwrap();
 
-// 1. Valider le fichier à l'ouverture (SHA-256 + invariants structurels)
-let rc = unsafe { kal_validate_header(kald.as_ptr(), kald.len(), std::ptr::null_mut()) };
-assert_eq!(rc, KAL_ENGINE_OK);
+    // 1. Validation complète du .kald (SHA-256 compris), une seule fois.
+    let mut header = MaybeUninit::<Header>::uninit();
+    let rc = unsafe { kal_validate_header(kald.as_ptr(), kald.len(), header.as_mut_ptr()) };
+    assert_eq!(rc, KAL_ENGINE_OK);
+    let header = unsafe { header.assume_init() };
 
-// 2. Lire l'occurrence journalière — O(1)
-let mut entry = TimelineEntry::zeroed();
-let rc = unsafe { kal_read_entry(kald.as_ptr(), kald.len(), 2025, 109, &mut entry) };
-assert_eq!(rc, KAL_ENGINE_OK);
-
-// 3. Résoudre les invariants de la fête — O(1)
-if !entry.is_padding() {
-    let mut feast = FeastEntry::zeroed();
-    let rc = unsafe {
-        kal_read_feast(kald.as_ptr(), kald.len(), entry.primary_index, &mut feast)
-    };
+    // 2. Occurrence d'un jour : année, puis jour de l'année 0-based (366 emplacements).
+    let mut entry = TimelineEntry::zeroed();
+    let rc = unsafe { kal_read_entry(kald.as_ptr(), kald.len(), 2025, 160, &mut entry) };
     assert_eq!(rc, KAL_ENGINE_OK);
 
-    let nature     = feast.nature()?;
-    let precedence = feast.precedence()?;
-    let color      = feast.color()?;
+    // `primary_index == 0` : aucune célébration propre ce jour-là.
+    if !entry.is_padding() {
+        // 3. Invariants de la célébration principale.
+        let mut feast = FeastEntry::zeroed();
+        let rc = unsafe {
+            kal_read_feast(kald.as_ptr(), kald.len(), entry.primary_index, &mut feast)
+        };
+        assert_eq!(rc, KAL_ENGINE_OK);
+        println!(
+            "{:?} {:?} {:?}",
+            feast.precedence().unwrap(),
+            feast.nature().unwrap(),
+            feast.color().unwrap()
+        );
+
+        // 4. Libellé : vérifier que le .lits correspond au .kald, puis lire.
+        let provider = LitsProvider::new(&lits).unwrap();
+        assert_eq!(provider.build_id(), &header.checksum[..8]);
+        if let Some(l) = provider.get(feast.feast_id, 2025) {
+            println!("{} {:?}", l.label, l.annotation);
+        }
+    }
 }
 ```
 
-```rust
-// Labels i18n (zero-copy)
-use liturgical_calendar::lits_provider::LitsProvider;
+Cet exemple a été compilé et exécuté contre des artefacts produits par la Forge.
 
-let lits: Vec<u8> = std::fs::read("romanus_universale_la.lits")?;
-let provider = LitsProvider::new(&lits)?;
+Pour les célébrations secondaires d'un jour (`kal_read_secondary`), les domaines des énumérations et le modèle de lecture, voir le [README du Core](../core/README.md).
 
-if let Some(lits_entry) = provider.get(feast.feast_id, 2025) {
-    println!("{}", lits_entry.label);
-    if let Some(ann) = lits_entry.annotation { println!("{}", ann); }
-}
-```
+## Intégration C
 
-## Intégration C / FFI
+Cette façade n'intervient pas dans l'intégration C. L'interface C-ABI, le rôle de l'en-tête `kal_engine.h` et la contrainte d'une bibliothèque native sont décrits dans le [README du Core](../core/README.md).
 
-La génération du header C (`liturgical_calendar_core.h`) s'effectue directement depuis [`liturgical-calendar-core`](https://crates.io/crates/liturgical-calendar-core), là où résident les symboles `#[no_mangle] extern "C"` :
+## Stabilité
 
-```bash
-cargo build -p liturgical-calendar-core --features gen-headers
-```
-
-Les intégrateurs FFI ciblent `liturgical-calendar-core` pour compiler la bibliothèque (`.a` / `.so`) et récupérer l'interface C-ABI. La façade n'intervient pas dans ce flux.
-
-```c
-#include "liturgical_calendar_core.h"
-
-// Valider une fois à l'ouverture
-kal_validate_header(kald_data, kald_len, NULL);
-
-// Lire et résoudre
-TimelineEntry entry;
-kal_read_entry(kald_data, kald_len, 2025, 109, &entry);
-
-FeastEntry feast;
-kal_read_feast(kald_data, kald_len, entry.primary_index, &feast);
-```
-
-## Architecture
-
-```
-YAML corpus
-  → kal-forge  (build-time, liturgical-calendar-forge)
-    → romanus_universale.kald
-        Header 80B | Feast Registry | Timeline | Secondary Pool
-    → romanus_universale_la.lits
-      → liturgical_calendar::kal_read_entry   (runtime, O(1))
-      → liturgical_calendar::kal_read_feast   (runtime, O(1))
-      → liturgical_calendar::lits_provider    (zero-copy)
-```
-
-Les artefacts `.kald` et `.lits` sont produits par [`liturgical-calendar-forge`](https://crates.io/crates/liturgical-calendar-forge). Ce crate ne contient aucune règle liturgique — il consomme uniquement les artefacts pré-compilés.
-
-## Crates du Projet
-
-| Crate | Rôle |
-|---|---|
-| `liturgical-calendar` | Façade — point d'entrée utilisateur (ce crate) |
-| [`liturgical-calendar-core`](https://crates.io/crates/liturgical-calendar-core) | Engine `no_std` — lecture des artefacts binaires |
-| [`liturgical-calendar-forge`](https://crates.io/crates/liturgical-calendar-forge) | Compilateur YAML → `.kald` + `.lits` |
+La surface API de ce crate est évolutive et n'est pas stabilisée à ce stade : signatures et contrats peuvent changer entre versions.
