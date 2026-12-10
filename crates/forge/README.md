@@ -108,20 +108,20 @@ year=2026  doy=354
 
 ```
 corpus/<rite>/
-  ↓ Identité      inventaire de toutes les sources → table globale des FeastID
-  ↓ Composition   graphe de la cible (composition.yaml) → époques de chaîne constante
-  ↓ Registre      fusion des sources par célébration, puis par champ → registre effectif
-  ↓ i18n          dictionnaires des mêmes époques ; latin obligatoire, repli résolu ici
-  ↓ Étapes 3–5a   Canonicalization → Resolution, pour chacune des 431 années
-  ↓ Étape 5b      Pass 1 — Feast Registry (invariants, déduplication)
-  ↓ Étape 5c      Pass 2 — Timeline + Secondary Pool, puis vêpres
-  ↓ Étape 6       Binary Packing — .kald, puis un .lits par locale
+  ↓ Identités          inventaire de toutes les sources → table globale des FeastID      identity, lock
+  ↓ Composition        graphe de la cible (composition.yaml) → époques de chaîne          composition
+  ↓ Registre effectif  fusion des sources par célébration, puis par champ                 effective
+  ↓ i18n               dictionnaires des mêmes époques ; latin obligatoire, repli résolu  i18n
+  ↓ Canonicalisation   calendrier de chacune des 431 années (Pâques, bornes, ancres)      canonicalization
+  ↓ Résolution         préséances, collisions et transferts, année par année             resolution
+  ↓ Matérialisation    Feast Registry, puis Timeline, Secondary Pool et vêpres           materialization
+  ↓ Packing            .kald, puis un .lits par locale                                   packing, lits_writer
 ```
 
 - **Identité.** Les FeastID sont communes à toutes les cibles d'un rite : elles sont établies à partir de toutes les sources de `corpus/<rite>/`, indépendamment de la cible et de l'année.
 - **Composition.** Pour une cible et une année, la chaîne va du général au plus spécifique. Une *époque* est un intervalle maximal d'années à chaîne identique.
 - **Un seul chemin pour `.kald` et `.lits`.** Les époques qui construisent le registre effectif sélectionnent aussi les sources i18n. Il n'existe pas de découverte de sources propre aux libellés.
-- **Deux passes AOT.** Le Feast Registry doit être complet avant la génération de la Timeline : chaque `TimelineEntry` référence un `registry_index`. Les invariants d'une fête (couleur, nature, préséance) ne sont sérialisés qu'une fois.
+- **Matérialisation en deux passes.** Le Feast Registry doit être complet, sur toutes les années, avant la génération de la Timeline : chaque `TimelineEntry` référence un `registry_index`. Les invariants d'une fête (couleur, nature, préséance) ne sont sérialisés qu'une fois.
 - **Fatal par cible.** Toute violation de validation interrompt la compilation de la cible concernée ; ses artefacts ne sont publiés qu'après une compilation réussie.
 
 ### Trois notions distinctes
@@ -142,9 +142,18 @@ corpus/<rite>/
   alia/<slug>/              propres particuliers
 ```
 
-Chaque source contient `temporale/`, `sanctorale/` et `i18n/<locale>/`. Le slug d'une célébration est le nom de son fichier.
+Une source peut contenir `temporale/`, `sanctorale/` et `i18n/<locale>/`. La répartition entre `temporale/` et `sanctorale/` est une convention de rangement non vérifiée : le caractère fixe ou mobile d'une célébration vient de son contenu. Le slug d'une célébration est le nom de son fichier.
 
-`composition.yaml`, à la racine du propre, est exigé pour `dioecesana/` et `alia/` ; `conferentiarum/` l'accepte (périodes d'applicabilité, sans `include`). Chaque période peut inclure au plus un propre intermédiaire :
+`composition.yaml`, à la racine du propre, déclare quand la source s'applique et ce qu'elle inclut :
+
+| Catégorie         | `composition.yaml`                                  | `include`  |
+| ----------------- | --------------------------------------------------- | ---------- |
+| `generale`        | non lu : toujours présent, en tête de chaîne        | —          |
+| `conferentiarum/` | facultatif ; absent = applicable de 1969 à 2399     | interdit   |
+| `dioecesana/`     | obligatoire                                         | facultatif |
+| `alia/`           | obligatoire                                         | facultatif |
+
+Un propre de conférence est donc fondé directement et implicitement sur le général ; son `composition.yaml`, s'il existe, ne fait que borner son applicabilité. Une période de `dioecesana/` ou `alia/` inclut au plus un propre intermédiaire :
 
 ```yaml
 # corpus/romanus/dioecesana/sancti_stephani/composition.yaml
@@ -181,11 +190,13 @@ history:
     label: "Ss. Petri et Pauli, apostolorum"
 ```
 
+Dans un fichier de célébration, `version` et `category` sont obligatoires. `category` (0–3) est un compartiment du FeastID sans signification liturgique. `class` (`dominus`, `virgo`, `sanctus`, `proprium`) est facultative dans un fichier, mais doit être déclarée au moins une fois dans la chaîne, de façon identique partout ; elle est obligatoire dans le registre effectif et sert de départage à préséance égale. Un champ absent d'une entrée de `history` signifie héritage.
+
 Le contrat complet (syntaxe, valeurs admises, historiques, transferts, fusion, collisions, i18n) est dans [`docs/contracts/liturgical-scheme.md`](../../docs/contracts/liturgical-scheme.md).
 
 ## Identifiants stables
 
-Deux fichiers versionnés fixent les identifiants entre compilations :
+L'identité d'une célébration est commune à toutes les cibles d'un rite ; sa structure (compartiments d'allocation du FeastID) est décrite au §7 du [contrat](../../docs/contracts/liturgical-scheme.md). Deux fichiers versionnés fixent les identifiants entre compilations :
 
 ```
 corpus/<rite>/feast_registry.lock     FeastID par slug, unique pour tout le rite
@@ -201,6 +212,7 @@ corpus/<rite>/variant_registry.lock   variant_id par cible (<rite>/<SourceId>)
 - Le latin est obligatoire pour toute période structurelle ; son absence est une erreur.
 - Les autres locales se rabattent sur le latin à la compilation ; le runtime ne recherche aucune traduction.
 - Le repli latin, l'annotation ignorée et l'entrée inactive sont signalés par des avertissements sur `stderr`, dans un ordre déterministe.
+- Les locales produites sont l'union des répertoires `i18n/<locale>/` des sources de la composition, plus `la`.
 - Le `.lits` d'une locale couvre tout le registre effectif de la cible.
 
 ## Organisation du code
@@ -221,14 +233,17 @@ corpus/<rite>/variant_registry.lock   variant_id par cible (<rite>/<SourceId>)
 
 ## Utilisation programmatique
 
-`compile_effective_with_i18n` est l'unique point d'entrée de compilation de la bibliothèque. Les verrous ne sont ni lus ni écrits par cette fonction : la table des FeastID et le `variant_id` viennent de l'appelant. L'API est celle d'un projet en cours de développement : ne la considérez pas comme stable.
+`compile_effective_with_i18n` est le seul point d'entrée de compilation de la bibliothèque ; les autres modules publics (`materialization`, `resolution`, `packing`…) exposent les étapes internes. Cette fonction ne lit ni n'écrit aucun lock : la table des FeastID et le `variant_id` viennent de l'appelant, qui les obtient des mécanismes de réservation (`sync_feast_registry_lock`, `VariantRegistryLock`).
+
+La surface API programmatique de la bibliothèque est évolutive et n'est pas stabilisée à ce stade. Les signatures et contrats peuvent évoluer.
 
 ```rust
 use std::path::Path;
 
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::{
-    ForgeError, build_effective_registry, compile_effective_with_i18n, sync_feast_registry_lock,
+    ForgeError, VariantRegistryLock, build_effective_registry, compile_effective_with_i18n,
+    sync_feast_registry_lock,
 };
 
 fn main() -> Result<(), ForgeError> {
@@ -242,9 +257,14 @@ fn main() -> Result<(), ForgeError> {
     let registry = build_effective_registry(rite_root, &target)?;
     let feast_ids = table.ids_for(&registry)?;
 
+    // variant_id : identité persistante de la cible, réservée dans variant_registry.lock
+    // (clé `<rite>/<SourceId>`). `allocate` est idempotent.
+    let variant_path = rite_root.join("variant_registry.lock");
+    let mut variants = VariantRegistryLock::load(&variant_path)?;
+    let variant_id = variants.allocate(&format!("romanus/{}", target.as_str()))?;
+    variants.save(&variant_path)?;
+
     // Écrit le .kald et un {locale}.lits par locale dans `out`.
-    // L'attribution persistante du variant_id relève de l'appelant.
-    let variant_id = 1;
     let checksum = compile_effective_with_i18n(
         rite_root,
         &target,
@@ -270,6 +290,8 @@ cargo test -p liturgical-calendar-forge
 Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la plage complète 1969–2399 (`full_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
 
 ## Dépendances
+
+Principales dépendances directes (`Cargo.toml` fait foi ; les dépendances transitives ne sont pas listées) :
 
 - [`liturgical-calendar-core`](../core) — types binaires et validation du `.kald`
 - `serde`, `serde_yml` — lecture du YAML

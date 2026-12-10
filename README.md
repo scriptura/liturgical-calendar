@@ -29,7 +29,7 @@ corpus YAML ──► Forge (compilation AOT) ──► .kald + .lits ──► 
 - **Pas de résolution liturgique à l'exécution** : le Core accède à `(année, doy)` par offset dans un tableau contigu ; aucune règle de calendrier n'est évaluée à la lecture.
 - **Artefacts autosuffisants** : une modification de règle se traduit par une édition YAML et une recompilation par la Forge ; le Core lit le nouvel artefact sans changement de code.
 - **`no_std`, sans allocation** : le Core fonctionne sans bibliothèque standard ni allocation dynamique.
-- **FFI C-ABI** : le Core expose une interface C embarquable (serveurs, mobile, systèmes embarqués). Les ponts WebAssembly et Flutter/Dart sont des bindings dédiés, construits au-dessus du Core ; ils n'exposent pas directement cette interface.
+- **FFI C-ABI** : le Core expose une interface C embarquable (serveurs, mobile, systèmes embarqués). Les environnements WebAssembly et Flutter/Dart disposent également de bindings spécifiques.
 - **Validation à la compilation** : une erreur de corpus (composition invalide, source absente, latin manquant, identité non résolue…) est fatale pour la cible concernée ; elle n'atteint pas le runtime. À l'exécution, le consommateur valide explicitement le `.kald` au chargement (`kal_validate_header`, SHA-256 compris), puis effectue ses lectures ; celles-ci ne recalculent pas le SHA-256.
 - **Identifiants stables** : `feast_registry.lock` et `variant_registry.lock`, versionnés, fixent les identifiants numériques entre compilations.
 
