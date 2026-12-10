@@ -234,6 +234,7 @@ mobile:
 | `tempus_ordinarium` | dimanche du Temps Ordinaire désigné par `ordinal` |
 
 - `offset` : entier en jours, de −365 à +365 ; absent = 0. La borne porte sur la valeur écrite, avant conversion de `pentecostes`.
+- Les offsets comptent des jours civils : en année non bissextile, le 29 février n'est ni compté ni atteint.
 - Une date calculée hors de l'année civile ne produit aucune occurrence cette année-là, sans erreur ni report sur l'année voisine.
 
 **Dimanche du Temps Ordinaire**
@@ -342,7 +343,7 @@ transfers:
 | Clé | Valeurs |
 | --- | --- |
 | `collides` | un slug ou une liste de slugs |
-| `offset` | jours à partir de la date de collision |
+| `offset` | jours civils à partir de la date de collision |
 | `date` | `{month, day}` |
 | `mobile` | `{anchor, offset}`, `offset` obligatoire |
 
@@ -362,7 +363,8 @@ Une règle s'applique lorsque la célébration est évincée **et** que la cél�
 - **Omission (règle D1) :** une célébration est omise lorsque les trois conditions sont réunies : `nature` `dominica` ou `feria` ; préséance interne strictement inférieure à 6, soit `precedence` 1 à 6 ; éviction lors d'une élection. Elle n'est alors ni transférée ni conservée en secondaire.
 - Les célébrations évincées de `precedence` 7 à 13 restent le même jour, en secondaires.
 - Avec une règle, la célébration est reportée à la cible, avant ou après la date de collision, et y entre de nouveau en concurrence.
-- Sans règle applicable, elle prend la première date, de J+1 à J+7, libre ou dont la célébration primaire est de rang inférieur. À défaut, la compilation échoue.
+- Une cible `offset` ou `mobile` située hors de l'année civile est une erreur de compilation lorsque la règle s'applique. Il n'y a pas de report sur l'année voisine.
+- Sans règle applicable, elle prend la première date, parmi les sept jours civils suivants de la même année, libre ou dont la célébration primaire est de rang inférieur. À défaut, la compilation échoue.
 
 ## 5. Fusion et héritage
 
@@ -547,5 +549,4 @@ Cette section recense des limitations et anomalies d'implémentation identifiée
 | `mobile.anchor` inconnue dans une temporalité | aucune erreur ; la célébration n'est placée aucune année |
 | `ordinal: 1` | arrêt brutal en build de debug ; en release, placement à la date de `epiphania` |
 | transfert aboutissant au 29 février d'une année non bissextile | la célébration disparaît de cette année, sans erreur |
-| cible de transfert `mobile` située avant le 1er mars, année non bissextile | décalage d'un jour par rapport à la même expression en temporalité |
 | nom de locale de plus de 6 octets | code tronqué dans l'en-tête `.lits` (build release) |

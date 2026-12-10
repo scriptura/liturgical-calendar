@@ -333,10 +333,42 @@ impl SeasonBoundaries {
 }
 
 // ---------------------------------------------------------------------------
+// Arithmétique en jours civils
+// ---------------------------------------------------------------------------
+
+/// Décale le jour `origin` (pseudo-DOY) de `n` jours civils dans `year`.
+///
+/// Unique primitive de translation des temporalités mobiles et des transferts.
+/// En année commune, le slot 59 n'est pas un jour : il n'est ni compté ni
+/// atteint.
+///
+/// - `Ok(None)` : la destination sort de l'année civile ; l'appelant décide
+///   du sens de ce résultat.
+/// - `Err` : `origin` ne désigne aucun jour de `year`.
+pub(crate) fn shift_civil_days(year: u16, origin: u16, n: i32) -> Result<Option<u16>, ForgeError> {
+    let is_leap = is_leap_year(year);
+    if origin > 365 || (!is_leap && origin == 59) {
+        return Err(ForgeError::InvalidDayOrigin { year, doy: origin });
+    }
+
+    // Rang du jour dans l'année civile (0 = 1er janvier).
+    let rank = i32::from(origin) - i32::from(!is_leap && origin > 59);
+    let last_rank = if is_leap { 365 } else { 364 };
+
+    Ok(rank
+        .checked_add(n)
+        .filter(|dst| (0..=last_rank).contains(dst))
+        .map(|dst| dst + i32::from(!is_leap && dst >= 59))
+        .and_then(|doy| u16::try_from(doy).ok()))
+}
+
+// ---------------------------------------------------------------------------
 // PreResolvedTransfers
 // ---------------------------------------------------------------------------
 
-pub type PreResolvedTransfers = BTreeMap<(String, String), u16>;
+/// `(slug, collides)` → destination. `None` : hors de l'année civile, ce qui
+/// n'est une erreur que si la règle s'applique.
+pub type PreResolvedTransfers = BTreeMap<(String, String), Option<u16>>;
 
 /// Pré-résout les cibles `transfers[].mobile` de l'année `year`.
 ///
@@ -358,7 +390,7 @@ fn resolve_mobile_transfer_targets(
                             anchor: anchor.clone(),
                         }
                     })?;
-                    let doy_dst = (*anchor_doy as i32 + offset) as u16;
+                    let doy_dst = shift_civil_days(year, *anchor_doy, *offset)?;
                     for c in &transfer.collides {
                         result.insert((feast.slug.clone(), c.clone()), doy_dst);
                     }
@@ -801,7 +833,7 @@ history:
             "iosephi".to_string(),
             "dominica_in_palmis_de_passione_domini".to_string(),
         );
-        let doy_dst = cy.pre_resolved_transfers[&key];
+        let doy_dst = cy.pre_resolved_transfers[&key].unwrap();
         // pascha(86) + (−8) = 78 = Mar 19
         assert_eq!(doy_dst, 78);
     }
@@ -869,10 +901,60 @@ history:
             let cy = canonicalize_year(year, &registry).unwrap();
             let easter = cy.anchors["pascha"] as i32;
             assert_eq!(
-                cy.pre_resolved_transfers[&key] as i32,
+                cy.pre_resolved_transfers[&key].unwrap() as i32,
                 easter + offset,
                 "année {year} : offset attendu {offset}"
             );
+        }
+    }
+
+    // --- Arithmétique en jours civils ---
+
+    /// Oracle indépendant : la liste ordonnée des pseudo-DOY qui sont des
+    /// jours réels de l'année.
+    fn civil_days(year: u16) -> Vec<u16> {
+        (0..366)
+            .filter(|&d| is_leap_year(year) || d != 59)
+            .collect()
+    }
+
+    #[test]
+    fn shift_civil_days_matches_exhaustive_oracle() {
+        for year in [2000u16, 2027, 2028, 2100] {
+            let days = civil_days(year);
+            for (rank, &origin) in days.iter().enumerate() {
+                for n in -414i32..=414 {
+                    let expected = usize::try_from(rank as i32 + n)
+                        .ok()
+                        .and_then(|r| days.get(r).copied());
+                    assert_eq!(
+                        shift_civil_days(year, origin, n).unwrap(),
+                        expected,
+                        "year={year} origin={origin} n={n}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shift_civil_days_rejects_invalid_origin() {
+        for (year, origin) in [(2027u16, 59u16), (2100, 59), (2027, 366), (2028, 366)] {
+            assert!(
+                matches!(
+                    shift_civil_days(year, origin, 0),
+                    Err(ForgeError::InvalidDayOrigin { year: y, doy }) if y == year && doy == origin
+                ),
+                "year={year} origin={origin}"
+            );
+        }
+        assert_eq!(shift_civil_days(2028, 59, 0).unwrap(), Some(59));
+    }
+
+    #[test]
+    fn shift_civil_days_extreme_offsets_leave_the_year() {
+        for n in [i32::MIN, i32::MAX, 65_536 + 1] {
+            assert_eq!(shift_civil_days(2027, 100, n).unwrap(), None, "n={n}");
         }
     }
 }

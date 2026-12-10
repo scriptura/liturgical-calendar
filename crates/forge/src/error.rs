@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::composition::{CompositionError, SourceId};
-use crate::registry::LiturgicalClass;
+use crate::registry::{LiturgicalClass, TransferTarget};
 
 // ParseError — violations détectées fichier par fichier
 
@@ -227,6 +227,22 @@ pub enum ForgeError {
         year: u16,
         origin_doy: u16,
         occurrences: usize,
+    },
+    /// Une règle de transfert applicable désigne un jour hors de l'année
+    /// civile de la collision. `origin_doy` : date naturelle de la
+    /// célébration ; `collision_doy` : jour où la règle s'applique.
+    TransferDestinationOutOfYear {
+        slug: String,
+        year: u16,
+        origin_doy: u16,
+        collision_doy: u16,
+        target: TransferTarget,
+    },
+    /// Translation demandée depuis un pseudo-DOY qui n'est pas un jour de
+    /// `year` (slot 59 en année commune, ou au-delà de 365).
+    InvalidDayOrigin {
+        year: u16,
+        doy: u16,
     },
     /// V9 — FeastID muté entre élection et packing (corruption pipeline).
     FeastIDMutated {

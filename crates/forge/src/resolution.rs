@@ -38,7 +38,7 @@ use liturgical_calendar_core::{
 use crate::{
     canonicalization::{
         CanonicalizedYear, MONTH_STARTS, is_leap_year, resolve_tempus_ordinarium_dispatch,
-        resolve_tempus_ordinarium_post_epiphaniam,
+        resolve_tempus_ordinarium_post_epiphaniam, shift_civil_days,
     },
     error::ForgeError,
     registry::{
@@ -303,55 +303,31 @@ fn feast_doy(
     version: &FeastHistoryEntry,
     anchors: &BTreeMap<String, u16>,
     year: u16,
-) -> Option<u16> {
-    match version.temporality.as_ref()? {
+) -> Result<Option<u16>, ForgeError> {
+    let Some(temporality) = version.temporality.as_ref() else {
+        return Ok(None);
+    };
+    match temporality {
         RegistryTemporality::Fixed { month, day } => {
-            Some(MONTH_STARTS[*month as usize - 1] + *day as u16 - 1)
+            Ok(Some(MONTH_STARTS[*month as usize - 1] + *day as u16 - 1))
         }
         RegistryTemporality::Mobile { anchor, offset } => {
-            let anchor_doy = *anchors.get(anchor.as_str())? as i32;
-
-            let doy = if is_leap_year(year) {
-                anchor_doy + offset
-            } else {
-                // Les années communes utilisent un pseudo-DOY avec le slot 59
-                // réservé au 29 février. Une translation mobile doit donc être
-                // effectuée dans le référentiel réel continu, sans trou, puis
-                // reprojetée vers le pseudo-DOY.
-                let real_anchor = if anchor_doy >= 60 {
-                    anchor_doy - 1
-                } else {
-                    anchor_doy
-                };
-                let real_doy = real_anchor + offset;
-
-                let doy = if real_doy >= 59 {
-                    // Le slot réel 59 (29 février) est réinséré dans le
-                    // pseudo-DOY en décalant tout ce qui suit vers +1.
-                    real_doy + 1
-                } else {
-                    real_doy
-                };
-
-                debug_assert!(
-                    doy != 59,
-                    "Invariant violé : attribution sur le slot 59 interdit en année commune (year={year})"
-                );
-
-                doy
+            let Some(&anchor_doy) = anchors.get(anchor.as_str()) else {
+                return Ok(None);
             };
-
-            (0..=365).contains(&doy).then_some(doy as u16)
+            shift_civil_days(year, anchor_doy, *offset)
         }
         RegistryTemporality::Ordinal { ordinal } => {
-            let adventus = *anchors.get("adventus")?;
+            let Some(&adventus) = anchors.get("adventus") else {
+                return Ok(None);
+            };
             let post_epiphaniam = resolve_tempus_ordinarium_post_epiphaniam(year);
-            Some(resolve_tempus_ordinarium_dispatch(
+            Ok(Some(resolve_tempus_ordinarium_dispatch(
                 year,
                 post_epiphaniam,
                 adventus,
                 *ordinal,
-            ))
+            )))
         }
     }
 }
@@ -559,7 +535,7 @@ pub(crate) fn resolve_year(
             None => continue,
         };
 
-        let doy = match feast_doy(version, &canonicalized.anchors, canonicalized.year) {
+        let doy = match feast_doy(version, &canonicalized.anchors, canonicalized.year)? {
             Some(d) => d,
             None => continue,
         };
@@ -742,7 +718,15 @@ pub(crate) fn resolve_year(
                     .cloned()
                     .unwrap();
                 let pre_key = (feast.slug.clone(), matched_collides);
-                if let Some(&doy_dst) = canonicalized.pre_resolved_transfers.get(&pre_key) {
+                let out_of_year = || ForgeError::TransferDestinationOutOfYear {
+                    slug: feast.slug.clone(),
+                    year,
+                    origin_doy: feast.origin_doy,
+                    collision_doy: doy,
+                    target: rule.target.clone(),
+                };
+                if let Some(&pre_resolved) = canonicalized.pre_resolved_transfers.get(&pre_key) {
+                    let doy_dst = pre_resolved.ok_or_else(out_of_year)?;
                     if doy_dst <= doy {
                         retrograde_inserts.push((doy_dst, PASS3_DEPTH, feast));
                     } else {
@@ -752,7 +736,9 @@ pub(crate) fn resolve_year(
                 }
 
                 let doy_dst: u16 = match &rule.target {
-                    TransferTarget::Offset(n) => (doy as i32 + n) as u16,
+                    TransferTarget::Offset(n) => {
+                        shift_civil_days(year, doy, *n)?.ok_or_else(out_of_year)?
+                    }
                     TransferTarget::Date { month, day } => {
                         MONTH_STARTS[*month as usize - 1] + *day as u16 - 1
                     }
@@ -811,8 +797,11 @@ pub(crate) fn resolve_year(
         } = entry;
         let mut placed = false;
 
-        let window_end = (doy_current + 7).min(365);
-        for doy_dst in (doy_current + 1)..=window_end {
+        // Sept jours civils après `doy_current`, sans franchir le 31 décembre.
+        for step in 1..=7 {
+            let Some(doy_dst) = shift_civil_days(year, doy_current, step)? else {
+                break;
+            };
             let slot_free = match resolved_days.get(&doy_dst) {
                 Some(day) => day.primary.precedence > feast.precedence,
                 None => true,
@@ -1767,11 +1756,10 @@ mod tests {
             }
         }
 
-        /// Une destination de transfert hors du calendrier n'est jamais drainée
-        /// des insertions en attente : `check_conservation` doit rejeter la
-        /// perte. Une destination négative (`as u16`) suit le même chemin.
+        /// Une destination de transfert hors de l'année civile est rejetée avec
+        /// son contexte, avant toute conversion vers `u16`.
         #[test]
-        fn out_of_calendar_transfer_destination_is_rejected_by_conservation() {
+        fn out_of_year_transfer_destination_is_a_typed_error() {
             let mobile = |offset| TransferTarget::Mobile {
                 anchor: "pascha".to_string(),
                 offset,
@@ -1800,14 +1788,15 @@ mod tests {
                 ("mobile avant le 01/01", 12, 28, mobile(-365)),
             ] {
                 match run(month, day, target) {
-                    Err(ForgeError::CelebrationCardinalityViolation {
+                    Err(ForgeError::TransferDestinationOutOfYear {
                         slug,
+                        year,
                         origin_doy,
-                        occurrences: 0,
+                        collision_doy,
                         ..
                     }) => assert_eq!(
-                        (slug.as_str(), origin_doy),
-                        ("f", doy(month, day)),
+                        (slug.as_str(), year, origin_doy, collision_doy),
+                        ("f", YEAR, doy(month, day), doy(month, day)),
                         "{label}"
                     ),
                     other => panic!("{label} : {:?}", other.err()),
@@ -1914,10 +1903,10 @@ mod tests {
             ));
         }
 
-        /// Insertion déclarée hors de l'année (offset au-delà du 31/12) :
-        /// jamais consommée ; la postcondition la signale explicitement.
+        /// Offset déclaré au-delà du 31/12 : rejeté avant toute insertion en
+        /// attente.
         #[test]
-        fn unconsumed_insertion_is_reported() {
+        fn offset_past_year_end_is_rejected_before_insertion() {
             let mut f = feast("f", fixed(12, 28), 4, Sanctus, Festum, 0);
             f.history[0].transfers = vec![TransferDef {
                 collides: vec!["p".into()],
@@ -1925,17 +1914,14 @@ mod tests {
             }];
             let reg = registry(&[f, feast("p", fixed(12, 28), 2, Dominus, Sollemnitas, 0)]);
             match resolve(&reg) {
-                Err(ForgeError::CelebrationCardinalityViolation {
-                    slug,
-                    occurrences: 0,
-                    origin_doy,
-                    ..
+                Err(ForgeError::TransferDestinationOutOfYear {
+                    slug, origin_doy, ..
                 }) => {
                     assert_eq!(slug, "f");
                     assert_eq!(origin_doy, doy(12, 28));
                 }
                 other => panic!(
-                    "CelebrationCardinalityViolation attendu, obtenu {:?}",
+                    "TransferDestinationOutOfYear attendu, obtenu {:?}",
                     other.err()
                 ),
             }
@@ -2211,6 +2197,213 @@ mod tests {
                 }
             }
             assert_eq!(count, 720);
+        }
+
+        // ── Arithmétique en jours civils ─────────────────────────────────────
+
+        fn resolve_in(year: u16, reg: &FeastRegistry) -> Result<ResolvedCalendar, ForgeError> {
+            let ids = ids_sequential(reg);
+            resolve_year(canonicalize_year(year, reg)?, reg, &ids)
+        }
+
+        /// Date fixe désignée par son pseudo-DOY.
+        fn at(d: u16) -> Temporality {
+            let month = MONTH_STARTS.iter().rposition(|&start| start <= d).unwrap();
+            fixed(month as u8 + 1, (d - MONTH_STARTS[month] + 1) as u8)
+        }
+
+        /// `f` (prec 4) chassée par `p` (2) le jour `origin`, avec la règle
+        /// de transfert déclarée `target` s'il y en a une ; `blocked` liste
+        /// les jours occupés par des solennités.
+        fn evicted(origin: u16, target: Option<TransferTarget>, blocked: &[u16]) -> FeastRegistry {
+            let mut f = feast("f", at(origin), 4, Sanctus, Festum, 0);
+            if let Some(target) = target {
+                f.history[0].transfers = vec![TransferDef {
+                    collides: vec!["p".to_string()],
+                    target,
+                }];
+            }
+            let mut defs = vec![feast("p", at(origin), 2, Dominus, Sollemnitas, 0), f];
+            for &d in blocked {
+                let slug = format!("s{d}");
+                defs.push(feast(&slug, at(d), 3, Proprium, Sollemnitas, 1));
+            }
+            registry(&defs)
+        }
+
+        #[test]
+        fn declared_offset_counts_civil_days_across_february() {
+            for (year, origin, n, expected) in [
+                (2027u16, doy(2, 28), 1, 60u16),
+                (2027, doy(3, 1), -1, 58),
+                (2028, doy(2, 28), 1, 59),
+                (2028, doy(3, 1), -1, 59),
+            ] {
+                let reg = evicted(origin, Some(TransferTarget::Offset(n)), &[]);
+                let cal = resolve_in(year, &reg).expect("transfert déclaré");
+                assert_eq!(
+                    days_of(&cal, "f"),
+                    vec![expected],
+                    "year={year} origin={origin} n={n}"
+                );
+            }
+        }
+
+        #[test]
+        fn automatic_transfer_from_28_february_lands_on_a_civil_day() {
+            for (year, expected) in [(2027u16, 60u16), (2028, 59)] {
+                let cal = resolve_in(year, &evicted(doy(2, 28), None, &[])).unwrap();
+                assert_eq!(days_of(&cal, "f"), vec![expected], "year={year}");
+            }
+        }
+
+        /// La fenêtre J+1..J+7 couvre exactement sept jours réels.
+        #[test]
+        fn automatic_window_spans_seven_civil_days() {
+            // Les sept jours réels suivant le 25/02 (pseudo-DOY 55).
+            for (year, window) in [
+                (2027u16, [56u16, 57, 58, 60, 61, 62, 63]),
+                (2028, [56, 57, 58, 59, 60, 61, 62]),
+            ] {
+                let cal = resolve_in(year, &evicted(55, None, &window[..6])).unwrap();
+                assert_eq!(days_of(&cal, "f"), vec![window[6]], "year={year}");
+
+                match resolve_in(year, &evicted(55, None, &window)) {
+                    Err(ForgeError::TransferFailed {
+                        slug, origin_doy, ..
+                    }) => assert_eq!((slug.as_str(), origin_doy), ("f", 55)),
+                    other => panic!("year={year} : {:?}", other.err()),
+                }
+            }
+        }
+
+        #[test]
+        fn declared_offset_respects_civil_year_limits() {
+            for year in [2027u16, 2028] {
+                for (origin, n, expected) in [
+                    (doy(12, 28), 3, Some(doy(12, 31))),
+                    (doy(12, 28), 4, None),
+                    (doy(1, 3), -2, Some(doy(1, 1))),
+                    (doy(1, 3), -3, None),
+                ] {
+                    let reg = evicted(origin, Some(TransferTarget::Offset(n)), &[]);
+                    match (resolve_in(year, &reg), expected) {
+                        (Ok(cal), Some(d)) => assert_eq!(days_of(&cal, "f"), vec![d]),
+                        (
+                            Err(ForgeError::TransferDestinationOutOfYear {
+                                slug,
+                                year: y,
+                                origin_doy,
+                                collision_doy,
+                                target: TransferTarget::Offset(got),
+                            }),
+                            None,
+                        ) => assert_eq!(
+                            (slug.as_str(), y, origin_doy, collision_doy, got),
+                            ("f", year, origin, origin, n)
+                        ),
+                        (other, _) => {
+                            panic!("year={year} origin={origin} n={n} : {:?}", other.err())
+                        }
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn automatic_window_does_not_carry_into_next_year() {
+            let cal = resolve_in(2027, &evicted(doy(12, 28), None, &[363, 364])).unwrap();
+            assert_eq!(days_of(&cal, "f"), vec![doy(12, 31)]);
+        }
+
+        /// Une cible mobile de transfert et la même temporalité mobile
+        /// désignent le même jour, ancre par ancre, y compris hors année.
+        #[test]
+        fn mobile_transfer_target_equals_mobile_temporality() {
+            for year in 2025u16..=2040 {
+                let anchors = canonicalize_year(year, &FeastRegistry::new())
+                    .unwrap()
+                    .anchors;
+                for anchor in anchors.keys() {
+                    for offset in -400i32..=400 {
+                        let temporality = Temporality::Mobile {
+                            anchor: anchor.clone(),
+                            offset,
+                        };
+                        let target = TransferTarget::Mobile {
+                            anchor: anchor.clone(),
+                            offset,
+                        };
+                        let reg = evicted(doy(7, 1), Some(target), &[]);
+                        let pre = canonicalize_year(year, &reg)
+                            .unwrap()
+                            .pre_resolved_transfers[&("f".to_string(), "p".to_string())];
+                        let t = feast("t", temporality, 4, Sanctus, Festum, 0);
+                        assert_eq!(
+                            pre,
+                            feast_doy(&t.history[0], &anchors, year).unwrap(),
+                            "year={year} anchor={anchor} offset={offset}"
+                        );
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn mobile_transfer_target_crosses_february_in_common_year() {
+            // Épiphanie + 60 jours civils en 2027 : pseudo-DOY 70, pas 69.
+            let target = TransferTarget::Mobile {
+                anchor: "epiphania".to_string(),
+                offset: 60,
+            };
+            let reg = evicted(doy(7, 1), Some(target), &[]);
+            let anchor = canonicalize_year(2027, &reg).unwrap().anchors["epiphania"];
+            assert!(anchor < 59);
+            let cal = resolve_in(2027, &reg).unwrap();
+            assert_eq!(days_of(&cal, "f"), vec![anchor + 61]);
+        }
+
+        /// Une cible hors année n'est une erreur que si la règle s'applique.
+        #[test]
+        fn out_of_year_mobile_target_without_collision_is_ignored() {
+            let mut f = feast("f", fixed(7, 1), 4, Sanctus, Festum, 0);
+            f.history[0].transfers = vec![TransferDef {
+                collides: vec!["p".to_string()],
+                target: TransferTarget::Mobile {
+                    anchor: "pascha".to_string(),
+                    offset: 365,
+                },
+            }];
+            let reg = registry(&[feast("p", fixed(8, 1), 2, Dominus, Sollemnitas, 0), f]);
+            let cal = resolve_in(2027, &reg).expect("règle jamais déclenchée");
+            assert_eq!(days_of(&cal, "f"), vec![doy(7, 1)]);
+        }
+
+        /// Régression : deuxième dimanche de Carême (Pâques − 35), dont
+        /// l'intervalle franchit le slot 59.
+        #[test]
+        fn second_sunday_of_lent_stays_on_sunday_across_february() {
+            let lent_ii = Temporality::Mobile {
+                anchor: "pascha".to_string(),
+                offset: -35,
+            };
+            let reg = registry(&[feast(
+                "dominica_ii_quadragesimae",
+                lent_ii,
+                2,
+                Dominus,
+                Dominica,
+                0,
+            )]);
+            // 21 février 2027 et 12 mars 2028.
+            for (year, expected) in [(2027u16, doy(2, 21)), (2028, doy(3, 12))] {
+                let cal = resolve_in(year, &reg).unwrap();
+                assert_eq!(
+                    days_of(&cal, "dominica_ii_quadragesimae"),
+                    vec![expected],
+                    "year={year}"
+                );
+            }
         }
     }
 }
