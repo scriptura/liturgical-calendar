@@ -10,7 +10,7 @@
 //!   FeastVersionDef::has_vigil_mass : bool
 //!   FeastVersionDef::date       : Option<(u8, u8)>   — (month, day)
 //!   FeastVersionDef::mobile     : Option<MobileDef>
-//!   MobileDef::anchor           : String
+//!   MobileDef::anchor           : MobileAnchor
 //!   MobileDef::offset           : i32
 //!   MobileDef::ordinal          : Option<u8>         — tempus_ordinarium uniquement
 //!   TransferRule::collides      : Vec<String>
@@ -350,7 +350,7 @@ fn classify<'r>(
             doy
         }
         RegistryTemporality::Mobile { anchor, offset } => {
-            match shift_civil_days(year, anchor_doy(anchor)?, *offset)? {
+            match shift_civil_days(year, anchor_doy(anchor.key())?, *offset)? {
                 Some(doy) => doy,
                 None => return Ok(Pass1::OutsideCivilYear),
             }
@@ -1158,8 +1158,8 @@ mod tests {
         use super::super::*;
         use crate::canonicalization::canonicalize_year;
         use crate::registry::{
-            Color, FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass, Nature,
-            Temporality, TransferDef, TransferTarget,
+            Color, FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass, MobileAnchor,
+            Nature, Temporality, TransferAnchor, TransferDef, TransferTarget,
         };
 
         const YEAR: u16 = 2025; // Pâques le 20 avril.
@@ -1589,7 +1589,7 @@ mod tests {
                 feast(
                     "pascha",
                     Temporality::Mobile {
-                        anchor: "pascha".into(),
+                        anchor: MobileAnchor::Pascha,
                         offset: 0,
                     },
                     0,
@@ -1600,7 +1600,7 @@ mod tests {
                 feast(
                     "dominica_v_quadragesimae",
                     Temporality::Mobile {
-                        anchor: "pascha".into(),
+                        anchor: MobileAnchor::Pascha,
                         offset: -14,
                     },
                     1,
@@ -1806,7 +1806,7 @@ mod tests {
         #[test]
         fn out_of_year_transfer_destination_is_a_typed_error() {
             let mobile = |offset| TransferTarget::Mobile {
-                anchor: "pascha".to_string(),
+                anchor: TransferAnchor::Pascha,
                 offset,
             };
             // `f` (4) est chassée par `p` (2) à la date (month, day).
@@ -2372,16 +2372,20 @@ mod tests {
                 let anchors = canonicalize_year(year, &FeastRegistry::new())
                     .unwrap()
                     .anchors;
-                for anchor in anchors.keys() {
+                // Ancres communes aux deux domaines ; `pentecostes` est
+                // couverte par `pascha` + 49.
+                for (mobile_anchor, anchor) in [
+                    (MobileAnchor::Pascha, TransferAnchor::Pascha),
+                    (MobileAnchor::Adventus, TransferAnchor::Adventus),
+                    (MobileAnchor::Nativitas, TransferAnchor::Nativitas),
+                    (MobileAnchor::Epiphania, TransferAnchor::Epiphania),
+                ] {
                     for offset in -400i32..=400 {
                         let temporality = Temporality::Mobile {
-                            anchor: anchor.clone(),
+                            anchor: mobile_anchor,
                             offset,
                         };
-                        let target = TransferTarget::Mobile {
-                            anchor: anchor.clone(),
-                            offset,
-                        };
+                        let target = TransferTarget::Mobile { anchor, offset };
                         let reg = evicted(doy(7, 1), Some(target), &[]);
                         let pre = canonicalize_year(year, &reg)
                             .unwrap()
@@ -2392,7 +2396,10 @@ mod tests {
                             Pass1::OutsideCivilYear => None,
                             other => panic!("issue inattendue : {other:?}"),
                         };
-                        assert_eq!(pre, natural, "year={year} anchor={anchor} offset={offset}");
+                        assert_eq!(
+                            pre, natural,
+                            "year={year} anchor={anchor:?} offset={offset}"
+                        );
                     }
                 }
             }
@@ -2402,7 +2409,7 @@ mod tests {
         fn mobile_transfer_target_crosses_february_in_common_year() {
             // Épiphanie + 60 jours civils en 2027 : pseudo-DOY 70, pas 69.
             let target = TransferTarget::Mobile {
-                anchor: "epiphania".to_string(),
+                anchor: TransferAnchor::Epiphania,
                 offset: 60,
             };
             let reg = evicted(doy(7, 1), Some(target), &[]);
@@ -2419,7 +2426,7 @@ mod tests {
             f.history[0].transfers = vec![TransferDef {
                 collides: vec!["p".to_string()],
                 target: TransferTarget::Mobile {
-                    anchor: "pascha".to_string(),
+                    anchor: TransferAnchor::Pascha,
                     offset: 365,
                 },
             }];
@@ -2433,7 +2440,7 @@ mod tests {
         #[test]
         fn second_sunday_of_lent_stays_on_sunday_across_february() {
             let lent_ii = Temporality::Mobile {
-                anchor: "pascha".to_string(),
+                anchor: MobileAnchor::Pascha,
                 offset: -35,
             };
             let reg = registry(&[feast(

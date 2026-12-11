@@ -233,6 +233,8 @@ mobile:
 | `epiphania_dominica` | dimanche compris entre le 2 et le 8 janvier |
 | `tempus_ordinarium` | dimanche du Temps Ordinaire désigné par `ordinal` |
 
+Cette liste est fermée et sensible à la casse. Toute autre valeur est une erreur de lecture, y compris `tempus_ordinarium_post_epiphaniam`, point de référence interne à la Forge. `tempus_ordinarium` n'est pas un point de référence : il sélectionne la forme « dimanche du Temps Ordinaire » ci-dessous. Les cibles de transfert ont leur propre liste (§4.5).
+
 - `offset` : entier en jours, de −365 à +365 ; absent = 0. La borne porte sur la valeur écrite, avant conversion de `pentecostes`.
 - Les offsets comptent des jours civils : en année non bissextile, le 29 février n'est ni compté ni atteint.
 - Une date calculée hors de l'année civile ne produit aucune occurrence cette année-là, sans erreur ni report sur l'année voisine.
@@ -255,7 +257,7 @@ history:
 
 - `ordinal` est obligatoire avec `tempus_ordinarium` et interdit avec toute autre ancre.
 - `offset` est interdit avec `tempus_ordinarium`.
-- Domaine contrôlé : `1`–`34`. Voir §10 pour `1`.
+- Domaine : `2`–`34`, contrôlé à la lecture. Il n'y a pas de dimanche I : le Baptême du Seigneur occupe cette place.
 - Date : `epiphania` + 7 × (`ordinal` − 1) si elle précède le mercredi des Cendres ; sinon, 7 × (35 − `ordinal`) jours avant `adventus`.
 
 ### 4.4 Valeurs admises
@@ -351,7 +353,7 @@ transfers:
 
 - Exactement une cible parmi `offset`, `date`, `mobile`.
 - `offset` direct non nul ; tout offset est compris entre −365 et +365.
-- `mobile.anchor` : `pascha`, `pentecostes`, `adventus`, `nativitas`, `epiphania`.
+- `mobile.anchor` : `pascha`, `pentecostes`, `adventus`, `nativitas`, `epiphania`. Ni `epiphania_dominica` ni `tempus_ordinarium` n'y sont admises.
 - Un slug n'apparaît qu'une fois dans les `collides` d'une même entrée.
 - Chaque slug de `collides` doit appartenir au registre effectif de la cible compilée. Un fichier de `generale` ne peut donc pas référencer une célébration purement locale.
 
@@ -466,7 +468,7 @@ history:
 - Chemin : `<source>/i18n/<locale>/<slug>.yaml`. Seuls les fichiers `.yaml` placés directement dans le répertoire de locale sont lus.
 - Un fichier vide est une erreur.
 - Pour `label` et `annotation`, `null` (ou `~`) équivaut à un champ absent. Une entrée où les deux sont absents ou `null` est une erreur.
-- Le nom de locale tient en 6 octets (`la`, `fr_FR`, `en_EN`).
+- Le nom de locale tient en 6 octets UTF-8 (`la`, `fr_FR`, `en_EN`). Les octets sont comptés, pas les caractères. Un nom plus long dans une source de la chaîne est une erreur : aucun artefact de la cible n'est produit, le nom n'est jamais tronqué.
 
 ### Validation
 
@@ -520,10 +522,7 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 
 Cette section recense des limitations et anomalies d'implémentation identifiées, qui restent à traiter séparément. Elle décrit ce que la Forge fait actuellement. Rien ici n'est une règle du contrat.
 
-| Rubrique | Conséquence pour le rédacteur |
-| --- | --- |
-| §10.1 Permissivités du parseur | **à ne pas utiliser** : forme acceptée, mais hors contrat |
-| §10.2 Autres anomalies | **à éviter** : le résultat est incorrect ou non garanti |
+Les formes ci-dessous sont **à ne pas utiliser** : acceptées, mais hors contrat.
 
 ### 10.1 Permissivités du parseur
 
@@ -540,13 +539,3 @@ Cette section recense des limitations et anomalies d'implémentation identifiée
 | `gold`, `aureus` | `albus` |
 
 `gold` et `aureus` ne sont pas des synonymes de `albus` au parsing : la Forge les conserve comme une septième couleur interne, puis les écrit `albus` dans le `.kald`.
-
-**`mobile.anchor`** : l'ancre interne `tempus_ordinarium_post_epiphaniam` est acceptée dans une temporalité et placée.
-
-### 10.2 Autres anomalies
-
-| Saisie | Comportement observé |
-| --- | --- |
-| `mobile.anchor` inconnue dans une temporalité | acceptée au parsing ; la compilation échoue à la résolution de l'année |
-| `ordinal: 1` | arrêt brutal en build de debug ; en release, placement à la date de `epiphania` |
-| nom de locale de plus de 6 octets | code tronqué dans l'en-tête `.lits` (build release) |

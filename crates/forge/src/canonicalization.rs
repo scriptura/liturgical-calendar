@@ -2,7 +2,7 @@ use liturgical_calendar_core::LiturgicalPeriod;
 use std::collections::BTreeMap;
 
 use crate::error::ForgeError;
-use crate::registry::{FeastRegistry, TransferTarget};
+use crate::registry::{FeastRegistry, SundayOrdinal, TransferTarget};
 
 // ---------------------------------------------------------------------------
 // MONTH_STARTS — table pseudo-DOY (0-indexé, Mar = 60, slot 59 = 29 fév)
@@ -195,12 +195,9 @@ pub fn resolve_tempus_ordinarium_dispatch(
     year: u16,
     post_epiphaniam: u16,
     adventus_doy: u16,
-    ordinal: u8,
+    ordinal: SundayOrdinal,
 ) -> u16 {
-    debug_assert!(
-        ordinal >= 2,
-        "L'ordinal I n'est pas associé à un dimanche propre"
-    );
+    let ordinal = ordinal.get();
     let ash_wednesday = compute_easter(year).saturating_sub(46);
     let seg1_raw = (post_epiphaniam - 1) + 7 * (ordinal as u16 - 1);
     let seg1 = if !is_leap_year(year) && seg1_raw >= 59 {
@@ -398,11 +395,12 @@ fn resolve_mobile_transfer_targets(
         if let Some(entry) = feast.active_version_for(year) {
             for transfer in &entry.transfers {
                 if let TransferTarget::Mobile { anchor, offset } = &transfer.target {
-                    let anchor_doy = anchors.get(anchor.as_str()).ok_or_else(|| {
-                        ForgeError::UnresolvedAnchor {
-                            anchor: anchor.clone(),
-                        }
-                    })?;
+                    let anchor_doy =
+                        anchors
+                            .get(anchor.key())
+                            .ok_or_else(|| ForgeError::UnresolvedAnchor {
+                                anchor: anchor.key().to_string(),
+                            })?;
                     let doy_dst = shift_civil_days(year, *anchor_doy, *offset)?;
                     for c in &transfer.collides {
                         result.insert((feast.slug.clone(), c.clone()), doy_dst);
@@ -540,7 +538,7 @@ mod tests {
         for (i, &exp) in expected.iter().enumerate() {
             let ord = (i + 2) as u8;
             assert_eq!(
-                resolve_tempus_ordinarium_dispatch(2026, post_ep, adventus, ord),
+                resolve_tempus_ordinarium_dispatch(2026, post_ep, adventus, sunday(ord)),
                 exp,
                 "Dominica {} per annum 2026",
                 ord
@@ -548,12 +546,16 @@ mod tests {
         }
     }
 
+    fn sunday(ordinal: u8) -> SundayOrdinal {
+        SundayOrdinal::new(ordinal).expect("ordinal 2..=34")
+    }
+
     #[test]
     fn dispatch_2026_segment_i_boundary() {
         // Dominica VII 2026 : DOY seg1 = 10 + 42 = 52 ≥ ash(48) → Segment II.
         let post_ep = resolve_tempus_ordinarium_post_epiphaniam(2026);
         let adventus = resolve_adventus(2026);
-        let seg2 = resolve_tempus_ordinarium_dispatch(2026, post_ep, adventus, 7);
+        let seg2 = resolve_tempus_ordinarium_dispatch(2026, post_ep, adventus, sunday(7));
         assert_eq!(seg2, resolve_tempus_ordinarium(adventus, 7));
         assert_ne!(seg2, 52);
     }
@@ -566,7 +568,7 @@ mod tests {
         // Sans correction : DOY 60 = 1er mars = samedi (décalage d'un jour après le gap).
         let post_ep = resolve_tempus_ordinarium_post_epiphaniam(2003);
         let adventus = resolve_adventus(2003);
-        let doy = resolve_tempus_ordinarium_dispatch(2003, post_ep, adventus, 8);
+        let doy = resolve_tempus_ordinarium_dispatch(2003, post_ep, adventus, sunday(8));
         assert_eq!(doy, 61, "Dominica VIII 2003 : DOY 61 attendu (2 mars)");
         assert_eq!(weekday_of_doy(2003, doy), 6, "DOY 61 doit être un dimanche");
     }
@@ -578,7 +580,7 @@ mod tests {
             let post_ep = resolve_tempus_ordinarium_post_epiphaniam(year);
             let adventus = resolve_adventus(year);
             for ord in 2u8..=8 {
-                let doy = resolve_tempus_ordinarium_dispatch(year, post_ep, adventus, ord);
+                let doy = resolve_tempus_ordinarium_dispatch(year, post_ep, adventus, sunday(ord));
                 assert_eq!(
                     weekday_of_doy(year, doy),
                     6,

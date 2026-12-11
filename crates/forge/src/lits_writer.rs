@@ -15,7 +15,26 @@ use std::{
     path::Path,
 };
 
-use crate::{error::ForgeError, i18n::LabelTable};
+use crate::{
+    error::{ForgeError, ParseError},
+    i18n::LabelTable,
+};
+
+/// Capacité du champ `lang` de l'en-tête (octets UTF-8).
+const LANG_FIELD_BYTES: usize = 6;
+
+/// Un nom de locale doit tenir en entier dans le champ `lang` : aucune
+/// troncature.
+pub(crate) fn validate_locale(locale: &str) -> Result<(), ParseError> {
+    let octets = locale.len();
+    if octets > LANG_FIELD_BYTES {
+        return Err(ParseError::LocaleNameTooLong {
+            locale: locale.to_owned(),
+            octets,
+        });
+    }
+    Ok(())
+}
 
 /// Sentinelle inscrite dans `annotation_offset` quand aucune annotation n'est définie.
 /// L'Engine teste `offset == ANNOTATION_ABSENT` avant tout accès au pool.
@@ -65,6 +84,10 @@ pub(crate) fn write_lits(
     lang: &str,
     kald_checksum: &[u8; 32],
 ) -> Result<(), ForgeError> {
+    // Défense en profondeur : le contrôle principal a lieu à la découverte des
+    // locales (`i18n::load_epoch_dicts`). Rien n'est créé en cas d'échec.
+    validate_locale(lang)?;
+
     // ── Collecte des entrées pour cette langue ────────────────────────────────
     // BTreeMap garantit feast_id ASC puis from ASC — conforme §9.2.
 
@@ -111,16 +134,7 @@ pub(crate) fn write_lits(
     header[0..4].copy_from_slice(b"LITS");
     header[4..6].copy_from_slice(&1u16.to_le_bytes());
 
-    {
-        let lang_bytes = lang.as_bytes();
-        debug_assert!(
-            lang_bytes.len() <= 6,
-            "code langue > 6 octets UTF-8 : {}",
-            lang
-        );
-        let copy_len = lang_bytes.len().min(6);
-        header[6..6 + copy_len].copy_from_slice(&lang_bytes[..copy_len]);
-    }
+    header[6..6 + lang.len()].copy_from_slice(lang.as_bytes());
 
     header[12..20].copy_from_slice(&kald_checksum[..8]);
     header[20..24].copy_from_slice(&entry_count.to_le_bytes());
@@ -159,4 +173,39 @@ pub(crate) fn write_lits(
     w.flush().map_err(ForgeError::Io)?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Le writer refuse lui-même un nom trop long, sans créer de fichier, et
+    /// écrit en entier un nom qui tient.
+    #[test]
+    fn writer_rejects_long_locale_without_creating_a_file() {
+        let dir = std::env::temp_dir().join(format!("lits_writer_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let table = LabelTable::new();
+
+        for (lang, octets) in [("abcdefg", 7), ("abcde\u{e9}", 7)] {
+            let path = dir.join(format!("{lang}.lits"));
+            let err = write_lits(&path, &table, lang, &[0; 32]).unwrap_err();
+            assert!(
+                matches!(
+                    &err,
+                    ForgeError::Parse(ParseError::LocaleNameTooLong { locale, octets: o })
+                        if locale == lang && *o == octets
+                ),
+                "{err:?}"
+            );
+            assert!(!path.exists(), "{lang}");
+        }
+
+        for (lang, field) in [("abcdef", b"abcdef"), ("la", b"la\0\0\0\0")] {
+            let path = dir.join(format!("{lang}.lits"));
+            write_lits(&path, &table, lang, &[0; 32]).unwrap();
+            assert_eq!(&std::fs::read(&path).unwrap()[6..12], field);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

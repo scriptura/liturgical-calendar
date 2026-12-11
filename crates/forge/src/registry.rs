@@ -55,6 +55,87 @@ pub enum LiturgicalClass {
 }
 
 // ---------------------------------------------------------------------------
+// Ancres — ensembles fermés (contrat §4.3 et §4.5)
+// ---------------------------------------------------------------------------
+
+/// Ancre d'une temporalité mobile, après desucrage de `pentecostes`.
+///
+/// `tempus_ordinarium` n'en fait pas partie : c'est la voie ordinale
+/// ([`Temporality::Ordinal`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MobileAnchor {
+    Pascha,
+    Adventus,
+    Nativitas,
+    Epiphania,
+    EpiphaniaDominica,
+}
+
+impl MobileAnchor {
+    /// Clé de l'ancre dans l'`AnchorTable`.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Pascha => "pascha",
+            Self::Adventus => "adventus",
+            Self::Nativitas => "nativitas",
+            Self::Epiphania => "epiphania",
+            Self::EpiphaniaDominica => "epiphania_dominica",
+        }
+    }
+}
+
+/// Ancre primitive d'une cible de transfert, après desucrage de
+/// `pentecostes`. Domaine distinct de [`MobileAnchor`] :
+/// `epiphania_dominica` n'y figure pas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferAnchor {
+    Pascha,
+    Adventus,
+    Nativitas,
+    Epiphania,
+}
+
+impl TransferAnchor {
+    /// Clé de l'ancre dans l'`AnchorTable`.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Pascha => "pascha",
+            Self::Adventus => "adventus",
+            Self::Nativitas => "nativitas",
+            Self::Epiphania => "epiphania",
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SundayOrdinal — domaine fermé 2..=34
+// ---------------------------------------------------------------------------
+
+/// Ordinal d'un dimanche du Temps Ordinaire. Le dimanche I n'existe pas (le
+/// Baptême du Seigneur occupe cette place) : une valeur hors `2..=34` n'est
+/// pas représentable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SundayOrdinal(u8);
+
+impl SundayOrdinal {
+    pub const MIN: u8 = 2;
+    pub const MAX: u8 = 34;
+
+    /// `None` hors de `MIN..=MAX`.
+    pub const fn new(value: u8) -> Option<Self> {
+        if value >= Self::MIN && value <= Self::MAX {
+            Some(Self(value))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Temporality — exclusif (un seul bloc YAML)
 // ---------------------------------------------------------------------------
 
@@ -63,9 +144,9 @@ pub enum Temporality {
     /// Fête à date fixe : mois + jour (pseudo-DOY calculé à la canonicalisation)
     Fixed { month: u8, day: u8 },
     /// Fête mobile relative à une ancre (post-desucrage pentecostes)
-    Mobile { anchor: String, offset: i32 },
-    /// Fête de Tempus Ordinarium — ordinal ∈ [1,34]
-    Ordinal { ordinal: u8 },
+    Mobile { anchor: MobileAnchor, offset: i32 },
+    /// Fête de Tempus Ordinarium
+    Ordinal { ordinal: SundayOrdinal },
 }
 
 // ---------------------------------------------------------------------------
@@ -79,7 +160,7 @@ pub enum TransferTarget {
     /// Date fixe absolue
     Date { month: u8, day: u8 },
     /// Cible mobile (ancre primitive uniquement, offset signé admis)
-    Mobile { anchor: String, offset: i32 },
+    Mobile { anchor: TransferAnchor, offset: i32 },
 }
 
 // ---------------------------------------------------------------------------

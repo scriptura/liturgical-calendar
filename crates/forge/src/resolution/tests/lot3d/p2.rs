@@ -3,7 +3,9 @@
 use super::*;
 use crate::canonicalization::{SeasonBoundaries, compute_easter, is_leap_year};
 use crate::materialization::{PoolBuilder, build_feast_registry, generate_year};
+use crate::registry::{MobileAnchor, SundayOrdinal};
 use liturgical_calendar_core::entry::TimelineEntry;
+use std::collections::BTreeMap;
 
 const COMMON: u16 = 2025;
 const LEAP: u16 = 2024;
@@ -12,11 +14,8 @@ fn memoria(slug: &str, t: Temporality) -> FeastDef {
     feast(slug, t, 11, Sanctus, Nature::Memoria, 0)
 }
 
-fn mobile(anchor: &str, offset: i32) -> Temporality {
-    Temporality::Mobile {
-        anchor: anchor.to_string(),
-        offset,
-    }
+fn mobile(anchor: MobileAnchor, offset: i32) -> Temporality {
+    Temporality::Mobile { anchor, offset }
 }
 
 /// `f` (Festum) évincée le (month, day) par `p` (solennité), avec la règle
@@ -61,7 +60,7 @@ fn inactive_feast_is_a_legitimate_exclusion() {
 #[test]
 fn mobile_date_outside_civil_year_is_a_legitimate_exclusion() {
     for offset in [-365, 365] {
-        let f = memoria("f", mobile("pascha", offset));
+        let f = memoria("f", mobile(MobileAnchor::Pascha, offset));
         assert!(matches!(issue(&f, COMMON), Ok(Pass1::OutsideCivilYear)));
         assert!(resolve(&registry(&[f])).unwrap().days.is_empty());
     }
@@ -82,12 +81,14 @@ fn fixed_leap_day_is_absent_in_common_years_and_placed_in_leap_years() {
 
 // ── Données inexploitables : jamais des exclusions ───────────────────────────
 
+/// Une ancre inconnue n'est plus représentable ; reste l'invariant interne
+/// « toute ancre typée figure dans l'`AnchorTable` ».
 #[test]
-fn unknown_anchor_is_an_error() {
-    let reg = registry(&[memoria("f", mobile("paska", 0))]);
-    match resolve(&reg) {
-        Err(ForgeError::UnresolvedAnchor { anchor }) => assert_eq!(anchor, "paska"),
-        other => panic!("{:?}", other.err()),
+fn anchor_missing_from_table_is_an_error() {
+    let f = memoria("f", mobile(MobileAnchor::Pascha, 0));
+    match classify(&f, &BTreeMap::new(), COMMON) {
+        Err(ForgeError::UnresolvedAnchor { anchor }) => assert_eq!(anchor, "pascha"),
+        other => panic!("{other:?}"),
     }
 }
 
@@ -314,7 +315,7 @@ fn common_year_slot_59_materializes_as_all_zero() {
 fn second_sunday_of_lent_stays_on_february_28() {
     let reg = registry(&[feast(
         "dominica_ii_quadragesimae",
-        mobile("pascha", -35),
+        mobile(MobileAnchor::Pascha, -35),
         1,
         Dominus,
         Dominica,
@@ -367,13 +368,18 @@ fn resolved_slugs_match_a_civil_calendar_oracle() {
     }
     let offsets: Vec<i32> = (-365..=365).step_by(5).collect();
     for (i, offset) in offsets.iter().enumerate() {
-        defs.push(memoria(&format!("mob_{i:03}"), mobile("pascha", *offset)));
+        defs.push(memoria(
+            &format!("mob_{i:03}"),
+            mobile(MobileAnchor::Pascha, *offset),
+        ));
     }
     // Les dimanches du Temps Ordinaire II à XXXIV ont une date chaque année.
     for ordinal in 2..=34 {
         defs.push(memoria(
             &format!("ord_{ordinal:02}"),
-            Temporality::Ordinal { ordinal },
+            Temporality::Ordinal {
+                ordinal: SundayOrdinal::new(ordinal).expect("2..=34"),
+            },
         ));
     }
     let mut late = memoria("late", fixed(7, 1));

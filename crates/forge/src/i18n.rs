@@ -294,6 +294,8 @@ pub(crate) fn load_epoch_dicts(
                     ))
                 })?
                 .to_owned();
+            // Avant toute écriture : le nom doit tenir dans l'en-tête `.lits`.
+            crate::lits_writer::validate_locale(&lang)?;
             // Une locale déclarée sans fichier reste déclarée (D-10).
             let slugs = by_lang.entry(lang.clone()).or_default();
             for yaml in sorted_children(&lang_path, false)? {

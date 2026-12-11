@@ -27,8 +27,14 @@ pub enum ParseError {
     OffsetOnOrdinalAnchor { slug: String },
     /// V4a — anchor=tempus_ordinarium + ordinal absent
     MissingOrdinal { slug: String },
-    /// V4a — ordinal hors [1,34]
+    /// V4a — ordinal hors 2..=34
     OrdinalOutOfRange { slug: String, ordinal: u8 },
+    /// V4a — `anchor` d'une temporalité mobile hors du domaine déclarable.
+    /// `anchor` porte la valeur YAML.
+    UnknownMobileAnchor { slug: String, anchor: String },
+    /// Nom de répertoire `i18n/<locale>/` plus long que le champ `lang` de
+    /// l'en-tête `.lits`. `octets` : longueur UTF-8.
+    LocaleNameTooLong { locale: String, octets: usize },
     /// V4a — anchor≠tempus_ordinarium + ordinal présent
     OrdinalOnNonOrdinalAnchor { slug: String, anchor: String },
     /// V-Natura-Memoria — nature=memoria + precedence ∉ {11,12}

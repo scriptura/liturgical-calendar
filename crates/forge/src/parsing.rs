@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 
 use crate::error::{ForgeError, ParseError, RegistryError};
 use crate::registry::{
-    Color, LiturgicalClass, LiturgicalPeriod, Nature, Temporality, TransferDef, TransferTarget,
+    Color, LiturgicalClass, LiturgicalPeriod, MobileAnchor, Nature, SundayOrdinal, Temporality,
+    TransferAnchor, TransferDef, TransferTarget,
 };
 
 // ---------------------------------------------------------------------------
@@ -217,16 +218,33 @@ fn validate_date(slug: &str, month: u8, day: u8) -> Result<(), ParseError> {
 }
 
 // ---------------------------------------------------------------------------
-// V-T5 — ancres primitives valides pour transfers.mobile
+// Ancres YAML → (ancre interne, décalage de desucrage)
 // ---------------------------------------------------------------------------
 
-const PRIMITIVE_ANCHORS: &[&str] = &[
-    "pascha",
-    "adventus",
-    "pentecostes",
-    "nativitas",
-    "epiphania",
-];
+/// Domaine des ancres d'une temporalité mobile (V4a), hors voie ordinale.
+fn mobile_anchor(value: &str) -> Option<(MobileAnchor, i32)> {
+    Some(match value {
+        "pascha" => (MobileAnchor::Pascha, 0),
+        "pentecostes" => (MobileAnchor::Pascha, 49),
+        "adventus" => (MobileAnchor::Adventus, 0),
+        "nativitas" => (MobileAnchor::Nativitas, 0),
+        "epiphania" => (MobileAnchor::Epiphania, 0),
+        "epiphania_dominica" => (MobileAnchor::EpiphaniaDominica, 0),
+        _ => return None,
+    })
+}
+
+/// Domaine des ancres primitives d'une cible de transfert (V-T5).
+fn transfer_anchor(value: &str) -> Option<(TransferAnchor, i32)> {
+    Some(match value {
+        "pascha" => (TransferAnchor::Pascha, 0),
+        "pentecostes" => (TransferAnchor::Pascha, 49),
+        "adventus" => (TransferAnchor::Adventus, 0),
+        "nativitas" => (TransferAnchor::Nativitas, 0),
+        "epiphania" => (TransferAnchor::Epiphania, 0),
+        _ => return None,
+    })
+}
 
 /// V4b / V-T6 — amplitude maximale d'un offset en jours : un an (pseudo-DOY 0..=365).
 const MAX_DAY_OFFSET: u32 = 365;
@@ -237,7 +255,7 @@ const MAX_DAY_OFFSET: u32 = 365;
 
 fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, ForgeError> {
     if m.anchor == "tempus_ordinarium" {
-        // V4a — tempus_ordinarium : offset interdit, ordinal obligatoire [1,34]
+        // V4a — tempus_ordinarium : offset interdit, ordinal obligatoire 2..=34
         if m.offset.is_some() {
             return Err(ParseError::OffsetOnOrdinalAnchor {
                 slug: slug.to_string(),
@@ -247,15 +265,17 @@ fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, F
         let ordinal = m.ordinal.ok_or_else(|| ParseError::MissingOrdinal {
             slug: slug.to_string(),
         })?;
-        if !(1..=34).contains(&ordinal) {
-            return Err(ParseError::OrdinalOutOfRange {
-                slug: slug.to_string(),
-                ordinal,
-            }
-            .into());
-        }
+        let ordinal = SundayOrdinal::new(ordinal).ok_or_else(|| ParseError::OrdinalOutOfRange {
+            slug: slug.to_string(),
+            ordinal,
+        })?;
         Ok(Temporality::Ordinal { ordinal })
     } else {
+        let (anchor, shift) =
+            mobile_anchor(&m.anchor).ok_or_else(|| ParseError::UnknownMobileAnchor {
+                slug: slug.to_string(),
+                anchor: m.anchor.clone(),
+            })?;
         // V4a — ancre ordinaire : ordinal interdit
         if m.ordinal.is_some() {
             return Err(ParseError::OrdinalOnNonOrdinalAnchor {
@@ -273,13 +293,11 @@ fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, F
             }
             .into());
         }
-        // Desugaring pentecostes → pascha + 49
-        let (anchor, offset) = if m.anchor == "pentecostes" {
-            ("pascha".to_string(), offset + 49)
-        } else {
-            (m.anchor.clone(), offset)
-        };
-        Ok(Temporality::Mobile { anchor, offset })
+        // `shift` : desugaring pentecostes → pascha + 49
+        Ok(Temporality::Mobile {
+            anchor,
+            offset: offset + shift,
+        })
     }
 }
 
@@ -476,21 +494,18 @@ fn parse_transfers(
             }
         } else if let Some(ref m) = t.mobile {
             // V-T5 — ancre primitive uniquement
-            if !PRIMITIVE_ANCHORS.contains(&m.anchor.as_str()) {
-                return Err(ParseError::TransferMobileInvalidAnchor {
+            let (anchor, shift) = transfer_anchor(&m.anchor).ok_or_else(|| {
+                ParseError::TransferMobileInvalidAnchor {
                     slug: slug.to_string(),
                     collides: t.collides.join(", "),
                     anchor: m.anchor.clone(),
                 }
-                .into());
+            })?;
+            // `shift` : desugaring pentecostes → pascha + 49
+            TransferTarget::Mobile {
+                anchor,
+                offset: m.offset + shift,
             }
-            // Desugaring pentecostes → pascha + 49
-            let (anchor, offset) = if m.anchor == "pentecostes" {
-                ("pascha".to_string(), m.offset + 49)
-            } else {
-                (m.anchor.clone(), m.offset)
-            };
-            TransferTarget::Mobile { anchor, offset }
         } else {
             unreachable!()
         };
@@ -1009,7 +1024,7 @@ history:
             .expect("temporality attendue dans ce test")
         {
             Temporality::Mobile { anchor, offset } => {
-                assert_eq!(anchor, "pascha");
+                assert_eq!(anchor, MobileAnchor::Pascha);
                 assert_eq!(offset, 49);
             }
             _ => panic!("expected Mobile"),
@@ -1124,7 +1139,7 @@ history:
         let t = &def.history.unwrap()[0].transfers.clone().unwrap()[0];
         match &t.target {
             TransferTarget::Mobile { anchor, offset } => {
-                assert_eq!(anchor, "pascha");
+                assert_eq!(*anchor, TransferAnchor::Pascha);
                 assert_eq!(*offset, 52); // 49 + 3
             }
             _ => panic!("expected Mobile"),
@@ -1356,7 +1371,7 @@ history:
         for t in v2008 {
             match &t.target {
                 TransferTarget::Mobile { anchor, offset } => {
-                    assert_eq!(anchor, "pascha");
+                    assert_eq!(*anchor, TransferAnchor::Pascha);
                     assert_eq!(*offset, -8i32);
                 }
                 _ => panic!("attendu TransferTarget::Mobile"),
@@ -1410,7 +1425,7 @@ history:
         assert_eq!(
             h[1].temporality,
             Some(Temporality::Mobile {
-                anchor: "epiphania".into(),
+                anchor: MobileAnchor::Epiphania,
                 offset: 0
             })
         );
@@ -1557,11 +1572,16 @@ history:
     mobile: { anchor: pentecostes, offset: 1 }
 "#;
         let h = parse_source_feast("x", yaml).unwrap().history.unwrap();
-        assert_eq!(h[0].temporality, Some(Temporality::Ordinal { ordinal: 2 }));
+        assert_eq!(
+            h[0].temporality,
+            Some(Temporality::Ordinal {
+                ordinal: SundayOrdinal::new(2).unwrap()
+            })
+        );
         assert_eq!(
             h[1].temporality,
             Some(Temporality::Mobile {
-                anchor: "pascha".into(),
+                anchor: MobileAnchor::Pascha,
                 offset: 50
             })
         );
@@ -1867,6 +1887,118 @@ history:
                     })) => assert_eq!(found, offset, "{anchor}"),
                     other => panic!("{anchor} {offset} : {other:?}"),
                 }
+            }
+        }
+    }
+
+    // --- P3-A — domaine de `ordinal` ---
+
+    fn parse_mobile_block(mobile: &str) -> Result<Option<Temporality>, ForgeError> {
+        let yaml = format!(
+            "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile: {{ {mobile} }}\n    precedence: 6\n    nature: dominica\n    color: viridis\n"
+        );
+        parse_source_feast("test_slug", &yaml)
+            .map(|f| f.history.expect("une entrée")[0].temporality.clone())
+    }
+
+    /// Message complet attendu : identique en Debug et en Release.
+    fn rejection(mobile: &str) -> String {
+        parse_mobile_block(mobile).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn ordinal_domain_is_2_to_34() {
+        for ordinal in [2u8, 33, 34] {
+            assert_eq!(
+                parse_mobile_block(&format!("anchor: tempus_ordinarium, ordinal: {ordinal}"))
+                    .unwrap(),
+                Some(Temporality::Ordinal {
+                    ordinal: SundayOrdinal::new(ordinal).unwrap()
+                })
+            );
+        }
+        for ordinal in [0u8, 1, 35, 255] {
+            assert_eq!(SundayOrdinal::new(ordinal), None);
+            assert_eq!(
+                rejection(&format!("anchor: tempus_ordinarium, ordinal: {ordinal}")),
+                format!("Parse(OrdinalOutOfRange {{ slug: \"test_slug\", ordinal: {ordinal} }})")
+            );
+        }
+    }
+
+    // --- P3-B — fermeture des ancres ---
+
+    #[test]
+    fn declarable_mobile_anchors() {
+        for (value, anchor, offset) in [
+            ("pascha", MobileAnchor::Pascha, 1),
+            ("pentecostes", MobileAnchor::Pascha, 50),
+            ("adventus", MobileAnchor::Adventus, 1),
+            ("nativitas", MobileAnchor::Nativitas, 1),
+            ("epiphania", MobileAnchor::Epiphania, 1),
+            ("epiphania_dominica", MobileAnchor::EpiphaniaDominica, 1),
+        ] {
+            assert_eq!(
+                parse_mobile_block(&format!("anchor: {value}, offset: 1")).unwrap(),
+                Some(Temporality::Mobile { anchor, offset }),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn undeclarable_mobile_anchors_are_rejected() {
+        for value in [
+            "pashca",
+            "Pascha",
+            "inconnue",
+            "tempus_ordinarium_post_epiphaniam",
+        ] {
+            let expected = format!(
+                "Parse(UnknownMobileAnchor {{ slug: \"test_slug\", anchor: \"{value}\" }})"
+            );
+            assert_eq!(rejection(&format!("anchor: {value}")), expected);
+            // L'ancre fautive est signalée avant `ordinal` et `offset`.
+            assert_eq!(
+                rejection(&format!("anchor: {value}, ordinal: 3, offset: 999")),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn transfer_anchor_domain_is_primitive_only() {
+        for (value, anchor, offset) in [
+            ("pascha", TransferAnchor::Pascha, 1),
+            ("pentecostes", TransferAnchor::Pascha, 50),
+            ("adventus", TransferAnchor::Adventus, 1),
+            ("nativitas", TransferAnchor::Nativitas, 1),
+            ("epiphania", TransferAnchor::Epiphania, 1),
+        ] {
+            assert_eq!(
+                transfer_anchor(value),
+                Some((anchor, offset - 1)),
+                "{value}"
+            );
+            parse_with_transfer(&format!("mobile: {{ anchor: {value}, offset: 1 }}"))
+                .unwrap_or_else(|e| panic!("{value} : {e:?}"));
+        }
+        for value in [
+            "epiphania_dominica",
+            "tempus_ordinarium",
+            "tempus_ordinarium_post_epiphaniam",
+            "pashca",
+        ] {
+            match parse_with_transfer(&format!("mobile: {{ anchor: {value}, offset: 1 }}")) {
+                Err(ForgeError::Parse(ParseError::TransferMobileInvalidAnchor {
+                    slug,
+                    anchor,
+                    ..
+                })) => {
+                    assert_eq!(slug, "test_slug");
+                    assert_eq!(anchor, value);
+                }
+                other => panic!("{value} : {other:?}"),
             }
         }
     }
