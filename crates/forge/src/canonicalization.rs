@@ -162,8 +162,8 @@ pub fn resolve_epiphania_dominica(year: u16) -> u16 {
 
 /// Nième dimanche du Temps Ordinaire en fonction du premier dimanche de l'Avent.
 /// Utilisé pour le Segment II (Pentecôte → Avent).
-pub fn resolve_tempus_ordinarium(adventus_doy: u16, ordinal: u8) -> u16 {
-    adventus_doy.saturating_sub(7 * (35 - ordinal as u16))
+fn resolve_tempus_ordinarium(adventus_doy: u16, ordinal: SundayOrdinal) -> u16 {
+    adventus_doy.saturating_sub(7 * (35 - u16::from(ordinal.get())))
 }
 
 /// Premier lundi après le Baptême du Seigneur (= `epiphania + 1`).
@@ -197,9 +197,8 @@ pub fn resolve_tempus_ordinarium_dispatch(
     adventus_doy: u16,
     ordinal: SundayOrdinal,
 ) -> u16 {
-    let ordinal = ordinal.get();
     let ash_wednesday = compute_easter(year).saturating_sub(46);
-    let seg1_raw = (post_epiphaniam - 1) + 7 * (ordinal as u16 - 1);
+    let seg1_raw = (post_epiphaniam - 1) + 7 * (u16::from(ordinal.get()) - 1);
     let seg1 = if !is_leap_year(year) && seg1_raw >= 59 {
         seg1_raw + 1
     } else {
@@ -495,12 +494,12 @@ mod tests {
 
     #[test]
     fn tempus_ordinarium_34th() {
-        assert_eq!(resolve_tempus_ordinarium(333, 34), 326);
+        assert_eq!(resolve_tempus_ordinarium(333, sunday(34)), 326);
     }
 
     #[test]
-    fn tempus_ordinarium_1st() {
-        assert_eq!(resolve_tempus_ordinarium(333, 1), 95);
+    fn tempus_ordinarium_2nd() {
+        assert_eq!(resolve_tempus_ordinarium(333, sunday(2)), 102);
     }
 
     // --- Tempus Ordinarium — Segment I (post-Épiphanie) ---
@@ -556,7 +555,7 @@ mod tests {
         let post_ep = resolve_tempus_ordinarium_post_epiphaniam(2026);
         let adventus = resolve_adventus(2026);
         let seg2 = resolve_tempus_ordinarium_dispatch(2026, post_ep, adventus, sunday(7));
-        assert_eq!(seg2, resolve_tempus_ordinarium(adventus, 7));
+        assert_eq!(seg2, resolve_tempus_ordinarium(adventus, sunday(7)));
         assert_ne!(seg2, 52);
     }
 

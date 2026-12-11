@@ -23,7 +23,7 @@ pub mod variant_lock;
 pub use canonicalization::{
     AnchorTable, CanonicalizedYear, MONTH_STARTS, PreResolvedTransfers, build_anchor_table,
     canonicalize_year, compute_easter, is_leap_year, resolve_adventus, resolve_epiphania,
-    resolve_nativitas, resolve_tempus_ordinarium,
+    resolve_nativitas,
 };
 pub use effective::build_effective_registry;
 pub use error::ForgeError;

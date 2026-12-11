@@ -114,6 +114,42 @@ impl TransferAnchor {
 /// Ordinal d'un dimanche du Temps Ordinaire. Le dimanche I n'existe pas (le
 /// Baptême du Seigneur occupe cette place) : une valeur hors `2..=34` n'est
 /// pas représentable.
+///
+/// Voie publique de résolution d'un dimanche ordinal :
+///
+/// ```
+/// use liturgical_calendar_forge::canonicalization::resolve_tempus_ordinarium_dispatch;
+/// use liturgical_calendar_forge::registry::SundayOrdinal;
+///
+/// assert!(SundayOrdinal::new(1).is_none());
+/// assert!(SundayOrdinal::new(35).is_none());
+/// let last = SundayOrdinal::new(34).unwrap();
+/// assert_eq!(resolve_tempus_ordinarium_dispatch(2026, 11, 333, last), 326);
+/// ```
+///
+/// Aucun `u8` n'y entre :
+///
+/// ```compile_fail
+/// use liturgical_calendar_forge::canonicalization::resolve_tempus_ordinarium_dispatch;
+/// resolve_tempus_ordinarium_dispatch(2026, 11, 333, 1u8);
+/// ```
+///
+/// La valeur ne se construit pas sans contrôle :
+///
+/// ```compile_fail
+/// use liturgical_calendar_forge::registry::SundayOrdinal;
+/// let _ = SundayOrdinal(1);
+/// ```
+///
+/// La formule du Segment II n'est exportée ni à la racine ni par son module :
+///
+/// ```compile_fail
+/// use liturgical_calendar_forge::resolve_tempus_ordinarium;
+/// ```
+///
+/// ```compile_fail
+/// use liturgical_calendar_forge::canonicalization::resolve_tempus_ordinarium;
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SundayOrdinal(u8);
 
