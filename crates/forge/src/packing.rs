@@ -13,8 +13,6 @@
 //!   - `registry_offset = 80`, `pool_offset = 80 + registry_count×4 + entry_count×8`.
 //!   - Validation post-écriture via `kal_validate_header`.
 
-#![allow(missing_docs)]
-
 use std::{
     io::{BufWriter, Write},
     path::Path,

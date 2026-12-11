@@ -8,8 +8,6 @@
 //!   - kald_build_id = kald_checksum[..8] (§9.4 spec).
 //!   - annotation_offset = 0xFFFF_FFFF si aucune annotation (sentinelle O(1) côté Engine).
 
-#![allow(missing_docs)]
-
 use std::{
     io::{BufWriter, Write},
     path::Path,

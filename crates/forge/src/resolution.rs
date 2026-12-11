@@ -25,8 +25,6 @@
 //! uniquement `LiturgicalPeriod` et `liturgical_week` — sans ferie fictive
 //! dans le Feast Registry.
 
-#![allow(missing_docs)]
-
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -126,6 +124,10 @@ pub(crate) struct ResolutionKey<'a> {
 ///
 /// Valeur plus faible = priorité plus haute. Domaine : `precedence ∈ [0, 15]`,
 /// `class ∈ [0, 3]` ; aucune troncature silencieuse en debug.
+///
+/// La borne 15 est la largeur du champ (4 bits de préséance dans les flags et
+/// dans ce poids), non le domaine produit : le parseur ne génère que 0–12
+/// (YAML 1–13) ; 13–15 sont réservés et n'arrivent jamais ici.
 #[inline]
 pub(crate) const fn sort_weight(precedence: u8, class: u8) -> u8 {
     debug_assert!(precedence <= 15 && class <= 3);
@@ -393,6 +395,11 @@ struct Election {
     omitted: Vec<PlacedFeast>,
 }
 
+/// Élit la célébration principale du jour et répartit les autres candidats.
+///
+/// Précondition : `candidates` est non vide. Garantie par les trois appelants
+/// (passe 3 après `is_empty`, passe 4 et insertion rétrograde qui y ajoutent
+/// toujours une célébration) ; non vérifiable par le type, d'où le `expect`.
 fn elect(mut candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Election {
     // §3.4 — Mutation in-place avant tri canonique.
     for feast in &mut candidates {
@@ -590,56 +597,38 @@ pub(crate) fn resolve_year(
 
         let cycle = feast_cycle(version);
 
-        let precedence = version.precedence.ok_or_else(|| {
-            eprintln!(
-                "ERREUR: Champ 'precedence' manquant pour le slug: {}",
-                feast_def.slug
-            );
-            ForgeError::MissingResolvedField {
-                feast_id,
-                year,
-                doy,
-                field: "precedence",
-            }
+        let precedence = version.precedence.ok_or(ForgeError::MissingResolvedField {
+            feast_id,
+            year,
+            doy,
+            field: "precedence",
         })?;
 
-        let nature_val = version.nature.as_ref().ok_or_else(|| {
-            eprintln!(
-                "ERREUR: Champ 'nature' manquant pour le slug: {}",
-                feast_def.slug
-            );
-            ForgeError::MissingResolvedField {
+        let nature_val = version
+            .nature
+            .as_ref()
+            .ok_or(ForgeError::MissingResolvedField {
                 feast_id,
                 year,
                 doy,
                 field: "nature",
-            }
-        })?;
+            })?;
 
-        let color_val = version.color.as_ref().ok_or_else(|| {
-            eprintln!(
-                "ERREUR: Champ 'color' manquant pour le slug: {}",
-                feast_def.slug
-            );
-            ForgeError::MissingResolvedField {
+        let color_val = version
+            .color
+            .as_ref()
+            .ok_or(ForgeError::MissingResolvedField {
                 feast_id,
                 year,
                 doy,
                 field: "color",
-            }
-        })?;
+            })?;
 
-        let class: u8 = feast_def.class.ok_or_else(|| {
-            eprintln!(
-                "ERREUR: Champ 'class' manquant pour le slug: {}",
-                feast_def.slug
-            );
-            ForgeError::MissingResolvedField {
-                feast_id,
-                year,
-                doy,
-                field: "class",
-            }
+        let class: u8 = feast_def.class.ok_or(ForgeError::MissingResolvedField {
+            feast_id,
+            year,
+            doy,
+            field: "class",
         })? as u8;
 
         slots.entry(doy).or_default().push(PlacedFeast {

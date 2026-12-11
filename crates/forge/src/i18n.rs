@@ -256,13 +256,30 @@ pub(crate) fn parse_source_dict(
 
 // ── Chargement (I/O) ─────────────────────────────────────────────────────────
 
+/// `Path::is_dir` sans conversion des erreurs en « non » : un lien symbolique
+/// est suivi ; un lien pendant (l'entrée existe, sa cible non) n'est pas un
+/// répertoire ; toute autre erreur de métadonnées est propagée.
+fn is_dir_strict(path: &Path) -> std::io::Result<bool> {
+    match fs::metadata(path) {
+        Ok(meta) => Ok(meta.is_dir()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::symlink_metadata(path).map(|_| false)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Enfants de `dir` (répertoires ou non selon `want_dir`), triés. Toute erreur
+/// d'énumération ou de lecture de métadonnées est une erreur : aucune entrée
+/// (locale, dictionnaire) n'est écartée en silence.
 fn sorted_children(dir: &Path, want_dir: bool) -> Result<Vec<PathBuf>, ForgeError> {
-    let mut out: Vec<PathBuf> = fs::read_dir(dir)
-        .map_err(ForgeError::Io)?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.is_dir() == want_dir)
-        .collect();
+    let mut out: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(dir).map_err(ForgeError::Io)? {
+        let path = entry.map_err(ForgeError::Io)?.path();
+        if is_dir_strict(&path).map_err(ForgeError::Io)? == want_dir {
+            out.push(path);
+        }
+    }
     out.sort();
     Ok(out)
 }
@@ -590,4 +607,74 @@ pub(crate) fn resolve_label_table<'a>(
         langs.into_iter().map(str::to_owned).collect(),
         diagnostics,
     ))
+}
+
+#[cfg(test)]
+mod sorted_children_tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("sorted_children_{name}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn names(paths: &[PathBuf]) -> Vec<String> {
+        paths
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn filters_dirs_and_files_sorted() {
+        let root = tmp("filter");
+        for d in ["zz", "aa"] {
+            fs::create_dir(root.join(d)).unwrap();
+        }
+        for f in ["m.yaml", "b.txt"] {
+            fs::write(root.join(f), "x").unwrap();
+        }
+        assert_eq!(names(&sorted_children(&root, true).unwrap()), ["aa", "zz"]);
+        assert_eq!(
+            names(&sorted_children(&root, false).unwrap()),
+            ["b.txt", "m.yaml"]
+        );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn unreadable_directory_is_an_error() {
+        let root = tmp("missing");
+        let err = sorted_children(&root.join("absent"), true).unwrap_err();
+        assert!(matches!(err, ForgeError::Io(_)), "{err:?}");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn metadata_error_is_propagated_not_read_as_not_a_dir() {
+        // Un chemin contenant NUL fait échouer `metadata` (InvalidInput) :
+        // l'erreur ne doit pas devenir `false`.
+        assert!(is_dir_strict(Path::new("a\0b")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_keep_their_semantics() {
+        use std::os::unix::fs::symlink;
+        let root = tmp("symlink");
+        fs::create_dir(root.join("real")).unwrap();
+        symlink(root.join("real"), root.join("link_dir")).unwrap();
+        symlink(root.join("nowhere"), root.join("dangling")).unwrap();
+        // Lien vers un répertoire : suivi, compté comme répertoire.
+        assert_eq!(
+            names(&sorted_children(&root, true).unwrap()),
+            ["link_dir", "real"]
+        );
+        // Lien pendant : n'est pas un répertoire, reste listé comme non-répertoire.
+        assert_eq!(names(&sorted_children(&root, false).unwrap()), ["dangling"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
 }
