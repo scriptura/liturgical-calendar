@@ -10,6 +10,9 @@ use crate::registry::{FeastRegistry, TransferTarget};
 
 pub const MONTH_STARTS: [u16; 12] = [0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
 
+/// Pseudo-DOY du 29 février ; en année commune, slot de remplissage.
+pub(crate) const LEAP_DAY_DOY: u16 = MONTH_STARTS[2] - 1;
+
 // ---------------------------------------------------------------------------
 // is_leap_year
 // ---------------------------------------------------------------------------

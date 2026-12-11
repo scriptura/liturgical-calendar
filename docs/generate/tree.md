@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-10 12:59:18
+**Généré le:** 2026-12-11 06:11:47
 
 ## Racine du Workspace
 
@@ -24,6 +24,10 @@
 │   │   ├── src
 │   │   │   ├── bin
 │   │   │   │   └── kal_read.rs
+│   │   │   ├── resolution
+│   │   │   │   └── tests
+│   │   │   │       └── lot3d
+│   │   │   │           └── p2.rs
 │   │   │   ├── canonicalization.rs
 │   │   │   ├── composition.rs
 │   │   │   ├── effective.rs
@@ -72,7 +76,8 @@
 │   │   │   ├── i18n_lot4.rs
 │   │   │   ├── identity_lot3.rs
 │   │   │   ├── kal_read_integration.rs
-│   │   │   └── resolution_lot3.rs
+│   │   │   ├── resolution_lot3.rs
+│   │   │   └── timeline_civil_days.rs
 │   │   ├── Cargo.toml
 │   │   └── README.md
 │   └── liturgical-calendar
@@ -91,7 +96,7 @@
 ├── README.md
 └── rust-toolchain.toml
 
-22 directories, 63 files
+25 directories, 65 files
 ```
 
 ## Documentation du projet

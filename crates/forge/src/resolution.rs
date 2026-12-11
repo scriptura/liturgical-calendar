@@ -37,12 +37,13 @@ use liturgical_calendar_core::{
 
 use crate::{
     canonicalization::{
-        CanonicalizedYear, MONTH_STARTS, is_leap_year, resolve_tempus_ordinarium_dispatch,
-        resolve_tempus_ordinarium_post_epiphaniam, shift_civil_days,
+        CanonicalizedYear, LEAP_DAY_DOY, MONTH_STARTS, is_leap_year,
+        resolve_tempus_ordinarium_dispatch, resolve_tempus_ordinarium_post_epiphaniam,
+        shift_civil_days,
     },
     error::ForgeError,
     registry::{
-        FeastHistoryEntry, FeastRegistry, LiturgicalPeriod as RegistryPeriod,
+        FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalPeriod as RegistryPeriod,
         Temporality as RegistryTemporality, TransferTarget,
     },
 };
@@ -294,42 +295,73 @@ pub(crate) fn should_demote_to_commemoratio(
     }
 }
 
-// ─── DOY depuis la temporalité de la tranche active ─────────────────────────
+// ─── Passe 1 : issue de chaque célébration du registre ───────────────────────
 //
 // Lot 2 : la temporalité est historisée ; elle est lue sur la tranche
 // `history[]` active pour l'année, et non plus sur `FeastDef`.
 
-fn feast_doy(
-    version: &FeastHistoryEntry,
+/// Issue de la passe 1 pour une célébration et une année. Seule `Candidate`
+/// entre dans l'univers soumis à la conservation ; les trois autres issues sont
+/// les seules exclusions légitimes. Une donnée inexploitable n'est pas une
+/// issue : c'est une erreur.
+#[derive(Debug, Clone, Copy)]
+enum Pass1<'r> {
+    /// Aucune version historique applicable à l'année.
+    Inactive,
+    /// Date mobile calculée hors de l'année civile.
+    OutsideCivilYear,
+    /// Date fixe du 29 février en année commune.
+    LeapDayAbsent,
+    Candidate {
+        version: &'r FeastHistoryEntry,
+        doy: u16,
+    },
+}
+
+fn classify<'r>(
+    feast: &'r FeastDef,
     anchors: &BTreeMap<String, u16>,
     year: u16,
-) -> Result<Option<u16>, ForgeError> {
-    let Some(temporality) = version.temporality.as_ref() else {
-        return Ok(None);
+) -> Result<Pass1<'r>, ForgeError> {
+    let Some(version) = feast.active_version_for(year) else {
+        return Ok(Pass1::Inactive);
     };
-    match temporality {
+    let Some(temporality) = version.temporality.as_ref() else {
+        return Err(ForgeError::MissingTemporality {
+            slug: feast.slug.clone(),
+            from: version.from,
+            to: version.to,
+        });
+    };
+    let anchor_doy = |anchor: &str| {
+        anchors
+            .get(anchor)
+            .copied()
+            .ok_or_else(|| ForgeError::UnresolvedAnchor {
+                anchor: anchor.to_string(),
+            })
+    };
+    let doy = match temporality {
         RegistryTemporality::Fixed { month, day } => {
-            Ok(Some(MONTH_STARTS[*month as usize - 1] + *day as u16 - 1))
+            let doy = MONTH_STARTS[*month as usize - 1] + *day as u16 - 1;
+            if doy == LEAP_DAY_DOY && !is_leap_year(year) {
+                return Ok(Pass1::LeapDayAbsent);
+            }
+            doy
         }
         RegistryTemporality::Mobile { anchor, offset } => {
-            let Some(&anchor_doy) = anchors.get(anchor.as_str()) else {
-                return Ok(None);
-            };
-            shift_civil_days(year, anchor_doy, *offset)
+            match shift_civil_days(year, anchor_doy(anchor)?, *offset)? {
+                Some(doy) => doy,
+                None => return Ok(Pass1::OutsideCivilYear),
+            }
         }
         RegistryTemporality::Ordinal { ordinal } => {
-            let Some(&adventus) = anchors.get("adventus") else {
-                return Ok(None);
-            };
+            let adventus = anchor_doy("adventus")?;
             let post_epiphaniam = resolve_tempus_ordinarium_post_epiphaniam(year);
-            Ok(Some(resolve_tempus_ordinarium_dispatch(
-                year,
-                post_epiphaniam,
-                adventus,
-                *ordinal,
-            )))
+            resolve_tempus_ordinarium_dispatch(year, post_epiphaniam, adventus, *ordinal)
         }
-    }
+    };
+    Ok(Pass1::Candidate { version, doy })
 }
 
 fn feast_cycle(version: &FeastHistoryEntry) -> Cycle {
@@ -445,19 +477,30 @@ fn apply_retrograde_insert(
 
 // ─── Postcondition de conservation ───────────────────────────────────────────
 
-/// Invariant de conservation (Lot 3d) : toute célébration placée en passe 1
-/// apparaît exactement une fois dans `days` (primaire ou secondaire), sauf
-/// les omissions D1 (`Dominica` / `Feria` évincées), attendues à zéro.
+/// Invariant de conservation : tout candidat de l'univers a exactement une
+/// issue, soit un placement dans `days` (primaire ou secondaire, à sa date ou à
+/// sa destination de transfert), soit une omission D1 (`Dominica` / `Feria`
+/// évincée). Aucun slug hors univers n'apparaît dans l'une ou l'autre. En année
+/// commune, le slot 59 ne porte aucune célébration.
 ///
-/// `placed` : `(slug, origin_doy)` de la passe 1 (slugs uniques par année).
-/// `omitted` : slugs écartés par l'exception D1. Coût O(n log n) par année,
-/// sur des vecteurs de références empruntées.
+/// `candidates` : `(slug, origin_doy)` de la passe 1 (slugs uniques par année).
+/// `omitted` : slugs écartés par l'exception D1, multiplicité conservée.
+/// Coût O(n log n) par année, sur des vecteurs de références empruntées.
 fn check_conservation(
     year: u16,
-    placed: &mut [(&str, u16)],
+    candidates: &mut [(&str, u16)],
     omitted: &mut [&str],
     days: &BTreeMap<u16, ResolvedDay>,
 ) -> Result<(), ForgeError> {
+    if !is_leap_year(year)
+        && let Some(day) = days.get(&LEAP_DAY_DOY)
+    {
+        return Err(ForgeError::LeapSlotOccupied {
+            year,
+            slug: day.primary.slug.clone(),
+        });
+    }
+
     let mut found: Vec<&str> = days
         .values()
         .flat_map(|d| {
@@ -466,37 +509,33 @@ fn check_conservation(
         })
         .collect();
     found.sort_unstable();
-    placed.sort_unstable();
+    candidates.sort_unstable();
     omitted.sort_unstable();
 
-    let count = |slug: &str| {
-        let lo = found.partition_point(|s| *s < slug);
-        let hi = found.partition_point(|s| *s <= slug);
-        hi - lo
+    // Cardinalité d'un slug dans un vecteur trié.
+    fn count(sorted: &[&str], slug: &str) -> usize {
+        sorted.partition_point(|s| *s <= slug) - sorted.partition_point(|s| *s < slug)
+    }
+    let violation = |slug: &str, origin_doy: u16| ForgeError::CelebrationCardinalityViolation {
+        slug: slug.to_string(),
+        year,
+        origin_doy,
+        occurrences: count(&found, slug),
+        omissions: count(omitted, slug),
     };
-    for &(slug, origin_doy) in placed.iter() {
-        let expected = usize::from(omitted.binary_search(&slug).is_err());
-        let occurrences = count(slug);
-        if occurrences != expected {
-            return Err(ForgeError::CelebrationCardinalityViolation {
-                slug: slug.to_string(),
-                year,
-                origin_doy,
-                occurrences,
-            });
+
+    for &(slug, origin_doy) in candidates.iter() {
+        if count(&found, slug) + count(omitted, slug) != 1 {
+            return Err(violation(slug, origin_doy));
         }
     }
-    // Aucune célébration hors passe 1 ne peut apparaître.
+    // Aucune célébration hors univers, placée ou omise.
     if let Some(extra) = found
         .iter()
-        .find(|s| placed.binary_search_by(|(p, _)| p.cmp(s)).is_err())
+        .chain(omitted.iter())
+        .find(|s| candidates.binary_search_by(|(c, _)| c.cmp(s)).is_err())
     {
-        return Err(ForgeError::CelebrationCardinalityViolation {
-            slug: (*extra).to_string(),
-            year,
-            origin_doy: u16::MAX,
-            occurrences: count(extra),
-        });
+        return Err(violation(extra, u16::MAX));
     }
     Ok(())
 }
@@ -524,33 +563,29 @@ pub(crate) fn resolve_year(
 
     // ── PASSE 1 ───────────────────────────────────────────────────────────────
 
+    // Univers des candidats, formé avant toute insertion : le `match` est
+    // exhaustif et la postcondition porte sur cet univers, non sur ce que la
+    // suite de la passe aura effectivement placé.
+    let mut universe: Vec<(&FeastDef, &FeastHistoryEntry, u16)> = Vec::new();
+    for feast_def in registry.iter() {
+        match classify(feast_def, &canonicalized.anchors, year)? {
+            Pass1::Inactive | Pass1::OutsideCivilYear | Pass1::LeapDayAbsent => {}
+            Pass1::Candidate { version, doy } => universe.push((feast_def, version, doy)),
+        }
+    }
+    let mut candidates: Vec<(&str, u16)> = universe
+        .iter()
+        .map(|&(def, _, doy)| (def.slug.as_str(), doy))
+        .collect();
+
     let mut slots: BTreeMap<u16, Vec<PlacedFeast>> = BTreeMap::new();
-    // Postcondition de conservation : célébrations effectivement placées.
-    let mut placed: Vec<(&str, u16)> = Vec::new();
     let mut omitted: Vec<&str> = Vec::new();
 
-    for feast_def in registry.iter() {
-        let version = match feast_def.active_version_for(year) {
-            Some(v) => v,
-            None => continue,
-        };
-
-        let doy = match feast_doy(version, &canonicalized.anchors, canonicalized.year)? {
-            Some(d) => d,
-            None => continue,
-        };
-
-        // Dernier filet de sécurité : le slot 59 est le 29 février et
-        // n'existe pas en année commune. Une fête mobile correctement résolue
-        // par `feast_doy` ne peut pas l'atteindre ; ce garde protège néanmoins
-        // le pipeline contre toute date illégale en amont.
-        if !is_leap && doy == 59 {
-            continue;
-        }
-
-        let feast_id = match feast_ids.get(&feast_def.slug) {
-            Some(&id) => id,
-            None => continue,
+    for (feast_def, version, doy) in universe {
+        let Some(&feast_id) = feast_ids.get(&feast_def.slug) else {
+            return Err(ForgeError::MissingFeastId {
+                slug: feast_def.slug.clone(),
+            });
         };
 
         let cycle = feast_cycle(version);
@@ -607,7 +642,6 @@ pub(crate) fn resolve_year(
             }
         })? as u8;
 
-        placed.push((feast_def.slug.as_str(), doy));
         slots.entry(doy).or_default().push(PlacedFeast {
             slug: feast_def.slug.clone(),
             feast_id,
@@ -740,7 +774,18 @@ pub(crate) fn resolve_year(
                         shift_civil_days(year, doy, *n)?.ok_or_else(out_of_year)?
                     }
                     TransferTarget::Date { month, day } => {
-                        MONTH_STARTS[*month as usize - 1] + *day as u16 - 1
+                        let doy_dst = MONTH_STARTS[*month as usize - 1] + *day as u16 - 1;
+                        // Cible explicite au 29 février : aucun report implicite.
+                        if doy_dst == LEAP_DAY_DOY && !is_leap {
+                            return Err(ForgeError::TransferTargetLeapDayAbsent {
+                                slug: feast.slug.clone(),
+                                year,
+                                origin_doy: feast.origin_doy,
+                                collision_doy: doy,
+                                target: rule.target.clone(),
+                            });
+                        }
+                        doy_dst
                     }
                     TransferTarget::Mobile { .. } => {
                         transfer_queue.enqueue(doy, feast, PASS3_DEPTH, year)?;
@@ -853,7 +898,7 @@ pub(crate) fn resolve_year(
     // pertes silencieuses (insertion non consommée, réélection) et les
     // duplications. `TransferFailed` reste une erreur distincte, levée plus
     // tôt.
-    check_conservation(year, &mut placed, &mut omitted, &resolved_days)?;
+    check_conservation(year, &mut candidates, &mut omitted, &resolved_days)?;
 
     // ── PASSE 5 ───────────────────────────────────────────────────────────────
     //
@@ -1877,6 +1922,7 @@ mod tests {
                 Err(ForgeError::CelebrationCardinalityViolation {
                     slug,
                     occurrences: 0,
+                    omissions: 0,
                     origin_doy: 10,
                     year: 2025,
                 }) => assert_eq!(slug, "b"),
@@ -1926,6 +1972,8 @@ mod tests {
                 ),
             }
         }
+
+        mod p2;
 
         // ── Lot 3d rev. — YAML réels (tests/fixtures/lot3d_rite) ──────────────
 
@@ -2339,11 +2387,12 @@ mod tests {
                             .unwrap()
                             .pre_resolved_transfers[&("f".to_string(), "p".to_string())];
                         let t = feast("t", temporality, 4, Sanctus, Festum, 0);
-                        assert_eq!(
-                            pre,
-                            feast_doy(&t.history[0], &anchors, year).unwrap(),
-                            "year={year} anchor={anchor} offset={offset}"
-                        );
+                        let natural = match classify(&t, &anchors, year).unwrap() {
+                            Pass1::Candidate { doy, .. } => Some(doy),
+                            Pass1::OutsideCivilYear => None,
+                            other => panic!("issue inattendue : {other:?}"),
+                        };
+                        assert_eq!(pre, natural, "year={year} anchor={anchor} offset={offset}");
                     }
                 }
             }

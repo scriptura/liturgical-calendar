@@ -21,7 +21,9 @@ use liturgical_calendar_core::{
 };
 
 use crate::{
-    canonicalization::{SeasonBoundaries, civil_days_between, is_leap_year, shift_civil_days},
+    canonicalization::{
+        LEAP_DAY_DOY, SeasonBoundaries, civil_days_between, is_leap_year, shift_civil_days,
+    },
     error::ForgeError,
     resolution::ResolvedCalendar,
 };
@@ -182,6 +184,20 @@ fn liturgical_week_of(year: u16, doy: u16, period: LiturgicalPeriod, sb: &Season
 
 // ─── build_feast_registry (Pass 1) ────────────────────────────────────────────
 
+/// En année commune, la résolution ne doit confier aucun contenu au slot 59,
+/// que la matérialisation laisse entièrement nul.
+fn ensure_leap_slot_empty(resolved: &ResolvedCalendar) -> Result<(), ForgeError> {
+    if !is_leap_year(resolved.year)
+        && let Some(day) = resolved.days.get(&LEAP_DAY_DOY)
+    {
+        return Err(ForgeError::LeapSlotOccupied {
+            year: resolved.year,
+            slug: day.primary.slug.clone(),
+        });
+    }
+    Ok(())
+}
+
 /// Pass 1 — collecte tous les `feast_id` du corpus et construit le Feast Registry.
 ///
 /// v6 : `season_boundaries` non utilisé (LiturgicalPeriod retiré de `encode_feast_flags`).
@@ -191,13 +207,9 @@ pub(crate) fn build_feast_registry<'a>(
     let mut builder = FeastRegistryBuilder::new();
 
     for &(resolved, _season_boundaries) in all_inputs {
-        let is_leap = is_leap_year(resolved.year);
+        ensure_leap_slot_empty(resolved)?;
 
-        for (&doy, day) in &resolved.days {
-            if !is_leap && doy == 59 {
-                continue;
-            }
-
+        for day in resolved.days.values() {
             let primary_flags = encode_feast_flags(
                 day.primary.precedence,
                 day.primary.color,
@@ -239,6 +251,8 @@ pub(crate) fn generate_year(
 ) -> Result<[TimelineEntry; 366], ForgeError> {
     let year = resolved.year;
     let is_leap = is_leap_year(year);
+    // Défense en profondeur : le saut du slot 59 ci-dessous ne doit rien perdre.
+    ensure_leap_slot_empty(resolved)?;
 
     let mut entries = [TimelineEntry::zeroed(); 366];
 

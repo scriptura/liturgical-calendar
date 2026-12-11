@@ -216,17 +216,31 @@ pub enum ForgeError {
         blocked_at: u16,
         year: u16,
     },
-    /// Lot 3d — postcondition de conservation : une célébration placée en
-    /// passe 1 n'apparaît pas exactement une fois (primaire ou secondaire,
-    /// à sa date naturelle ou à sa destination de transfert) dans le
-    /// calendrier résolu. `occurrences` : nombre trouvé (0 = perte
-    /// silencieuse, ≥ 2 = duplication). Seule exception : `Dominica` /
-    /// `Feria` de précédence < 6 évincées dans `elect` (attendues à 0).
+    /// Conservation : un candidat de la passe 1 n'a pas exactement une issue
+    /// (placement ou omission D1), ou un slug hors de l'univers des candidats
+    /// figure dans le résultat (`origin_doy = u16::MAX`). `occurrences` :
+    /// placements trouvés ; `omissions` : omissions D1 enregistrées.
     CelebrationCardinalityViolation {
         slug: String,
         year: u16,
         origin_doy: u16,
         occurrences: usize,
+        omissions: usize,
+    },
+    /// Une règle de transfert applicable désigne explicitement le 29 février
+    /// d'une année commune. Aucun report au 28 février ni au 1er mars.
+    TransferTargetLeapDayAbsent {
+        slug: String,
+        year: u16,
+        origin_doy: u16,
+        collision_doy: u16,
+        target: TransferTarget,
+    },
+    /// Une célébration occupe le slot 59 d'une année commune, qui n'est pas un
+    /// jour : détecté après résolution, et de nouveau avant matérialisation.
+    LeapSlotOccupied {
+        year: u16,
+        slug: String,
     },
     /// Une règle de transfert applicable désigne un jour hors de l'année
     /// civile de la collision. `origin_doy` : date naturelle de la

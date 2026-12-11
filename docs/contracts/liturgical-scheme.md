@@ -364,6 +364,7 @@ Une règle s'applique lorsque la célébration est évincée **et** que la cél�
 - Les célébrations évincées de `precedence` 7 à 13 restent le même jour, en secondaires.
 - Avec une règle, la célébration est reportée à la cible, avant ou après la date de collision, et y entre de nouveau en concurrence.
 - Une cible `offset` ou `mobile` située hors de l'année civile est une erreur de compilation lorsque la règle s'applique. Il n'y a pas de report sur l'année voisine.
+- Une cible `date` fixée au 29 février est une erreur de compilation lorsque la règle s'applique une année non bissextile. Il n'y a de report ni au 28 février ni au 1er mars. Une règle qui ne s'applique pas ne produit aucune erreur.
 - Sans règle applicable, elle prend la première date, parmi les sept jours civils suivants de la même année, libre ou dont la célébration primaire est de rang inférieur. À défaut, la compilation échoue.
 
 ## 5. Fusion et héritage
@@ -546,7 +547,6 @@ Cette section recense des limitations et anomalies d'implémentation identifiée
 
 | Saisie | Comportement observé |
 | --- | --- |
-| `mobile.anchor` inconnue dans une temporalité | aucune erreur ; la célébration n'est placée aucune année |
+| `mobile.anchor` inconnue dans une temporalité | acceptée au parsing ; la compilation échoue à la résolution de l'année |
 | `ordinal: 1` | arrêt brutal en build de debug ; en release, placement à la date de `epiphania` |
-| transfert aboutissant au 29 février d'une année non bissextile | la célébration disparaît de cette année, sans erreur |
 | nom de locale de plus de 6 octets | code tronqué dans l'en-tête `.lits` (build release) |
