@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-12 03:20:19
+**Généré le:** 2026-12-12 04:33:11
 
 ## Racine du Workspace
 
@@ -160,7 +160,6 @@
 │   │   ├── Teresa di Calcutta.pdf
 │   │   ├── ireneo.pdf
 │   │   ├── motu-proprio-aperuit-illis-fr.pdf
-│   │   ├── olidays-were-modified-after-1969.md
 │   │   └── olm-additiones.pdf
 │   ├── Calendarium Romanum (1969).pdf
 │   ├── Notitiae-597-NS-005-2020-pp-248-249-transfert-from-june-24-to-june-23-2022.pdf
@@ -177,6 +176,6 @@
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-11 directories, 62 files
+11 directories, 61 files
 ```
 
