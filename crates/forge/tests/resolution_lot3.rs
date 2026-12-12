@@ -161,13 +161,8 @@ fn rite(name: &str) -> Rite {
     r
 }
 
-/// Jour lu dans le `.kald` : (primaire, secondaires), en slugs.
-///
-/// Les secondaires sont rendues **triées par slug** : `PoolBuilder::insert`
-/// trie les `registry_index` pour dédupliquer le Secondary Pool
-/// (comportement préexistant), si bien que l'ordre de résolution des
-/// secondaires n'est pas représenté dans le `.kald`. Cet ordre est vérifié
-/// par les tests unitaires de `resolution`.
+/// Jour lu dans le `.kald` : (primaire, secondaires dans l'ordre stocké), en
+/// slugs.
 fn read_day(
     kald: &[u8],
     by_id: &BTreeMap<u16, String>,
@@ -215,9 +210,7 @@ fn read_day(
         };
         assert_eq!(rc, 0);
     }
-    let mut secondaries: Vec<String> = idx.into_iter().map(feast).collect();
-    secondaries.sort();
-    (primary, secondaries)
+    (primary, idx.into_iter().map(feast).collect())
 }
 
 fn invert(ids: &BTreeMap<String, u16>) -> BTreeMap<u16, String> {
@@ -283,12 +276,12 @@ fn specificity_above_precedence_3_and_chain_change_between_epochs() {
     );
 
     // 2010 : chaîne (generale, c, d) — `m_d` position 2 l'emporte sur
-    // `z_c_mem` (1) et `a_g_mem` (0) ; secondaires en ensemble (voir `read_day`).
+    // `z_c_mem` (1) et `a_g_mem` (0) ; secondaires par spécificité décroissante.
     assert_eq!(
         read_day(&kald, &by_id, 2010, d20),
         (
             "m_d".to_string(),
-            vec!["a_g_mem".to_string(), "z_c_mem".to_string()]
+            vec!["z_c_mem".to_string(), "a_g_mem".to_string()]
         )
     );
     assert_eq!(days_of(&kald, &by_id, 2010, "g_sol"), vec![doy(7, 11)]);

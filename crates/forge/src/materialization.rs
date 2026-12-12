@@ -80,7 +80,11 @@ impl FeastRegistryBuilder {
 
 // ─── PoolBuilder ─────────────────────────────────────────────────────────────
 
-/// Secondary Pool — stocke des `registry_index` (1-based) dédupliqués.
+/// Secondary Pool — stocke des séquences de `registry_index` (1-based).
+///
+/// L'ordre d'une séquence est l'ordre canonique de résolution (ADR-012) : il est
+/// écrit tel quel. Seules les séquences identiques, ordre compris, partagent un
+/// offset.
 pub(crate) struct PoolBuilder {
     index: BTreeMap<Vec<u16>, u16>,
     pub data: Vec<u16>,
@@ -95,9 +99,7 @@ impl PoolBuilder {
     }
 
     /// Insère une séquence de `registry_index` et retourne son offset (en u16).
-    pub fn insert(&mut self, mut indices: Vec<u16>) -> Result<u16, ForgeError> {
-        indices.sort_unstable();
-
+    pub fn insert(&mut self, indices: Vec<u16>) -> Result<u16, ForgeError> {
         if let Some(&existing) = self.index.get(&indices) {
             return Ok(existing);
         }
@@ -444,4 +446,23 @@ pub(crate) fn vespers_lookahead_pass(
     }
 
     Ok(())
+}
+
+// ─── Tests ────────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::PoolBuilder;
+
+    #[test]
+    fn pool_preserves_order_and_deduplicates_exact_sequences() {
+        let mut pool = PoolBuilder::new();
+        let first = pool.insert(vec![7, 3, 5]).unwrap();
+        let permuted = pool.insert(vec![3, 5, 7]).unwrap();
+        let repeated = pool.insert(vec![7, 3, 5]).unwrap();
+
+        assert_eq!(first, repeated);
+        assert_ne!(first, permuted);
+        assert_eq!(pool.data, [7, 3, 5, 3, 5, 7]);
+    }
 }

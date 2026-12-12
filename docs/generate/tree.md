@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-12 13:58:06
+**Généré le:** 2026-12-12 20:03:01
 
 ## Racine du Workspace
 
@@ -80,6 +80,7 @@
 │   │   │   ├── input_validation.rs
 │   │   │   ├── kal_read_integration.rs
 │   │   │   ├── resolution_lot3.rs
+│   │   │   ├── secondary_order.rs
 │   │   │   └── timeline_civil_days.rs
 │   │   ├── Cargo.toml
 │   │   └── README.md
@@ -99,7 +100,7 @@
 ├── README.md
 └── rust-toolchain.toml
 
-25 directories, 68 files
+25 directories, 69 files
 ```
 
 ## Documentation du projet
