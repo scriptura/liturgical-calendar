@@ -29,7 +29,10 @@ pub const KAL_ERR_FILE_SIZE: i32 = -6;
 pub const KAL_ERR_INDEX_OOB: i32 = -7;
 /// Offset ou count hors des bornes du Secondary Pool.
 pub const KAL_ERR_POOL_OOB: i32 = -8;
-/// Conservé pour compatibilité ABI — réservé, non émis en v6.
+/// Octet réservé de l'en-tête non nul : `header[34..36]` ou `header[76..80]`
+/// doivent valoir zéro en v6. Émis par `kal_validate_header_fast`,
+/// `kal_validate_header` et par les lectures (`kal_read_*`, `kal_scan_flags`)
+/// qui refont le contrôle structurel de l'en-tête.
 pub const KAL_ERR_RESERVED: i32 = -9;
 /// Discriminant de layout incompatible — dérive de schéma Forge / Engine.
 pub const KAL_ERR_SCHEMA: i32 = -10;
@@ -39,6 +42,9 @@ pub const KAL_ERR_SCHEMA: i32 = -10;
 /// Valide le header d'un buffer `.kald` v6.
 ///
 /// `out_header` : si non-NULL, reçoit le `Header` parsé en cas de succès.
+///
+/// Reprend tous les contrôles de [`kal_validate_header_fast`] (dont la nullité
+/// des octets réservés, `KAL_ERR_RESERVED`) puis vérifie le SHA-256.
 ///
 /// # Safety
 /// `buf` doit être valide pour `len` octets. `out_header` doit être valide ou NULL.
@@ -70,6 +76,9 @@ pub unsafe extern "C" fn kal_validate_header(
 // ── kal_validate_header_fast ──────────────────────────────────────────────────
 
 /// Valide les invariants structurels du header sans vérifier le SHA-256.
+///
+/// Les octets réservés `header[34..36]` et `header[76..80]` doivent être nuls,
+/// sinon `KAL_ERR_RESERVED`.
 ///
 /// # Safety
 /// `buf` doit être valide pour `len` octets. `out_header` doit être valide ou NULL.
@@ -385,6 +394,52 @@ mod tests {
         assert_eq!(h.registry_count, 3);
         assert_eq!(h.entry_count, 6);
     }
+
+    #[test]
+    fn err_reserved_code_is_stable_abi_value() {
+        assert_eq!(KAL_ERR_RESERVED, -9);
+        assert_eq!(crate::header::ERR_RESERVED, KAL_ERR_RESERVED);
+    }
+
+    /// Octet réservé non nul : `-9` par les deux fonctions C, `out_header`
+    /// non écrit, et les lectures (contrôle structurel) refusent aussi.
+    macro_rules! reserved_ffi_test {
+        ($name:ident, $off:expr) => {
+            #[test]
+            fn $name() {
+                let valid = make_valid_kald(1, 366);
+                let mut h = unsafe { core::mem::zeroed::<Header>() };
+                assert_eq!(
+                    unsafe { kal_validate_header_fast(valid.as_ptr(), valid.len(), &mut h) },
+                    KAL_ENGINE_OK
+                );
+                assert_eq!(
+                    unsafe { kal_validate_header(valid.as_ptr(), valid.len(), &mut h) },
+                    KAL_ENGINE_OK
+                );
+
+                let mut buf = valid.clone();
+                buf[$off] = 0x01;
+                let mut out = unsafe { core::mem::zeroed::<Header>() };
+                let fast = unsafe { kal_validate_header_fast(buf.as_ptr(), buf.len(), &mut out) };
+                assert_eq!(fast, KAL_ERR_RESERVED);
+                let full = unsafe { kal_validate_header(buf.as_ptr(), buf.len(), &mut out) };
+                assert_eq!(full, KAL_ERR_RESERVED);
+                assert_eq!(out.magic, [0; 4], "out_header non écrit en cas d'erreur");
+
+                let mut e = TimelineEntry::zeroed();
+                let rc = unsafe { kal_read_entry(buf.as_ptr(), buf.len(), 1969, 0, &mut e) };
+                assert_eq!(rc, KAL_ERR_RESERVED);
+            }
+        };
+    }
+
+    reserved_ffi_test!(ffi_reserved_byte_34_returns_err_reserved, 34);
+    reserved_ffi_test!(ffi_reserved_byte_35_returns_err_reserved, 35);
+    reserved_ffi_test!(ffi_reserved_byte_76_returns_err_reserved, 76);
+    reserved_ffi_test!(ffi_reserved_byte_77_returns_err_reserved, 77);
+    reserved_ffi_test!(ffi_reserved_byte_78_returns_err_reserved, 78);
+    reserved_ffi_test!(ffi_reserved_byte_79_returns_err_reserved, 79);
 
     #[test]
     fn read_entry_padding_slot() {

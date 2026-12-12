@@ -220,13 +220,15 @@ Accesseurs : `precedence()`, `color()`, `nature()`, `has_vigil_mass()`. Ils reto
 | Fonction | Rôle | Coût |
 |---|---|---|
 | `kal_validate_header(buf, len, out_header)` | Validation complète, SHA-256 compris. `out_header` facultatif (`NULL` accepté) | O(taille du `.kald`) |
-| `kal_validate_header_fast(buf, len, out_header)` | Validation structurelle sans SHA-256 | O(1) |
+| `kal_validate_header_fast(buf, len, out_header)` | Validation structurelle sans SHA-256 (y compris la nullité des octets réservés) | O(1) |
 | `kal_read_entry(buf, len, year, doy, out)` | Occurrence d'un jour | O(1) |
 | `kal_read_feast(buf, len, registry_index, out)` | Invariants d'une célébration ; `registry_index` 1-based (`0` → `KAL_ERR_INDEX_OOB`) | O(1) |
 | `kal_read_secondary(buf, len, secondary_offset, count, out_indices, capacity)` | Indices de registre des secondaires ; `count = 0` → OK ; `capacity < count` → `KAL_ERR_BUF_TOO_SMALL` | O(count) |
 | `kal_scan_flags(buf, len, year_from, year_to, flag_mask, flag_value, out_indices, out_capacity, out_count)` | Indices d'emplacements `(année − epoch) × 366 + doy` dont la célébration **principale** vérifie `flags & mask == value`. Les célébrations secondaires ne sont pas examinées | O(plage) |
 
 Toutes retournent un `i32` : `0` en cas de succès, un code négatif sinon.
+
+Les six octets réservés de l'en-tête (`header[34..36]` et `header[76..80]`) doivent être nuls dans un `.kald` v6 valide. `kal_validate_header_fast` et `kal_validate_header` rejettent toute valeur non nulle avec `KAL_ERR_RESERVED` (−9), ainsi que les lectures qui refont le contrôle structurel. Ces octets sont hors du SHA-256 ; une évolution qui leur donnerait un sens passerait par une nouvelle version du format.
 
 | Code | Valeur | Cause |
 |---|---|---|
@@ -239,7 +241,7 @@ Toutes retournent un `i32` : `0` en cas de succès, un code négatif sinon.
 | `KAL_ERR_FILE_SIZE` | −6 | Taille incohérente avec l'en-tête |
 | `KAL_ERR_INDEX_OOB` | −7 | Année, `doy` ou index hors bornes |
 | `KAL_ERR_POOL_OOB` | −8 | Référence hors du pool des secondaires |
-| `KAL_ERR_RESERVED` | −9 | Réservé, non émis |
+| `KAL_ERR_RESERVED` | −9 | Octet réservé de l'en-tête non nul (`header[34..36]` ou `header[76..80]`) ; émis par `kal_validate_header_fast`, `kal_validate_header` et les lectures |
 | `KAL_ERR_SCHEMA` | −10 | Discriminant de layout incompatible |
 
 ## Libellés (`.lits`)

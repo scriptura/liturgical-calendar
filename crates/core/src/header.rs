@@ -16,11 +16,18 @@ use sha2::{Digest, Sha256};
 /// [24..28] registry_offset      u32  — offset absolu du Feast Registry (= 80)
 /// [28..32] registry_count       u32  — nombre d'entrées FeastEntry
 /// [32..34] feast_id_base        u16  — métadonnée diagnostique
-/// [34..36] _reserved            u16  — nul
+/// [34..36] _reserved            u16  — doit être nul
 /// [36..68] checksum             [u8; 32] — SHA-256(Registry ∥ Timeline ∥ Pool)
 /// [68..76] layout_discriminant  [u8; 8]
-/// [76..80] _reserved2           [u8; 4]
+/// [76..80] _reserved2           [u8; 4] — doit être nul
 /// ```
+///
+/// **Octets réservés.** Les six octets `[34..36]` et `[76..80]` n'ont aucune
+/// sémantique en v6 et **doivent valoir zéro** : le writer les écrit à zéro, et
+/// `validate_header_fast` comme `validate_header` rejettent toute valeur non
+/// nulle avec `KAL_ERR_RESERVED` (−9). Ils sont hors du SHA-256 (qui ne couvre
+/// que le payload) ; la version étant comparée strictement, une évolution qui
+/// leur donnerait un sens exigerait une nouvelle version du format.
 #[allow(missing_docs)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
@@ -51,9 +58,16 @@ pub(crate) const ERR_MAGIC: i32 = -3;
 pub(crate) const ERR_VERSION: i32 = -4;
 pub(crate) const ERR_CHECKSUM: i32 = -5;
 pub(crate) const ERR_FILE_SIZE: i32 = -6;
+/// Octet réservé de l'en-tête non nul (`[34..36]` ou `[76..80]`).
+pub(crate) const ERR_RESERVED: i32 = -9;
 pub(crate) const ERR_SCHEMA: i32 = -10;
 
 /// Valide les invariants structurels du header — **O(1), sans SHA-256**.
+///
+/// Ordre des contrôles : taille, magic, version, offsets/taille, discriminant
+/// de layout, puis nullité des octets réservés `[34..36]` et `[76..80]`
+/// (`ERR_RESERVED`). Les octets réservés sont lus dans le buffer avant la
+/// construction du `Header` : la structure retournée reflète le contenu réel.
 pub(crate) fn validate_header_fast(data: &[u8]) -> Result<Header, i32> {
     if data.len() < 80 {
         return Err(ERR_BUF_TOO_SMALL);
@@ -70,6 +84,7 @@ pub(crate) fn validate_header_fast(data: &[u8]) -> Result<Header, i32> {
     let registry_offset = u32::from_le_bytes([data[24], data[25], data[26], data[27]]);
     let registry_count = u32::from_le_bytes([data[28], data[29], data[30], data[31]]);
     let feast_id_base = u16::from_le_bytes([data[32], data[33]]);
+    let reserved = u16::from_le_bytes([data[34], data[35]]);
 
     let mut checksum = [0u8; 32];
     checksum.copy_from_slice(&data[36..68]);
@@ -77,6 +92,7 @@ pub(crate) fn validate_header_fast(data: &[u8]) -> Result<Header, i32> {
     let stored_discriminant = u64::from_le_bytes([
         data[68], data[69], data[70], data[71], data[72], data[73], data[74], data[75],
     ]);
+    let reserved2 = [data[76], data[77], data[78], data[79]];
 
     if magic != *b"KALD" {
         return Err(ERR_MAGIC);
@@ -104,6 +120,10 @@ pub(crate) fn validate_header_fast(data: &[u8]) -> Result<Header, i32> {
         return Err(ERR_SCHEMA);
     }
 
+    if reserved != 0 || reserved2 != [0u8; 4] {
+        return Err(ERR_RESERVED);
+    }
+
     Ok(Header {
         magic,
         version,
@@ -116,10 +136,10 @@ pub(crate) fn validate_header_fast(data: &[u8]) -> Result<Header, i32> {
         registry_offset,
         registry_count,
         feast_id_base,
-        _reserved: 0,
+        _reserved: reserved,
         checksum,
         layout_discriminant: stored_discriminant.to_le_bytes(),
-        _reserved2: [0; 4],
+        _reserved2: reserved2,
     })
 }
 
@@ -227,6 +247,69 @@ pub(crate) mod tests {
     fn err_checksum() {
         let mut buf = make_valid_kald(2, 4);
         buf[80] = 0xFF;
+        assert_eq!(validate_header(&buf), Err(ERR_CHECKSUM));
+    }
+
+    // ── Octets réservés : [34..36] et [76..80] doivent valoir zéro ──────────
+
+    /// Les deux validateurs rejettent avec `ERR_RESERVED` un buffer valide dont
+    /// seul l'octet `$off` est modifié (`$val`), et l'acceptent tant qu'il vaut 0.
+    macro_rules! reserved_byte_test {
+        ($name:ident, $off:expr) => {
+            #[test]
+            fn $name() {
+                let valid = make_valid_kald(2, 4);
+                assert_eq!(valid[$off], 0, "le writer de référence écrit 0");
+                assert!(validate_header_fast(&valid).is_ok());
+                assert!(validate_header(&valid).is_ok());
+
+                for val in [0x01u8, 0x80, 0xFF] {
+                    let mut buf = valid.clone();
+                    buf[$off] = val;
+                    let changed = buf.iter().zip(&valid).filter(|(a, b)| a != b).count();
+                    assert_eq!(changed, 1, "un seul octet modifié");
+                    assert_eq!(
+                        validate_header_fast(&buf),
+                        Err(ERR_RESERVED),
+                        "fast, val={val:#x}"
+                    );
+                    assert_eq!(
+                        validate_header(&buf),
+                        Err(ERR_RESERVED),
+                        "full, val={val:#x}"
+                    );
+                }
+            }
+        };
+    }
+
+    reserved_byte_test!(reserved_byte_34_nonzero_rejected, 34);
+    reserved_byte_test!(reserved_byte_35_nonzero_rejected, 35);
+    reserved_byte_test!(reserved_byte_76_nonzero_rejected, 76);
+    reserved_byte_test!(reserved_byte_77_nonzero_rejected, 77);
+    reserved_byte_test!(reserved_byte_78_nonzero_rejected, 78);
+    reserved_byte_test!(reserved_byte_79_nonzero_rejected, 79);
+
+    #[test]
+    fn reserved_bytes_all_zero_accepted_and_reflected() {
+        let buf = make_valid_kald(3, 6);
+        assert!(buf[34..36].iter().chain(&buf[76..80]).all(|&b| b == 0));
+        let h = validate_header(&buf).unwrap();
+        assert_eq!(h._reserved, 0);
+        assert_eq!(h._reserved2, [0; 4]);
+        assert_eq!(validate_header_fast(&buf).unwrap(), h);
+    }
+
+    #[test]
+    fn reserved_check_precedes_sha256_in_full_validation() {
+        // La validation complète hérite du contrôle structurel : un octet
+        // réservé non nul est signalé avant tout calcul de SHA-256.
+        let mut buf = make_valid_kald(2, 4);
+        buf[34] = 1;
+        buf[80] = 0xFF; // payload corrompu : checksum invalide aussi
+        assert_eq!(validate_header(&buf), Err(ERR_RESERVED));
+        // Avec les octets réservés nuls, le SHA-256 reste contrôlé.
+        buf[34] = 0;
         assert_eq!(validate_header(&buf), Err(ERR_CHECKSUM));
     }
 
