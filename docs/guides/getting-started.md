@@ -16,7 +16,7 @@ Quatre termes suffisent pour la suite :
 | Cible | Le calendrier à compiler : `generale` (calendrier général) ou un propre, par exemple `conferentiarum/galliae`. |
 | `.kald` | Fichier contenant le calendrier : quelles célébrations, quel jour. |
 | `.lits` | Fichier contenant les libellés d'une langue. Il accompagne un `.kald`. |
-| `build_id` | Empreinte commune à un `.kald` et à ses `.lits`, qui permet de vérifier qu'ils vont ensemble. |
+| `build_id` | Empreinte inscrite dans le `.kald` et reprise dans les `.lits` correspondants. Elle permet de contrôler leur compatibilité structurelle, sans garantir la fraîcheur des libellés. |
 
 ## A. Préparer et compiler
 
@@ -181,7 +181,9 @@ Si une cible échoue, les autres sont tout de même compilées, et la commande s
 - `--emit lits` exige un `.kald` déjà présent, intact, et de même `build_id` que la compilation ;
 - `--emit kald` et `--emit all` sont refusés si un `.lits` qui resterait en place ne convient pas au nouveau `.kald`.
 
-En cas de refus, aucun fichier du dossier de sortie n'est modifié ni supprimé, et le message nomme le fichier en cause :
+En cas de refus, aucun artefact de la cible concernée n'est modifié ni supprimé. Les autres cibles de la même invocation peuvent néanmoins être publiées. Les fichiers lock du corpus peuvent également avoir été mis à jour pendant la compilation.
+
+Le message nomme la cible et le fichier en cause. Sa mention « aucun fichier modifié » ne porte que sur cette cible :
 
 ```text
 [kal-forge] erreur sur romanus/generale : publication refusée, aucun fichier modifié
@@ -205,10 +207,15 @@ git status --short corpus
 Pour essayer sans toucher au corpus du dépôt, travaillez sur une copie :
 
 ```bash
-rm -rf /tmp/corpus-essai
-cp -r corpus /tmp/corpus-essai
-./target/release/kal-forge --corpus /tmp/corpus-essai --out ./artifacts
+essai=$(mktemp -d)
+cp -R corpus "$essai/corpus"
+
+./target/release/kal-forge \
+    --corpus "$essai/corpus" \
+    --out "$essai/artifacts"
 ```
+
+**Résultat attendu :** les artefacts de `generale` sont écrits dans `$essai/artifacts`, et seuls les fichiers lock de la copie sont mis à jour. `mktemp -d` crée un nouveau dossier temporaire à chaque fois : rien d'existant n'est effacé.
 
 ## B. Consulter le calendrier
 
@@ -223,7 +230,7 @@ Les recettes suivantes supposent que `generale` et `dioecesana/sancti_stephani` 
 | `--artifacts` | `./artifacts` | dossier des fichiers |
 | `--lang` | `la` | langue des libellés |
 
-Les années disponibles vont de 1969 à 2399.
+Les artefacts produits par le corpus actuel couvrent les années 1969 à 2399. Cette couverture n'est pas une constante de `kal-read` : il lit les bornes dans l'en-tête du `.kald` consulté.
 
 ### Lire une journée
 
@@ -272,7 +279,7 @@ secondaire
 
 Selon le jour, d'autres lignes peuvent apparaître :
 
-- `annotation` : précision ou titre complémentaire, avec une mise en forme Markdown (`*italique*`) ;
+- `annotation` : précision ou titre complémentaire. `*italique*` est un marquage textuel de type Markdown : le terminal affiche les astérisques tels quels, sans mise en italique ;
 - `soir : premières vêpres du lendemain` : le soir de cette date relève déjà du lendemain.
 
 Le format prévoit aussi le signalement d'une messe propre de la veille. Aucune célébration du corpus actuel n'en déclare.
@@ -542,7 +549,7 @@ Les erreurs de syntaxe (option inconnue, valeur invalide, options incompatibles)
 | `artefact introuvable : …` | 1 | La cible n'a pas été compilée, ou `--artifacts` désigne un autre dossier. Le message propose les options de `kal-forge` à utiliser. |
 | `langue indisponible : … (langues disponibles : …)` | 1 | Choisissez une des langues listées avec `--lang`. |
 | `invalid value '2026-02-29' … date inexistante` | 2 | La date n'existe pas, ou n'est pas écrite `AAAA-MM-JJ`. |
-| `année 2400 hors de la couverture de l'artefact` | 2 | Demandez une année comprise entre les bornes affichées. |
+| `année 2400 hors de la couverture de l'artefact (1969–2399)` | 2 | Demandez une année comprise entre les bornes indiquées entre parenthèses : ce sont celles du `.kald` consulté. |
 | `cible introuvable : …` (`kal-forge`) | 2 | Vérifiez le nom du dossier sous `corpus/<rite>/`. |
 | `SHA-256 incorrect, fichier corrompu` | 1 | Le `.kald` est abîmé : recompilez la cible. |
 | `build_id mismatch` (`kal-read`) | 1 | Le `.lits` ne correspond pas au `.kald` : utilisez deux fichiers issus de la même compilation, ou recompilez avec `--emit all`. |
