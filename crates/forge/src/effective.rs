@@ -558,7 +558,7 @@ history:
 "#;
         let d_override =
             "version: 1\ncategory: 1\nhistory:\n  - has_vigil_mass: false\n    transfers: []\n";
-        let d_absent = "version: 1\ncategory: 1\nhistory:\n  - color: aureus\n";
+        let d_absent = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
 
         let srcs = sources(&[(G, &[("f", g), ("s", FULL_G)]), (D, &[("f", d_override)])]);
         let e = merge_effective(&whole(&[G, D]), &srcs)
@@ -580,7 +580,7 @@ history:
         assert!(e.has_vigil_mass);
         assert_eq!(e.transfers.len(), 1);
         assert_eq!(e.transfers[0].target, TransferTarget::Offset(1));
-        assert_eq!(e.color, Some(Color::Aureus));
+        assert_eq!(e.color, Some(Color::Rubeus));
     }
 
     #[test]

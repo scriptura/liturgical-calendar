@@ -145,15 +145,16 @@ fn parse_nature(s: &str) -> Result<Nature, RegistryError> {
 // Parse Color
 // ---------------------------------------------------------------------------
 
+/// Domaine fermé : les six noms latins, en minuscules, comparés exactement
+/// (ni alias, ni normalisation de casse). Toute autre chaîne est une erreur.
 fn parse_color(s: &str) -> Result<Color, RegistryError> {
     match s {
-        "white" | "albus" => Ok(Color::Albus),
-        "red" | "rubeus" => Ok(Color::Rubeus),
-        "green" | "viridis" => Ok(Color::Viridis),
-        "purple" | "violet" | "violaceus" => Ok(Color::Violaceus),
-        "rose" | "rosaceus" => Ok(Color::Rosaceus),
-        "black" | "niger" => Ok(Color::Niger),
-        "gold" | "aureus" => Ok(Color::Aureus),
+        "albus" => Ok(Color::Albus),
+        "rubeus" => Ok(Color::Rubeus),
+        "viridis" => Ok(Color::Viridis),
+        "violaceus" => Ok(Color::Violaceus),
+        "rosaceus" => Ok(Color::Rosaceus),
+        "niger" => Ok(Color::Niger),
         other => Err(RegistryError::UnknownColorString(other.to_string())),
     }
 }
@@ -731,6 +732,73 @@ mod tests {
             validate_slug("Abc"),
             Err(ParseError::InvalidSlugSyntax(_))
         ));
+    }
+
+    // --- Couleurs : domaine fermé aux six noms latins ---
+
+    const COLOR_MAPPING: [(&str, Color); 6] = [
+        ("albus", Color::Albus),
+        ("rubeus", Color::Rubeus),
+        ("viridis", Color::Viridis),
+        ("violaceus", Color::Violaceus),
+        ("rosaceus", Color::Rosaceus),
+        ("niger", Color::Niger),
+    ];
+
+    #[test]
+    fn color_six_latin_values_accepted() {
+        for (yaml, expected) in COLOR_MAPPING {
+            assert!(
+                matches!(parse_color(yaml), Ok(ref c) if *c == expected),
+                "{yaml}"
+            );
+        }
+    }
+
+    #[test]
+    fn color_aureus_and_gold_rejected() {
+        for s in ["aureus", "gold"] {
+            assert!(
+                matches!(parse_color(s), Err(RegistryError::UnknownColorString(ref v)) if v == s),
+                "{s}"
+            );
+        }
+    }
+
+    #[test]
+    fn color_english_aliases_rejected() {
+        for s in ["white", "red", "green", "purple", "violet", "rose", "black"] {
+            assert!(
+                matches!(parse_color(s), Err(RegistryError::UnknownColorString(ref v)) if v == s),
+                "{s}"
+            );
+        }
+    }
+
+    #[test]
+    fn color_unknown_or_non_exact_strings_rejected_without_default() {
+        // Aucune normalisation (casse, espaces) ni valeur par défaut : en
+        // particulier, rien ne se convertit implicitement en `albus`.
+        for s in ["", "bleu", "Albus", "ALBUS", " albus", "albus ", "rubeus\n"] {
+            assert!(
+                matches!(parse_color(s), Err(RegistryError::UnknownColorString(ref v)) if v == s),
+                "{s:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn color_rejection_reaches_the_yaml_boundary_with_exact_value() {
+        for bad in ["aureus", "gold", "white", "Albus"] {
+            let yaml = format!(
+                "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: {bad}\n"
+            );
+            let err = parse_source_feast("test_slug", &yaml).unwrap_err();
+            assert!(
+                matches!(&err, ForgeError::Registry(RegistryError::UnknownColorString(v)) if v == bad),
+                "{bad}: {err:?}"
+            );
+        }
     }
 
     // --- Boundary Normalization : Precedence ---

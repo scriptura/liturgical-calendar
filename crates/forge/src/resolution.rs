@@ -77,7 +77,6 @@ fn color_to_core(c: &crate::registry::Color) -> CoreColor {
         R::Violaceus => CoreColor::Violaceus,
         R::Rosaceus => CoreColor::Rosaceus,
         R::Niger => CoreColor::Niger,
-        R::Aureus => CoreColor::Albus, // réservé Core v2.0 — fallback Albus
     }
 }
 
@@ -921,6 +920,28 @@ pub(crate) fn resolve_year(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Correspondance exhaustive et injective vers le Core ; valeurs binaires
+    /// inchangées (0–5), aucune dégradation silencieuse.
+    #[test]
+    fn color_to_core_is_exact_and_injective() {
+        use crate::registry::Color as R;
+        let table = [
+            (R::Albus, CoreColor::Albus, 0u8),
+            (R::Rubeus, CoreColor::Rubeus, 1),
+            (R::Viridis, CoreColor::Viridis, 2),
+            (R::Violaceus, CoreColor::Violaceus, 3),
+            (R::Rosaceus, CoreColor::Rosaceus, 4),
+            (R::Niger, CoreColor::Niger, 5),
+        ];
+        let mut seen = std::collections::BTreeSet::new();
+        for (internal, core, bits) in table {
+            assert_eq!(color_to_core(&internal), core);
+            assert_eq!(color_to_core(&internal) as u8, bits);
+            assert!(seen.insert(bits));
+        }
+        assert_eq!(seen.len(), 6);
+    }
     use crate::canonicalization::MONTH_STARTS;
 
     /// Construit une PlacedFeast de nature Memoria avec la precedence donnée.

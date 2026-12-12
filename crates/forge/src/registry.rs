@@ -14,6 +14,8 @@ pub enum Nature {
     Feria,
 }
 
+/// Couleur liturgique : exactement les six valeurs représentables dans le Core
+/// (domaine YAML fermé, noms latins en minuscules).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Color {
     Albus,
@@ -22,7 +24,6 @@ pub enum Color {
     Violaceus,
     Rosaceus,
     Niger,
-    Aureus,
 }
 
 /// Période liturgique (champ `season` dans history)

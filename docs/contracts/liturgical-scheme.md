@@ -286,6 +286,8 @@ La valeur binaire est la valeur YAML − 1.
 
 **`color`** : `albus`, `rubeus`, `viridis`, `violaceus`, `rosaceus`, `niger`.
 
+Domaine fermé : toute autre valeur est une erreur (`UnknownColorString`), sans alias ni conversion implicite. Sont notamment rejetés `aureus`, `gold` et les noms anglais (`white`, `red`, `green`, `purple`, `violet`, `rose`, `black`). La comparaison est exacte : minuscules, sans espace.
+
 **`period`** : `tempus_ordinarium`, `tempus_adventus`, `tempus_nativitatis`, `tempus_quadragesimae`, `triduum_paschale`, `tempus_paschale`, `dies_sancti`.
 
 Champ accepté et validé, actuellement **sans effet sur le résultat compilé** : une valeur hors de cette liste est une erreur ; une valeur valide ne modifie ni la résolution, ni le `.kald`, ni les `.lits`. La période écrite dans le `.kald` pour chaque jour est calculée à partir de la date.
@@ -522,20 +524,4 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 
 Cette section recense des limitations et anomalies d'implémentation identifiées, qui restent à traiter séparément. Elle décrit ce que la Forge fait actuellement. Rien ici n'est une règle du contrat.
 
-Les formes ci-dessous sont **à ne pas utiliser** : acceptées, mais hors contrat.
-
-### 10.1 Permissivités du parseur
-
-**`color`** : les formes non canoniques suivantes sont acceptées sans erreur ni avertissement. La reconnaissance est exacte et sensible à la casse.
-
-| Forme acceptée | Résultat dans le `.kald` |
-| --- | --- |
-| `white` | `albus` |
-| `red` | `rubeus` |
-| `green` | `viridis` |
-| `purple`, `violet` | `violaceus` |
-| `rose` | `rosaceus` |
-| `black` | `niger` |
-| `gold`, `aureus` | `albus` |
-
-`gold` et `aureus` ne sont pas des synonymes de `albus` au parsing : la Forge les conserve comme une septième couleur interne, puis les écrit `albus` dans le `.kald`.
+Aucune limitation n'est actuellement recensée.

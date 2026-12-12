@@ -218,7 +218,7 @@ history:
     date: { month: 1, day: 6 }
     precedence: 2
     nature: sollemnitas
-    color: aureus
+    color: viridis
 "#,
     );
     r.feast(
