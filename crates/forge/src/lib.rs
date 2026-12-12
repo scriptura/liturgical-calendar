@@ -1,5 +1,6 @@
 #![allow(missing_docs)] // activé en Jalon 3
 
+pub mod artifacts;
 pub mod canonicalization;
 pub mod composition;
 pub mod effective;

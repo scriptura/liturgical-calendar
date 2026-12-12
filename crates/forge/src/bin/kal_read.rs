@@ -1,228 +1,873 @@
-use clap::Parser;
-use std::path::PathBuf;
+//! `kal-read` — consultation et inspection des artefacts `.kald` / `.lits`.
+//!
+//! Lecture seule. La sortie est construite entièrement avant d'être écrite :
+//! une erreur ne laisse aucun résultat partiel sur `stdout`.
 
+use std::fmt::Write as _;
+use std::io::{ErrorKind, Write as _};
+use std::path::{Path, PathBuf};
+
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use liturgical_calendar_core::{
-    KAL_ENGINE_OK,
+    Header, KAL_ENGINE_OK,
     entry::{FeastEntry, TimelineEntry},
     kal_read_entry, kal_read_feast, kal_read_secondary,
-    lits_provider::{LitsEntry, LitsError, LitsProvider},
-    types::{Color, LiturgicalPeriod, Nature, Precedence},
+    lits_provider::{LitsEntry, LitsProvider},
+};
+use liturgical_calendar_forge::{
+    MONTH_STARTS, artifacts,
+    composition::{CompositionError, SourceId},
+    is_leap_year,
 };
 
 // ── Arguments CLI ─────────────────────────────────────────────────────────────
 
+const DEFAULT_RITE: &str = "romanus";
+const DEFAULT_ARTIFACTS: &str = "./artifacts";
+const DEFAULT_LANG: &str = "la";
+/// Slot du 29 février : remplissage les années communes.
+const LEAP_SLOT: u16 = 59;
+
+const HELP_EXAMPLES: &str = "\
+Exemples :
+  kal-read day 2026-12-25
+  kal-read day 2026-12-25 -t dioecesana/sancti_stephani --lang fr_FR
+  kal-read list 2026
+  kal-read list --from 2026-03-01 --to 2026-03-31 --role secondary
+  kal-read list 2026 --format tsv > 2026.tsv
+
+Codes de retour : 0 succès ; 1 artefact absent, illisible ou incohérent ;
+2 invocation ou sélection invalide, y compris hors de la couverture de l'artefact.";
+
+const DAY_EXAMPLES: &str = "\
+Exemples :
+  kal-read day 2026-12-25
+  kal-read day --year 2026 --doy 59 --raw
+  kal-read day 2026-12-25 --kald /tmp/essai.kald --lits /tmp/essai.lits
+
+--doy est une position de 0 à 365 dans les 366 emplacements d'une année, et non
+le numéro du jour civil : 59 est le 29 février, un remplissage les années communes.";
+
+const LIST_EXAMPLES: &str = "\
+Exemples :
+  kal-read list 2026
+  kal-read list --from 2026-03-01 --to 2026-03-31
+  kal-read list 2026 --role primary --format labels
+
+Les jours sans célébration sont omis. Les bornes --from et --to sont incluses.";
+
 #[derive(Parser, Debug)]
-#[command(name = "kal-read", about = "Lit une entrée d'un fichier .kald v6")]
-struct Args {
+#[command(
+    name = "kal-read",
+    version,
+    about = "Consulte un calendrier liturgique compilé (.kald / .lits)",
+    after_help = HELP_EXAMPLES
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Lit une journée, par date civile ou par position (--year et --doy).
+    Day(DayArgs),
+    /// Liste les célébrations d'une année ou d'une période.
+    List(ListArgs),
+}
+
+#[derive(Args, Debug)]
+#[command(
+    group(ArgGroup::new("when").required(true).args(["date", "year"])),
+    after_help = DAY_EXAMPLES
+)]
+struct DayArgs {
+    /// Date civile.
+    #[arg(value_name = "AAAA-MM-JJ", value_parser = parse_date)]
+    date: Option<Date>,
+
+    /// Année, avec --doy (au lieu d'une date).
+    #[arg(long, requires = "doy")]
+    year: Option<u16>,
+
+    /// Position de 0 à 365 dans l'année, avec --year.
+    #[arg(
+        long,
+        requires = "year",
+        conflicts_with = "date",
+        value_parser = clap::value_parser!(u16).range(0..=365)
+    )]
+    doy: Option<u16>,
+
+    #[command(flatten)]
+    source: Source,
+
+    #[command(flatten)]
+    view: View,
+
+    /// Ajoute les champs binaires de l'emplacement (format text seulement).
     #[arg(long)]
-    kald: PathBuf,
-    #[arg(long)]
-    year: u16,
-    #[arg(long)]
-    doy: u16,
-    #[arg(long)]
+    raw: bool,
+}
+
+#[derive(Args, Debug)]
+#[command(
+    group(ArgGroup::new("period").required(true).args(["year", "from"])),
+    after_help = LIST_EXAMPLES
+)]
+struct ListArgs {
+    /// Année entière (au lieu de --from et --to).
+    #[arg(value_name = "ANNÉE")]
+    year: Option<u16>,
+
+    /// Première date incluse, avec --to.
+    #[arg(long, requires = "to", value_name = "AAAA-MM-JJ", value_parser = parse_date)]
+    from: Option<Date>,
+
+    /// Dernière date incluse, avec --from.
+    #[arg(
+        long,
+        requires = "from",
+        conflicts_with = "year",
+        value_name = "AAAA-MM-JJ",
+        value_parser = parse_date
+    )]
+    to: Option<Date>,
+
+    #[command(flatten)]
+    source: Source,
+
+    #[command(flatten)]
+    view: View,
+}
+
+/// Aucune valeur par défaut n'est déclarée à `clap` : seules les options
+/// réellement saisies entrent en conflit avec `--kald`.
+#[derive(Args, Debug)]
+struct Source {
+    /// Rite [défaut : romanus].
+    #[arg(short, long, help_heading = "Artefacts par convention")]
+    rite: Option<String>,
+
+    /// Propre : generale, conferentiarum/<slug>, dioecesana/<slug>,
+    /// alia/<slug> [défaut : generale].
+    #[arg(
+        short,
+        long,
+        value_name = "CIBLE",
+        help_heading = "Artefacts par convention"
+    )]
+    target: Option<String>,
+
+    /// Répertoire des artefacts [défaut : ./artifacts].
+    #[arg(long, value_name = "DIR", help_heading = "Artefacts par convention")]
+    artifacts: Option<PathBuf>,
+
+    /// Langue des libellés [défaut : la].
+    #[arg(long, help_heading = "Artefacts par convention")]
+    lang: Option<String>,
+
+    /// Lecture structurelle, sans ouvrir de .lits.
+    #[arg(
+        long,
+        conflicts_with = "lang",
+        help_heading = "Artefacts par convention"
+    )]
+    no_labels: bool,
+
+    /// Fichier .kald désigné directement.
+    #[arg(
+        long,
+        value_name = "FICHIER",
+        conflicts_with_all = ["rite", "target", "artifacts", "lang", "no_labels"],
+        help_heading = "Fichiers explicites"
+    )]
+    kald: Option<PathBuf>,
+
+    /// Fichier .lits compagnon de --kald (jamais recherché automatiquement).
+    #[arg(
+        long,
+        value_name = "FICHIER",
+        requires = "kald",
+        help_heading = "Fichiers explicites"
+    )]
     lits: Option<PathBuf>,
+}
+
+#[derive(Args, Debug, Clone, Copy)]
+struct View {
+    /// Célébrations à afficher.
+    #[arg(long, value_enum, default_value_t = Role::All)]
+    role: Role,
+
+    /// Format de sortie.
+    #[arg(long, value_enum, default_value_t = Format::Text)]
+    format: Format,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum Role {
+    All,
+    Primary,
+    Secondary,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum Format {
+    /// Lecture humaine.
+    Text,
+    /// Colonnes séparées par des tabulations, avec en-tête.
+    Tsv,
+    /// Un libellé par ligne.
+    Labels,
+}
+
+// ── Dates et positions ────────────────────────────────────────────────────────
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Date {
+    year: u16,
+    month: u8,
+    day: u8,
+}
+
+impl Date {
+    /// Position dans les 366 emplacements de l'année.
+    fn doy(self) -> u16 {
+        MONTH_STARTS[usize::from(self.month - 1)] + u16::from(self.day) - 1
+    }
+
+    /// Date de la position `doy` ; `None` pour le remplissage d'une année commune.
+    fn from_position(year: u16, doy: u16) -> Option<Self> {
+        if doy == LEAP_SLOT && !is_leap_year(year) {
+            return None;
+        }
+        let month = MONTH_STARTS.iter().rposition(|&start| start <= doy)?;
+        Some(Date {
+            year,
+            month: month as u8 + 1,
+            day: (doy - MONTH_STARTS[month]) as u8 + 1,
+        })
+    }
+}
+
+impl std::fmt::Display for Date {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+/// `AAAA-MM-JJ` strict, date civile existante.
+fn parse_date(raw: &str) -> Result<Date, String> {
+    let bytes = raw.as_bytes();
+    let well_formed = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(i, b)| match i {
+            4 | 7 => *b == b'-',
+            _ => b.is_ascii_digit(),
+        });
+    if !well_formed {
+        return Err("format attendu : AAAA-MM-JJ".to_owned());
+    }
+    let year: u16 = raw[..4].parse().map_err(|_| "année invalide".to_owned())?;
+    let month: u8 = raw[5..7].parse().map_err(|_| "mois invalide".to_owned())?;
+    let day: u8 = raw[8..].parse().map_err(|_| "jour invalide".to_owned())?;
+    let date = Date { year, month, day };
+    if !(1..=12).contains(&month) || day == 0 {
+        return Err("date inexistante".to_owned());
+    }
+    // Aller-retour par la position : rejette les débordements de mois et le 29/02 commun.
+    if date.doy() > 365 || Date::from_position(year, date.doy()) != Some(date) {
+        return Err("date inexistante".to_owned());
+    }
+    Ok(date)
 }
 
 // ── Point d'entrée ────────────────────────────────────────────────────────────
 
+#[derive(Debug)]
+enum Failure {
+    /// Invocation ou sélection invalide (code 2).
+    Usage(String),
+    /// Accès, lecture ou cohérence des artefacts (code 1).
+    Runtime(String),
+}
+
 fn main() {
-    let args = Args::parse();
-    if let Err(e) = run(&args) {
-        eprintln!("[kal-read] erreur : {e}");
-        std::process::exit(1);
+    let cli = Cli::parse();
+    let result = run(&cli.command).and_then(|out| write_stdout(&out));
+    if let Err(failure) = result {
+        let (code, msg) = match failure {
+            Failure::Usage(msg) => (2, msg),
+            Failure::Runtime(msg) => (1, msg),
+        };
+        eprintln!("[kal-read] erreur : {msg}");
+        std::process::exit(code);
     }
 }
 
-fn run(args: &Args) -> Result<(), String> {
-    let kald =
-        std::fs::read(&args.kald).map_err(|e| format!("lecture {} : {e}", args.kald.display()))?;
+/// Un lecteur qui ferme le tube (`| head`) n'est pas une erreur.
+fn write_stdout(out: &str) -> Result<(), Failure> {
+    let mut stdout = std::io::stdout().lock();
+    match stdout
+        .write_all(out.as_bytes())
+        .and_then(|()| stdout.flush())
+    {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
+            Err(Failure::Runtime(format!("écriture de la sortie : {e}")))
+        }
+        _ => Ok(()),
+    }
+}
 
-    // Charger les octets .lits avant tout — le LitsProvider emprunte cette mémoire.
-    let lits_bytes: Option<Vec<u8>> = args
-        .lits
-        .as_ref()
-        .map(|p| std::fs::read(p).map_err(|e| format!("lecture {} : {e}", p.display())))
-        .transpose()?;
+fn run(command: &Command) -> Result<String, Failure> {
+    match command {
+        Command::Day(args) => run_day(args),
+        Command::List(args) => run_list(args),
+    }
+}
 
-    let ptr = kald.as_ptr();
-    let len = kald.len();
+// ── Sélection et chargement ───────────────────────────────────────────────────
 
-    // ── TimelineEntry ─────────────────────────────────────────────────────────
-    let mut entry = TimelineEntry::zeroed();
-    let rc = unsafe { kal_read_entry(ptr, len, args.year, args.doy, &mut entry) };
-    if rc != KAL_ENGINE_OK {
-        return Err(format!("kal_read_entry : code={rc}"));
+enum Selection<'a> {
+    Explicit {
+        kald: &'a Path,
+        lits: Option<&'a Path>,
+    },
+    Conventional {
+        rite: &'a str,
+        target: SourceId,
+        dir: &'a Path,
+        /// `None` : --no-labels.
+        lang: Option<&'a str>,
+    },
+}
+
+/// Règles d'arguments non exprimables dans `clap`, toutes vérifiées avant toute lecture.
+fn select<'a>(source: &'a Source, view: View) -> Result<Selection<'a>, Failure> {
+    let usage = |msg: &str| Err(Failure::Usage(msg.to_owned()));
+    // `clap` ignore `requires` quand l'option requise est elle-même en conflit.
+    if source.lits.is_some() && source.kald.is_none() {
+        return usage("--lits exige --kald");
     }
 
-    println!("year={year}  doy={doy}", year = args.year, doy = args.doy);
-
-    // v6 : les slots padding portent period et liturgical_week même sans fête propre.
-    if entry.is_padding() {
-        println!("  [Padding Entry — aucune fête propre]");
-        println!(
-            "  period         : {}",
-            fmt_period(entry.liturgical_period())
-        );
-        println!("  liturgical_week: {}", entry.liturgical_week);
-        return Ok(());
-    }
-
-    // ── FeastEntry primaire ───────────────────────────────────────────────────
-    let mut primary_feast = FeastEntry::zeroed();
-    let rc = unsafe { kal_read_feast(ptr, len, entry.primary_index, &mut primary_feast) };
-    if rc != KAL_ENGINE_OK {
-        return Err(format!(
-            "kal_read_feast (index={}) : code={rc}",
-            entry.primary_index
-        ));
-    }
-
-    // ── Provider .lits ────────────────────────────────────────────────────────
-    // Créé après validation — emprunte lits_bytes qui vit pour toute la fonction.
-    let provider: Option<LitsProvider<'_>> = lits_bytes
-        .as_ref()
-        .map(|bytes| {
-            let kald_build_id = &kald[36..44];
-            let p = LitsProvider::new(bytes).map_err(fmt_lits_error)?;
-            if p.build_id() != kald_build_id {
-                return Err(format!(
-                    "build_id mismatch — .kald={} .lits={}",
-                    hex8(kald_build_id),
-                    hex8(p.build_id()),
-                ));
-            }
-            Ok(p)
-        })
-        .transpose()?;
-
-    // ── Affichage fête principale ─────────────────────────────────────────────
-    println!("  registry_index : {}", entry.primary_index);
-    // v6 : period extraite de TimelineEntry.occurrence_flags[4:2], pas de FeastEntry.
-    print_feast(&primary_feast, entry.liturgical_period(), "  ");
-    println!("  liturgical_week: {}", entry.liturgical_week);
-    println!(
-        "  secondary      : {} entrée(s) (offset={})",
-        entry.secondary_count, entry.secondary_offset
-    );
-    println!("  vesperae_i     : {}", entry.has_vesperae_i());
-    println!("  vigilia        : {}", entry.has_vigilia());
-
-    if let Some(ref p) = provider {
-        print_label(p.get(primary_feast.feast_id, args.year), "  ");
-    }
-
-    // ── Fêtes secondaires ─────────────────────────────────────────────────────
-    if entry.secondary_count == 0 {
-        return Ok(());
-    }
-
-    let mut sec_indices = vec![0u16; entry.secondary_count as usize];
-    let rc = unsafe {
-        kal_read_secondary(
-            ptr,
-            len,
-            entry.secondary_offset,
-            entry.secondary_count,
-            sec_indices.as_mut_ptr(),
-            entry.secondary_count,
-        )
+    let selection = if let Some(kald) = &source.kald {
+        Selection::Explicit {
+            kald,
+            lits: source.lits.as_deref(),
+        }
+    } else {
+        let rite = source.rite.as_deref().unwrap_or(DEFAULT_RITE);
+        if !artifacts::is_valid_rite(rite) {
+            return usage(&format!("nom de rite invalide : « {rite} »"));
+        }
+        let raw = source.target.as_deref().unwrap_or(SourceId::GENERALE);
+        let target = SourceId::parse(raw).map_err(|e| {
+            let reason = match e {
+                CompositionError::InvalidSourceId { reason, .. } => reason.to_owned(),
+                other => other.to_string(),
+            };
+            Failure::Usage(format!("cible invalide « {raw} » : {reason}"))
+        })?;
+        let lang = (!source.no_labels).then(|| source.lang.as_deref().unwrap_or(DEFAULT_LANG));
+        if let Some(lang) = lang
+            && !artifacts::is_valid_locale(lang)
+        {
+            return usage(&format!("nom de langue invalide : « {lang} »"));
+        }
+        Selection::Conventional {
+            rite,
+            target,
+            dir: source
+                .artifacts
+                .as_deref()
+                .unwrap_or(Path::new(DEFAULT_ARTIFACTS)),
+            lang,
+        }
     };
+
+    let has_labels = match &selection {
+        Selection::Explicit { lits, .. } => lits.is_some(),
+        Selection::Conventional { lang, .. } => lang.is_some(),
+    };
+    if view.format == Format::Labels && !has_labels {
+        return usage("--format labels exige des libellés (.lits)");
+    }
+    Ok(selection)
+}
+
+struct Loaded {
+    kald: Vec<u8>,
+    header: Header,
+    lits: Option<Vec<u8>>,
+}
+
+fn read(path: &Path) -> Result<Vec<u8>, Failure> {
+    std::fs::read(path).map_err(|e| Failure::Runtime(format!("lecture {} : {e}", path.display())))
+}
+
+/// Charge et contrôle les artefacts : SHA-256 du `.kald`, structure et
+/// `build_id` du `.lits`, avant toute lecture d'emplacement.
+fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
+    let (kald_path, lits_path, expected_lang) = match selection {
+        Selection::Explicit { kald, lits } => {
+            (kald.to_path_buf(), lits.map(Path::to_path_buf), None)
+        }
+        Selection::Conventional {
+            rite,
+            target,
+            dir,
+            lang,
+        } => {
+            let stem = artifacts::artifact_stem(rite, target);
+            let kald = dir.join(artifacts::kald_file_name(&stem));
+            // Une erreur d'accès n'est pas une absence : la lecture la rapportera.
+            if matches!(kald.try_exists(), Ok(false)) {
+                return Err(Failure::Runtime(format!(
+                    "artefact introuvable : {} (à générer : kal-forge --rite {rite} --target {} --out {})",
+                    kald.display(),
+                    target.as_str(),
+                    dir.display()
+                )));
+            }
+            let lits = lang.map(|l| dir.join(artifacts::lits_file_name(&stem, l)));
+            if let Some(path) = &lits
+                && matches!(path.try_exists(), Ok(false))
+            {
+                let available = artifacts::companion_lits(dir, &stem)
+                    .map_err(|e| Failure::Runtime(format!("lecture {} : {e}", dir.display())))?;
+                let list = if available.is_empty() {
+                    "aucune".to_owned()
+                } else {
+                    available.into_keys().collect::<Vec<_>>().join(", ")
+                };
+                return Err(Failure::Runtime(format!(
+                    "langue indisponible : {} est absent (langues disponibles : {list})",
+                    path.display()
+                )));
+            }
+            (kald, lits, *lang)
+        }
+    };
+
+    let kald = read(&kald_path)?;
+    let header = artifacts::validate_kald(&kald)
+        .map_err(|e| Failure::Runtime(format!("{} : {e}", kald_path.display())))?;
+
+    let lits = match lits_path {
+        None => None,
+        Some(path) => {
+            let bytes = read(&path)?;
+            let fail = |msg: String| Failure::Runtime(format!("{} : {msg}", path.display()));
+            let found = artifacts::validate_lits(&bytes).map_err(fail)?;
+            let expected = artifacts::build_id_of(&header);
+            if found != expected {
+                return Err(fail(format!(
+                    "build_id mismatch — .kald={} .lits={}",
+                    artifacts::format_build_id(expected),
+                    artifacts::format_build_id(found)
+                )));
+            }
+            if let Some(lang) = expected_lang
+                && artifacts::lits_header_locale(&bytes) != Some(lang)
+            {
+                return Err(fail(format!(
+                    "la langue déclarée par le fichier n'est pas « {lang} »"
+                )));
+            }
+            Some(bytes)
+        }
+    };
+
+    Ok(Loaded { kald, header, lits })
+}
+
+impl Loaded {
+    /// Refuse toute année hors de la couverture déclarée par l'artefact.
+    fn check_year(&self, year: u16) -> Result<(), Failure> {
+        let first = self.header.epoch;
+        let last = first.saturating_add(self.header.range).saturating_sub(1);
+        if (first..=last).contains(&year) {
+            Ok(())
+        } else {
+            Err(Failure::Usage(format!(
+                "année {year} hors de la couverture de l'artefact ({first}–{last})"
+            )))
+        }
+    }
+
+    fn provider(&self) -> Result<Option<LitsProvider<'_>>, Failure> {
+        self.lits
+            .as_deref()
+            .map(LitsProvider::new)
+            .transpose()
+            .map_err(|e| Failure::Runtime(format!("fichier .lits invalide ({e:?})")))
+    }
+}
+
+// ── Lecture d'un emplacement ──────────────────────────────────────────────────
+
+struct Celebration {
+    primary: bool,
+    registry_index: u16,
+    feast: FeastEntry,
+}
+
+fn kal_failure(what: &str, rc: i32) -> Failure {
+    Failure::Runtime(format!(
+        "{what} : {} (code {rc})",
+        artifacts::kal_error_text(rc)
+    ))
+}
+
+fn read_feast(kald: &[u8], index: u16) -> Result<FeastEntry, Failure> {
+    let mut feast = FeastEntry::zeroed();
+    // SAFETY : `kald` est valide pour sa longueur, `feast` est inscriptible.
+    let rc = unsafe { kal_read_feast(kald.as_ptr(), kald.len(), index, &mut feast) };
     if rc != KAL_ENGINE_OK {
-        return Err(format!("kal_read_secondary : code={rc}"));
+        return Err(kal_failure(&format!("célébration {index}"), rc));
+    }
+    Ok(feast)
+}
+
+/// Lit un emplacement ; `out` reçoit la principale puis les secondaires.
+fn read_slot(
+    kald: &[u8],
+    year: u16,
+    doy: u16,
+    out: &mut Vec<Celebration>,
+) -> Result<TimelineEntry, Failure> {
+    out.clear();
+    let mut entry = TimelineEntry::zeroed();
+    // SAFETY : `kald` est valide pour sa longueur, `entry` est inscriptible.
+    let rc = unsafe { kal_read_entry(kald.as_ptr(), kald.len(), year, doy, &mut entry) };
+    if rc != KAL_ENGINE_OK {
+        return Err(kal_failure("lecture de l'emplacement", rc));
     }
 
-    println!();
-    println!("  Célébrations secondaires :");
+    if !entry.is_padding() {
+        out.push(Celebration {
+            primary: true,
+            registry_index: entry.primary_index,
+            feast: read_feast(kald, entry.primary_index)?,
+        });
+    }
 
-    for (i, &ridx) in sec_indices.iter().enumerate() {
-        let mut sf = FeastEntry::zeroed();
-        let rc = unsafe { kal_read_feast(ptr, len, ridx, &mut sf) };
+    let count = entry.secondary_count;
+    if count > 0 {
+        let mut indices = [0u16; u8::MAX as usize];
+        // SAFETY : `indices` offre `u8::MAX` cases, au moins `count`.
+        let rc = unsafe {
+            kal_read_secondary(
+                kald.as_ptr(),
+                kald.len(),
+                entry.secondary_offset,
+                count,
+                indices.as_mut_ptr(),
+                u8::MAX,
+            )
+        };
         if rc != KAL_ENGINE_OK {
-            return Err(format!(
-                "kal_read_feast (secondary index={ridx}) : code={rc}"
-            ));
+            return Err(kal_failure("lecture des célébrations secondaires", rc));
         }
-
-        println!();
-        println!("    [{i}] registry_index={ridx}");
-        // Les fêtes secondaires partagent le même slot — même period que la primaire.
-        print_feast(&sf, entry.liturgical_period(), "    ");
-        if let Some(ref p) = provider {
-            print_label(p.get(sf.feast_id, args.year), "    ");
+        for &registry_index in &indices[..usize::from(count)] {
+            out.push(Celebration {
+                primary: false,
+                registry_index,
+                feast: read_feast(kald, registry_index)?,
+            });
         }
     }
+    Ok(entry)
+}
 
+fn keep(role: Role, celebration: &Celebration) -> bool {
+    match role {
+        Role::All => true,
+        Role::Primary => celebration.primary,
+        Role::Secondary => !celebration.primary,
+    }
+}
+
+// ── Rendu ─────────────────────────────────────────────────────────────────────
+
+fn name<T: std::fmt::Debug, E>(value: Result<T, E>) -> String {
+    value.map_or_else(|_| "invalide".to_owned(), |v| format!("{v:?}"))
+}
+
+fn label<'a>(
+    provider: Option<&LitsProvider<'a>>,
+    celebration: &Celebration,
+    year: u16,
+) -> Option<LitsEntry<'a>> {
+    provider?.get(celebration.feast.feast_id, year)
+}
+
+/// Libellé exigé par les formats destinés aux scripts.
+fn required_label<'a>(
+    provider: Option<&LitsProvider<'a>>,
+    celebration: &Celebration,
+    year: u16,
+) -> Result<Option<LitsEntry<'a>>, Failure> {
+    let entry = label(provider, celebration, year);
+    if provider.is_some() && entry.is_none() {
+        return Err(Failure::Runtime(format!(
+            "libellé absent du .lits pour {:#06x} en {year}",
+            celebration.feast.feast_id
+        )));
+    }
+    Ok(entry)
+}
+
+/// Une cellule ne contient ni tabulation ni saut de ligne.
+fn cell(text: &str) -> String {
+    text.replace(['\t', '\n', '\r'], " ")
+}
+
+const TSV_HEADER: &str = "date\trole\tlabel\tannotation\tprecedence\tnature\tcolor\tperiod\tweek\n";
+
+/// Données communes aux lignes d'un même emplacement.
+struct Slot {
+    year: u16,
+    date: Option<Date>,
+    entry: TimelineEntry,
+}
+
+/// Ajoute les lignes `tsv` ou `labels` d'un emplacement.
+fn push_rows(
+    out: &mut String,
+    view: View,
+    provider: Option<&LitsProvider<'_>>,
+    slot: &Slot,
+    celebrations: &[Celebration],
+) -> Result<(), Failure> {
+    let Slot { year, date, entry } = *slot;
+    let date = date.map_or_else(String::new, |d| d.to_string());
+    for c in celebrations.iter().filter(|c| keep(view.role, c)) {
+        let text = required_label(provider, c, year)?;
+        if view.format == Format::Labels {
+            if let Some(text) = text {
+                let _ = writeln!(out, "{}", cell(text.label));
+            }
+            continue;
+        }
+        let _ = writeln!(
+            out,
+            "{date}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            if c.primary { "primary" } else { "secondary" },
+            text.as_ref().map_or_else(String::new, |t| cell(t.label)),
+            text.as_ref()
+                .and_then(|t| t.annotation)
+                .map_or_else(String::new, cell),
+            name(c.feast.precedence()),
+            name(c.feast.nature()),
+            name(c.feast.color()),
+            name(entry.liturgical_period()),
+            entry.liturgical_week,
+        );
+    }
     Ok(())
 }
 
-// ── Helpers d'affichage ───────────────────────────────────────────────────────
+fn run_day(args: &DayArgs) -> Result<String, Failure> {
+    if args.raw && args.view.format != Format::Text {
+        return Err(Failure::Usage(
+            "--raw n'est disponible qu'avec --format text".to_owned(),
+        ));
+    }
+    let (year, doy) = match (args.date, args.year, args.doy) {
+        (Some(date), None, None) => (date.year, date.doy()),
+        (None, Some(year), Some(doy)) => (year, doy),
+        _ => {
+            return Err(Failure::Usage(
+                "indiquez une date, ou --year avec --doy".to_owned(),
+            ));
+        }
+    };
+    let selection = select(&args.source, args.view)?;
+    let loaded = load(&selection)?;
+    loaded.check_year(year)?;
+    let provider = loaded.provider()?;
 
-/// Affiche les champs d'un `FeastEntry` avec le préfixe d'indentation donné.
-///
-/// v6 : `period` est fourni par l'appelant depuis `TimelineEntry.liturgical_period()`
-/// — `FeastEntry` ne porte plus cette donnée.
-fn print_feast(
-    fe: &FeastEntry,
-    period: Result<LiturgicalPeriod, impl std::fmt::Debug>,
-    indent: &str,
-) {
-    println!("{indent}feast_id       : {:#06x}", fe.feast_id);
-    println!("{indent}flags          : {:#06x}", fe.flags);
-    println!(
-        "{indent}precedence     : {}",
-        fmt_precedence(fe.precedence())
-    );
-    println!("{indent}color          : {}", fmt_color(fe.color()));
-    println!("{indent}period         : {}", fmt_period(period));
-    println!("{indent}nature         : {}", fmt_nature(fe.nature()));
-    println!("{indent}has_vigil_mass : {}", fe.has_vigil_mass());
-}
+    let mut celebrations = Vec::new();
+    let entry = read_slot(&loaded.kald, year, doy, &mut celebrations)?;
+    let date = Date::from_position(year, doy);
 
-/// Affiche le label et l'annotation d'une entrée `.lits`.
-fn print_label(entry: Option<LitsEntry<'_>>, indent: &str) {
-    if let Some(e) = entry {
-        println!("{indent}label          : {}", e.label);
-        if let Some(ann) = e.annotation {
-            println!("{indent}annotation     : {}", ann);
+    let mut out = String::new();
+    if args.view.format != Format::Text {
+        if args.view.format == Format::Tsv {
+            out.push_str(TSV_HEADER);
+        }
+        push_rows(
+            &mut out,
+            args.view,
+            provider.as_ref(),
+            &Slot { year, date, entry },
+            &celebrations,
+        )?;
+        return Ok(out);
+    }
+
+    match date {
+        Some(date) => {
+            let _ = writeln!(
+                out,
+                "{date} · {} · semaine {}",
+                name(entry.liturgical_period()),
+                entry.liturgical_week
+            );
+        }
+        None => {
+            let _ = writeln!(
+                out,
+                "year={year} doy={doy} · padding : pas de 29 février en {year}, aucune date civile"
+            );
+            if !celebrations.is_empty() {
+                out.push_str("ANOMALIE : des données occupent cet emplacement de remplissage\n");
+            }
         }
     }
+
+    let mut shown = 0;
+    for c in celebrations.iter().filter(|c| keep(args.view.role, c)) {
+        shown += 1;
+        let role = if c.primary {
+            "principale"
+        } else {
+            "secondaire"
+        };
+        let _ = writeln!(out, "\n{role}");
+        if provider.is_some() {
+            match label(provider.as_ref(), c, year) {
+                Some(text) => {
+                    let _ = writeln!(out, "  libellé    : {}", text.label);
+                    if let Some(annotation) = text.annotation {
+                        let _ = writeln!(out, "  annotation : {annotation}");
+                    }
+                }
+                None => out.push_str("  libellé    : (libellé absent)\n"),
+            }
+        }
+        let _ = writeln!(out, "  nature     : {}", name(c.feast.nature()));
+        let _ = writeln!(out, "  rang       : {}", name(c.feast.precedence()));
+        let _ = writeln!(out, "  couleur    : {}", name(c.feast.color()));
+        if c.feast.has_vigil_mass() {
+            out.push_str("  messe de la veille : oui\n");
+        }
+    }
+    if shown == 0 && date.is_some() {
+        out.push_str(if celebrations.is_empty() {
+            "\naucune célébration\n"
+        } else {
+            "\naucune célébration pour ce filtre\n"
+        });
+    }
+    if entry.has_vesperae_i() {
+        out.push_str("\nsoir : premières vêpres du lendemain\n");
+    }
+    if entry.has_vigilia() {
+        out.push_str("\nsoir : vigile du lendemain\n");
+    }
+
+    if args.raw {
+        let _ = writeln!(
+            out,
+            "\nbrut\n  build_id={}\n  year={year} doy={doy}\n  primary_index={} \
+             secondary_offset={} secondary_count={} occurrence_flags={:#04x} liturgical_week={}",
+            artifacts::format_build_id(artifacts::build_id_of(&loaded.header)),
+            entry.primary_index,
+            entry.secondary_offset,
+            entry.secondary_count,
+            entry.occurrence_flags,
+            entry.liturgical_week,
+        );
+        for c in celebrations.iter().filter(|c| keep(args.view.role, c)) {
+            let _ = writeln!(
+                out,
+                "  registry_index={} feast_id={:#06x} flags={:#06x}",
+                c.registry_index, c.feast.feast_id, c.feast.flags
+            );
+        }
+    }
+    Ok(out)
 }
 
-fn fmt_precedence(r: Result<Precedence, impl std::fmt::Debug>) -> String {
-    match r {
-        Ok(p) => format!("{:?} ({})", p, p as u8),
-        Err(e) => format!("invalide ({e:?})"),
+fn run_list(args: &ListArgs) -> Result<String, Failure> {
+    let (from, to) = match (args.year, args.from, args.to) {
+        (Some(year), None, None) => (
+            Date {
+                year,
+                month: 1,
+                day: 1,
+            },
+            Date {
+                year,
+                month: 12,
+                day: 31,
+            },
+        ),
+        (None, Some(from), Some(to)) => (from, to),
+        _ => {
+            return Err(Failure::Usage(
+                "indiquez une année, ou --from avec --to".to_owned(),
+            ));
+        }
+    };
+    if from > to {
+        return Err(Failure::Usage(format!(
+            "période inversée : {from} est après {to}"
+        )));
     }
-}
-fn fmt_color(r: Result<Color, impl std::fmt::Debug>) -> String {
-    match r {
-        Ok(c) => format!("{:?} ({})", c, c as u8),
-        Err(e) => format!("invalide ({e:?})"),
-    }
-}
-fn fmt_period(r: Result<LiturgicalPeriod, impl std::fmt::Debug>) -> String {
-    match r {
-        Ok(p) => format!("{:?} ({})", p, p as u8),
-        Err(e) => format!("invalide ({e:?})"),
-    }
-}
-fn fmt_nature(r: Result<Nature, impl std::fmt::Debug>) -> String {
-    match r {
-        Ok(n) => format!("{:?} ({})", n, n as u8),
-        Err(e) => format!("invalide ({e:?})"),
-    }
-}
+    let selection = select(&args.source, args.view)?;
+    let loaded = load(&selection)?;
+    // Les deux bornes sont contrôlées avant toute sortie : aucune troncature.
+    loaded.check_year(from.year)?;
+    loaded.check_year(to.year)?;
+    let provider = loaded.provider()?;
 
-fn fmt_lits_error(e: LitsError) -> String {
-    match e {
-        LitsError::BufferTooShort => "LitsError: buffer trop court".to_owned(),
-        LitsError::InvalidMagic => "LitsError: magic invalide".to_owned(),
-        LitsError::UnsupportedVersion(v) => format!("LitsError: version {v} non supportée"),
-        LitsError::CorruptLayout => "LitsError: layout corrompu".to_owned(),
+    let mut out = String::new();
+    if args.view.format == Format::Tsv {
+        out.push_str(TSV_HEADER);
     }
-}
-
-fn hex8(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    let mut celebrations = Vec::new();
+    for year in from.year..=to.year {
+        for doy in 0..=365 {
+            let Some(date) = Date::from_position(year, doy) else {
+                continue;
+            };
+            if date < from || date > to {
+                continue;
+            }
+            let entry = read_slot(&loaded.kald, year, doy, &mut celebrations)?;
+            if args.view.format != Format::Text {
+                let date = Some(date);
+                push_rows(
+                    &mut out,
+                    args.view,
+                    provider.as_ref(),
+                    &Slot { year, date, entry },
+                    &celebrations,
+                )?;
+                continue;
+            }
+            for c in celebrations.iter().filter(|c| keep(args.view.role, c)) {
+                let text = match (&provider, label(provider.as_ref(), c, year)) {
+                    (_, Some(text)) => text.label.to_owned(),
+                    (Some(_), None) => "(libellé absent)".to_owned(),
+                    (None, None) => format!("[{:#06x}]", c.feast.feast_id),
+                };
+                let _ = writeln!(
+                    out,
+                    "{date}  {}  {text}  ({}, {})",
+                    if c.primary {
+                        "principale"
+                    } else {
+                        "secondaire"
+                    },
+                    name(c.feast.nature()),
+                    name(c.feast.color()),
+                );
+            }
+        }
+    }
+    Ok(out)
 }

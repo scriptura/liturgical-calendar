@@ -229,13 +229,19 @@ fn batch_shares_one_global_feast_table_across_targets() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn target_is_required() {
-    let sb = Sandbox::new("no_target");
-    let output = sb.run(&[]);
+fn target_defaults_to_generale_only() {
+    let sb = Sandbox::new("default_target");
+    sb.conference("aa", "sanctus_aa", 5);
+    sb.run_ok(&[]);
 
-    assert_eq!(output.status.code(), Some(2));
-    assert!(stderr(&output).contains("--target"), "{}", stderr(&output));
-    assert!(snapshot(&sb.out).is_empty());
+    assert_eq!(
+        keys(&snapshot(&sb.out)),
+        [
+            "romanus_generale.kald",
+            "romanus_generale_fr_FR.lits",
+            "romanus_generale_la.lits",
+        ]
+    );
 }
 
 #[test]
@@ -252,7 +258,7 @@ fn single_unknown_target_fails() {
     let sb = Sandbox::new("unknown_target");
     let output = sb.run(&["--target", "conferentiarum/zz"]);
 
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(2));
     let err = stderr(&output);
     assert!(err.contains("cible introuvable"), "{err}");
     assert!(err.contains("conferentiarum/zz"), "{err}");
@@ -277,7 +283,7 @@ fn invalid_and_duplicate_targets_reject_the_whole_invocation() {
         "dioecesana/Bad Slug",
     ]);
 
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(2));
     let err = stderr(&output);
     assert!(err.contains("cible invalide « universale »"), "{err}");
     assert!(err.contains("cible invalide « nationalia/fr »"), "{err}");

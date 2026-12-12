@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-12 04:33:11
+**Généré le:** 2026-12-12 09:45:06
 
 ## Racine du Workspace
 
@@ -28,6 +28,7 @@
 │   │   │   │   └── tests
 │   │   │   │       └── lot3d
 │   │   │   │           └── p2.rs
+│   │   │   ├── artifacts.rs
 │   │   │   ├── canonicalization.rs
 │   │   │   ├── composition.rs
 │   │   │   ├── effective.rs
@@ -67,6 +68,7 @@
 │   │   │   │               ├── in_epiphania_domini.yaml
 │   │   │   │               ├── sacratissimi_cordis_iesu.yaml
 │   │   │   │               └── sanctissimi_corporis_et_sanguinis_christi.yaml
+│   │   │   ├── cli_emit.rs
 │   │   │   ├── cli_lot0.rs
 │   │   │   ├── cli_lot5.rs
 │   │   │   ├── composition_lot1.rs
@@ -97,7 +99,7 @@
 ├── README.md
 └── rust-toolchain.toml
 
-25 directories, 66 files
+25 directories, 68 files
 ```
 
 ## Documentation du projet
@@ -165,8 +167,8 @@
 │   ├── Notitiae-597-NS-005-2020-pp-248-249-transfert-from-june-24-to-june-23-2022.pdf
 │   ├── Notitiae-597-NS-005-2020.pdf
 │   ├── Table-des-preseances-des-jours-liturgiques.md
-│   ├── latin_missal2002.pdf
-│   └── olidays-were-modified-after-1969.md
+│   ├── hollidays-were-modified-after-1969.md
+│   └── latin_missal2002.pdf
 └── specifications
     ├── architecture-document-liturgical-compilation-pipeline-(AOT).md
     ├── domain-model-arbitrations-v0.7.md

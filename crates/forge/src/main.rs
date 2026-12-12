@@ -2,41 +2,90 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use liturgical_calendar_forge::{
-    FeastIdTable, ForgeError, build_effective_registry, compile_effective_with_i18n,
-    composition::SourceId, sync_feast_registry_lock, variant_lock::VariantRegistryLock,
+    FeastIdTable, ForgeError,
+    artifacts::{self, BuildId},
+    build_effective_registry, compile_effective_with_i18n,
+    composition::{CompositionError, SourceId},
+    sync_feast_registry_lock,
+    variant_lock::VariantRegistryLock,
 };
 
 // ── Arguments CLI ─────────────────────────────────────────────────────────────
+
+const HELP_EXAMPLES: &str = "\
+Exemples :
+  kal-forge                                   calendrier général (.kald + .lits)
+  kal-forge -t conferentiarum/galliae         cette conférence seule
+  kal-forge -t generale -t dioecesana/sancti_stephani
+  kal-forge --emit lits                       libellés seuls, à côté d'un .kald compatible
+
+Les chemins relatifs partent du répertoire courant. La commande met à jour
+feast_registry.lock et variant_registry.lock dans <CORPUS>/<RITE>/.
+
+--emit kald|lits compile intégralement et ne limite que la publication. Une
+publication qui laisserait un couple .kald / .lits incompatible est refusée ;
+aucun fichier n'est supprimé.
+
+Codes de retour : 0 succès ; 1 échec d'exécution, de compilation ou d'accès ;
+2 invocation ou sélection invalide.";
 
 #[derive(Parser, Debug)]
 #[command(
     name = "kal-forge",
     version,
-    about = "Compile des propres liturgiques explicites → .kald + .lits (un par locale)"
+    about = "Compile des propres liturgiques en artefacts .kald et .lits (un par langue)",
+    after_help = HELP_EXAMPLES
 )]
 struct Args {
     /// Rite à compiler.
     #[arg(short, long, default_value = "romanus")]
     rite: String,
 
-    /// Propre racine à compiler (répétable, obligatoire) : `generale`,
-    /// `conferentiarum/<slug>`, `dioecesana/<slug>` ou `alia/<slug>`.
-    /// Aucune cible n'est déduite : seules les cibles listées sont compilées.
-    #[arg(short, long = "target", required = true, value_name = "SOURCE_ID")]
+    /// Propre à compiler, répétable : `generale`, `conferentiarum/<slug>`,
+    /// `dioecesana/<slug>` ou `alia/<slug>`. Seules les cibles indiquées sont
+    /// compilées ; sans cette option : `generale`.
+    #[arg(
+        short,
+        long = "target",
+        default_value = SourceId::GENERALE,
+        value_name = "CIBLE"
+    )]
     targets: Vec<String>,
 
     /// Racine du corpus YAML.
-    #[arg(short, long, default_value = "./corpus")]
+    #[arg(short, long, default_value = "./corpus", value_name = "DIR")]
     corpus: PathBuf,
 
-    /// Répertoire de sortie des artefacts.
-    #[arg(short, long, default_value = "./artifacts")]
+    /// Répertoire de sortie des artefacts (créé au besoin).
+    #[arg(short, long, default_value = "./artifacts", value_name = "DIR")]
     out: PathBuf,
+
+    /// Artefacts à publier.
+    #[arg(long, value_enum, default_value_t = Emit::All)]
+    emit: Emit,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum Emit {
+    /// Le `.kald` et les `.lits`.
+    All,
+    /// Le `.kald` seul.
+    Kald,
+    /// Les `.lits` seuls (exige un `.kald` compatible).
+    Lits,
 }
 
 // ── Point d'entrée ────────────────────────────────────────────────────────────
+
+/// Échec de l'invocation entière : aucune cible n'est compilée.
+enum CliError {
+    /// Arguments ou sélection invalides (code 2).
+    Usage(Vec<String>),
+    /// Accès ou exécution (code 1).
+    Runtime(String),
+}
 
 fn main() {
     let args = Args::parse();
@@ -51,7 +100,13 @@ fn main() {
             );
             std::process::exit(1);
         }
-        Err(msg) => {
+        Err(CliError::Usage(errors)) => {
+            for msg in errors {
+                eprintln!("[kal-forge] erreur : {msg}");
+            }
+            std::process::exit(2);
+        }
+        Err(CliError::Runtime(msg)) => {
             eprintln!("[kal-forge] erreur : {msg}");
             std::process::exit(1);
         }
@@ -59,36 +114,34 @@ fn main() {
 }
 
 /// Retourne les clés de cible en échec (vide si tout a réussi).
-///
-/// `Err` : échec de l'invocation entière (sélection invalide, scan global
-/// d'identités, lock illisible) — aucune cible n'est alors compilée.
-fn run(args: &Args) -> Result<Vec<String>, String> {
+fn run(args: &Args) -> Result<Vec<String>, CliError> {
+    // ── Sélection : validation complète avant tout effet de bord ─────────────
+    let targets = select_targets(args)?;
     let rite_root = args.corpus.join(&args.rite);
 
-    // ── Sélection : validation complète avant tout effet de bord ─────────────
-    let targets = select_targets(&rite_root, &args.targets)?;
-
     std::fs::create_dir_all(&args.out)
-        .map_err(|e| format!("création de {} : {e}", args.out.display()))?;
+        .map_err(|e| CliError::Runtime(format!("création de {} : {e}", args.out.display())))?;
 
     // ── État global, chargé une fois et partagé entre les cibles ─────────────
     // FeastID : table globale du rite (scan d'identités de toutes les sources,
     // synchronisation et persistance de `feast_registry.lock`).
     let feast_lock_path = rite_root.join("feast_registry.lock");
     let table = sync_feast_registry_lock(&rite_root, &feast_lock_path)
-        .map_err(|e| format!("table globale des FeastID : {e}"))?;
+        .map_err(|e| CliError::Runtime(format!("table globale des FeastID : {e}")))?;
 
     let variant_lock_path = rite_root.join("variant_registry.lock");
     let mut variant_lock = VariantRegistryLock::load(&variant_lock_path)
-        .map_err(|e| format!("variant_registry.lock : {e}"))?;
+        .map_err(|e| CliError::Runtime(format!("variant_registry.lock : {e}")))?;
 
     // ── Compilation : ordre trié, une erreur contextualisée par cible ────────
     let mut failed = Vec::new();
     for target in &targets {
         let key = format!("{}/{}", args.rite, target.as_str());
         let ctx = Shared {
+            rite: &args.rite,
             rite_root: &rite_root,
             out: &args.out,
+            emit: args.emit,
             table: &table,
         };
         if let Err(e) = compile_target(&ctx, &mut variant_lock, &variant_lock_path, target, &key) {
@@ -99,27 +152,78 @@ fn run(args: &Args) -> Result<Vec<String>, String> {
     Ok(failed)
 }
 
+/// `true` si `path` est un répertoire. Une erreur d'accès n'est pas une absence.
+fn is_directory(path: &Path) -> Result<bool, CliError> {
+    match std::fs::metadata(path) {
+        Ok(meta) => Ok(meta.is_dir()),
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(CliError::Runtime(format!(
+            "accès à {} : {e}",
+            path.display()
+        ))),
+    }
+}
+
 /// Parse, valide et ordonne les cibles. Toutes les erreurs de sélection sont
 /// rapportées ensemble ; une seule suffit à rejeter l'invocation.
-fn select_targets(rite_root: &Path, raw_targets: &[String]) -> Result<Vec<SourceId>, String> {
+fn select_targets(args: &Args) -> Result<Vec<SourceId>, CliError> {
     let mut seen = BTreeSet::new();
     let mut errors = Vec::new();
 
-    for raw in raw_targets {
+    let rite_ok = artifacts::is_valid_rite(&args.rite);
+    if !rite_ok {
+        errors.push(format!("nom de rite invalide : « {} »", args.rite));
+    }
+
+    for raw in &args.targets {
         match SourceId::parse(raw) {
-            Err(e) => errors.push(format!("cible invalide « {raw} » : {e}")),
-            Ok(id) if !seen.insert(id.clone()) => {
-                errors.push(format!("cible dupliquée : {}", id.as_str()));
+            Err(e) => {
+                let reason = match e {
+                    CompositionError::InvalidSourceId { reason, .. } => reason.to_owned(),
+                    other => other.to_string(),
+                };
+                // Le motif « forme attendue » énumère déjà les formes admises.
+                let hint = if reason.starts_with("forme attendue") {
+                    ""
+                } else {
+                    " (formes admises : generale, conferentiarum/<slug>, \
+                     dioecesana/<slug>, alia/<slug>)"
+                };
+                errors.push(format!("cible invalide « {raw} » : {reason}{hint}"));
             }
             Ok(id) => {
-                let dir = rite_root.join(id.as_str());
-                if !dir.is_dir() {
-                    errors.push(format!(
-                        "cible introuvable : {} ({})",
-                        id.as_str(),
-                        dir.display()
-                    ));
+                if !seen.insert(id.clone()) {
+                    errors.push(format!("cible dupliquée : {}", id.as_str()));
                 }
+            }
+        }
+    }
+
+    let rite_root = args.corpus.join(&args.rite);
+    if !is_directory(&args.corpus)? {
+        errors.push(format!("corpus introuvable : {}", args.corpus.display()));
+    } else if rite_ok && !is_directory(&rite_root)? {
+        errors.push(format!(
+            "rite introuvable : {} ({})",
+            args.rite,
+            rite_root.display()
+        ));
+    } else if rite_ok {
+        for id in &seen {
+            let dir = rite_root.join(id.as_str());
+            if !is_directory(&dir)? {
+                errors.push(format!(
+                    "cible introuvable : {} ({})",
+                    id.as_str(),
+                    dir.display()
+                ));
             }
         }
     }
@@ -128,14 +232,42 @@ fn select_targets(rite_root: &Path, raw_targets: &[String]) -> Result<Vec<Source
         // BTreeSet : ordre de traitement déterministe, indépendant de la ligne de commande.
         Ok(seen.into_iter().collect())
     } else {
-        Err(errors.join("\n[kal-forge] erreur : "))
+        Err(CliError::Usage(errors))
+    }
+}
+
+/// Échec propre à une cible : les autres sont compilées.
+enum TargetError {
+    Forge(ForgeError),
+    /// Publication refusée : elle rendrait un couple `.kald` / `.lits` incohérent.
+    Refused(Vec<String>),
+}
+
+impl From<ForgeError> for TargetError {
+    fn from(e: ForgeError) -> Self {
+        TargetError::Forge(e)
+    }
+}
+
+impl std::fmt::Display for TargetError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TargetError::Forge(e) => write!(f, "{e}"),
+            TargetError::Refused(reasons) => write!(
+                f,
+                "publication refusée, aucun fichier modifié\n  - {}",
+                reasons.join("\n  - ")
+            ),
+        }
     }
 }
 
 /// Entrées partagées entre cibles (lecture seule).
 struct Shared<'a> {
+    rite: &'a str,
     rite_root: &'a Path,
     out: &'a Path,
+    emit: Emit,
     table: &'a FeastIdTable,
 }
 
@@ -145,7 +277,7 @@ fn compile_target(
     variant_lock_path: &Path,
     target: &SourceId,
     key: &str,
-) -> Result<(), ForgeError> {
+) -> Result<(), TargetError> {
     // ── variant_id : allocateur existant, réservation persistée ──────────────
     let known = variant_lock.get(key).is_some();
     let variant_id = variant_lock.allocate(key)?;
@@ -161,8 +293,8 @@ fn compile_target(
     drop(registry);
 
     // ── Compilation dans un staging propre à la cible ────────────────────────
-    let flat_name = key.replace('/', "_");
-    let staging = Staging::create(ctx.out, &flat_name).map_err(ForgeError::Io)?;
+    let stem = artifacts::artifact_stem(ctx.rite, target);
+    let staging = Staging::create(ctx.out, &stem).map_err(ForgeError::Io)?;
     let staged_kald = staging.path.join("target.kald");
 
     let checksum = compile_effective_with_i18n(
@@ -173,10 +305,17 @@ fn compile_target(
         variant_id,
         &staging.path,
     )?;
-    let build_id = u64::from_le_bytes(checksum[..8].try_into().unwrap());
-    eprintln!("[kal-forge]    build_id = {build_id:#018x}");
+    let mut build_id: BuildId = [0; 8];
+    build_id.copy_from_slice(&checksum[..8]);
+    eprintln!(
+        "[kal-forge]    build_id = {}",
+        artifacts::format_build_id(build_id)
+    );
 
-    publish(&staging.path, ctx.out, &flat_name)
+    let locales = staged_locales(&staging.path)?;
+    check_coherence(ctx, &stem, build_id, &locales)?;
+    publish(&staging.path, ctx.out, &stem, &locales, ctx.emit)?;
+    Ok(())
 }
 
 // ── Artefacts ─────────────────────────────────────────────────────────────────
@@ -214,11 +353,8 @@ impl Drop for Staging {
     }
 }
 
-/// Publie le contenu du staging dans `out` : `{locale}.lits` →
-/// `{flat_name}_{locale}.lits` (ordre alphabétique), puis `target.kald` →
-/// `{flat_name}.kald` en dernier. Seuls les fichiers produits pour cette cible
-/// sont énumérés ; `out` n'est pas lu.
-fn publish(staging: &Path, out: &Path, flat_name: &str) -> Result<(), ForgeError> {
+/// Locales des `.lits` produits dans le staging, triées.
+fn staged_locales(staging: &Path) -> Result<Vec<String>, ForgeError> {
     let mut locales = Vec::new();
     for entry in std::fs::read_dir(staging).map_err(ForgeError::Io)? {
         let path = entry.map_err(ForgeError::Io)?.path();
@@ -229,15 +365,123 @@ fn publish(staging: &Path, out: &Path, flat_name: &str) -> Result<(), ForgeError
         }
     }
     locales.sort();
+    Ok(locales)
+}
 
-    for locale in &locales {
-        let target = out.join(format!("{flat_name}_{locale}.lits"));
-        std::fs::rename(staging.join(format!("{locale}.lits")), &target).map_err(ForgeError::Io)?;
-        eprintln!("[kal-forge] ✓  {}", target.display());
+/// Vérifie, avant tout déplacement, que la publication ne laissera dans `out`
+/// aucun couple `.kald` / `.lits` de `build_id` différents pour cette cible.
+fn check_coherence(
+    ctx: &Shared<'_>,
+    stem: &str,
+    build_id: BuildId,
+    locales: &[String],
+) -> Result<(), TargetError> {
+    let kald = ctx.out.join(artifacts::kald_file_name(stem));
+    let lits: Vec<PathBuf> = locales
+        .iter()
+        .map(|l| ctx.out.join(artifacts::lits_file_name(stem, l)))
+        .collect();
+    let mut reasons = Vec::new();
+
+    // Une destination occupée par un répertoire interromprait la publication à mi-course.
+    let destinations = lits
+        .iter()
+        .filter(|_| ctx.emit != Emit::Kald)
+        .chain((ctx.emit != Emit::Lits).then_some(&kald));
+    for path in destinations {
+        if path.is_dir() {
+            reasons.push(format!("{} est un répertoire", path.display()));
+        }
     }
 
-    let kald = out.join(format!("{flat_name}.kald"));
-    std::fs::rename(staging.join("target.kald"), &kald).map_err(ForgeError::Io)?;
-    eprintln!("[kal-forge] ✓  {}", kald.display());
+    match ctx.emit {
+        // Le `.kald` en place doit accompagner les `.lits` à publier.
+        Emit::Lits => match std::fs::read(&kald) {
+            Ok(bytes) => match artifacts::validate_kald(&bytes) {
+                Ok(header) => mismatch(
+                    &kald,
+                    artifacts::build_id_of(&header),
+                    build_id,
+                    &mut reasons,
+                ),
+                Err(e) => reasons.push(format!("{} : {e}", kald.display())),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => reasons.push(format!(
+                "{} est absent : compilez d'abord avec --emit all",
+                kald.display()
+            )),
+            Err(e) => reasons.push(format!("lecture {} : {e}", kald.display())),
+        },
+        // Les `.lits` des locales produites restent en place : ils doivent convenir.
+        Emit::Kald => {
+            for path in &lits {
+                check_kept_lits(path, build_id, &mut reasons);
+            }
+        }
+        Emit::All => {}
+    }
+
+    // Locales qui ne sont plus produites : leurs fichiers restent à côté du nouveau `.kald`.
+    if ctx.emit != Emit::Lits {
+        let companions = artifacts::companion_lits(ctx.out, stem).map_err(ForgeError::Io)?;
+        for (locale, path) in &companions {
+            if !locales.contains(locale) {
+                check_kept_lits(path, build_id, &mut reasons);
+            }
+        }
+    }
+
+    if reasons.is_empty() {
+        Ok(())
+    } else {
+        Err(TargetError::Refused(reasons))
+    }
+}
+
+/// Contrôle d'un `.lits` conservé ; un fichier absent ne pose aucun problème.
+fn check_kept_lits(path: &Path, build_id: BuildId, reasons: &mut Vec<String>) {
+    match std::fs::read(path) {
+        Ok(bytes) => match artifacts::validate_lits(&bytes) {
+            Ok(found) => mismatch(path, found, build_id, reasons),
+            Err(e) => reasons.push(format!("{} : {e}", path.display())),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => reasons.push(format!("lecture {} : {e}", path.display())),
+    }
+}
+
+fn mismatch(path: &Path, found: BuildId, compiled: BuildId, reasons: &mut Vec<String>) {
+    if found != compiled {
+        reasons.push(format!(
+            "{} : build_id {}, compilation {}",
+            path.display(),
+            artifacts::format_build_id(found),
+            artifacts::format_build_id(compiled)
+        ));
+    }
+}
+
+/// Déplace du staging vers `out` les artefacts demandés : les `.lits` (ordre
+/// alphabétique), puis le `.kald` en dernier. La suite n'est pas atomique.
+fn publish(
+    staging: &Path,
+    out: &Path,
+    stem: &str,
+    locales: &[String],
+    emit: Emit,
+) -> Result<(), ForgeError> {
+    if emit != Emit::Kald {
+        for locale in locales {
+            let target = out.join(artifacts::lits_file_name(stem, locale));
+            std::fs::rename(staging.join(format!("{locale}.lits")), &target)
+                .map_err(ForgeError::Io)?;
+            eprintln!("[kal-forge] ✓  {}", target.display());
+        }
+    }
+    if emit != Emit::Lits {
+        let kald = out.join(artifacts::kald_file_name(stem));
+        std::fs::rename(staging.join("target.kald"), &kald).map_err(ForgeError::Io)?;
+        eprintln!("[kal-forge] ✓  {}", kald.display());
+    }
     Ok(())
 }
