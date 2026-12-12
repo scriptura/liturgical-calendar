@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-12 09:45:06
+**Généré le:** 2026-12-12 13:31:56
 
 ## Racine du Workspace
 
@@ -126,8 +126,7 @@
 ├── generate
 │   └── tree.md
 ├── guides
-│   ├── cmd-memento.md
-│   └── kal-forge-guide.md
+│   └── getting-started.md
 ├── notes
 │   ├── i18n-yaml.md
 │   ├── lits-layout-mutation.md
@@ -178,6 +177,6 @@
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-11 directories, 61 files
+11 directories, 60 files
 ```
 

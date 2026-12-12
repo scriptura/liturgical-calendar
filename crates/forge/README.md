@@ -17,34 +17,30 @@ La Forge dépend du Core pour les types binaires (`TimelineEntry`, `FeastEntry`)
 
 ## Binaires
 
-### `kal-forge` — compilation
+Les recettes pas à pas sont dans le [guide de prise en main](../../docs/guides/getting-started.md). Cette section décrit le contrat des deux binaires ; `--help` en donne la syntaxe exacte.
 
-```bash
-# Calendrier général du rite romain
-cargo run -p liturgical-calendar-forge --bin kal-forge -- --target generale
+### `kal-forge` — compilation et publication
 
-# Plusieurs propres en une invocation (--target est répétable)
-cargo run -p liturgical-calendar-forge --bin kal-forge -- \
-    --target conferentiarum/galliae --target dioecesana/sancti_stephani
-```
-
-| Court | Long       | Défaut        | Description                                      |
-| ----- | ---------- | ------------- | ------------------------------------------------ |
-| `-r`  | `--rite`   | `romanus`     | Rite à compiler                                  |
-| `-t`  | `--target` | _(requis)_    | Propre racine à compiler (`SourceId`), répétable |
-| `-c`  | `--corpus` | `./corpus`    | Racine du corpus YAML                            |
-| `-o`  | `--out`    | `./artifacts` | Répertoire de sortie                             |
+| Court | Long       | Défaut        | Description                                                      |
+| ----- | ---------- | ------------- | ---------------------------------------------------------------- |
+| `-r`  | `--rite`   | `romanus`     | Rite à compiler                                                  |
+| `-t`  | `--target` | `generale`    | Propre racine à compiler (`SourceId`), répétable                 |
+| `-c`  | `--corpus` | `./corpus`    | Racine du corpus YAML                                            |
+| `-o`  | `--out`    | `./artifacts` | Répertoire de sortie                                             |
+|       | `--emit`   | `all`         | Artefacts publiés : `all`, `kald` ou `lits`                      |
 
 Un `SourceId` est le chemin relatif du propre sous `corpus/<rite>/` : `generale`, `conferentiarum/<slug>`, `dioecesana/<slug>` ou `alia/<slug>`.
 
 Comportement :
 
-- **Aucune cible n'est déduite** : seules les cibles listées sont compilées. L'ordre de traitement est trié, indépendant de la ligne de commande.
+- **Sélection exacte** : sans `--target`, `generale` ; sinon, les seules cibles indiquées. L'ordre de traitement est trié, indépendant de la ligne de commande.
 - **Sélection validée avant tout effet** : une cible invalide, dupliquée ou introuvable rejette l'invocation entière, avec toutes les erreurs de sélection rapportées ensemble.
 - **État global chargé une fois** : la table des FeastID du rite est synchronisée et persistée dans `feast_registry.lock`, puis partagée entre les cibles.
-- **Échec isolé** : l'échec d'une cible n'interrompt pas les suivantes ; les cibles en échec sont listées et le code de retour est `1`.
-- **Publication après réussite** : chaque cible est construite dans un répertoire de travail propre sous `--out`, supprimé ensuite ; les `.lits`, puis le `.kald`, ne sont déplacés vers `--out` qu'une fois la compilation réussie.
+- **Échec isolé** : l'échec d'une cible n'interrompt pas les suivantes.
+- **Compilation complète** : `--emit` ne limite que la publication.
+- **Cohérence avant publication** : aucun fichier n'est déplacé si la publication devait laisser un `.kald` et un `.lits` de `build_id` différents ; rien n'est supprimé. Le déplacement de plusieurs fichiers n'est pas atomique.
 - **Journal sur `stderr`** : `variant_id` de la cible, nombre de célébrations effectives, `build_id`, avertissements i18n, fichiers publiés.
+- **Codes de retour** : `0` succès ; `1` échec d'exécution, de compilation ou d'accès ; `2` invocation ou sélection invalide.
 
 Nommage : `<rite>/<SourceId>` aplati avec `_` ; une locale s'ajoute en suffixe du `.lits`.
 
@@ -53,56 +49,23 @@ Nommage : `<rite>/<SourceId>` aplati avec `_` ; une locale s'ajoute en suffixe d
 | `romanus/generale`               | `romanus_generale.kald`               | `romanus_generale_la.lits`, `…_fr_FR.lits`, …       |
 | `romanus/conferentiarum/galliae` | `romanus_conferentiarum_galliae.kald` | `romanus_conferentiarum_galliae_la.lits`, …         |
 
-Les `.lits` d'une cible portent le `build_id` de son `.kald` (les 8 premiers octets du SHA-256) ; la Forge le vérifie après écriture.
+Les `.lits` d'une cible portent le `build_id` de son `.kald` (les 8 premiers octets du SHA-256). Il atteste leur compatibilité, pas l'actualité de leurs libellés vis-à-vis du corpus.
 
-### `kal-read` — inspection
+### `kal-read` — consultation et inspection
 
-Lit une journée dans un `.kald` (et ses libellés dans un `.lits` facultatif) pour contrôler un artefact.
-
-```bash
-cargo run -q -p liturgical-calendar-forge --bin kal-read -- \
-    --kald ./artifacts/romanus_generale.kald \
-    --lits ./artifacts/romanus_generale_la.lits \
-    --year 2026 --doy 354
+```text
+kal-read day  <AAAA-MM-JJ>
+kal-read day  --year <ANNÉE> --doy <0..365>
+kal-read list <ANNÉE>
+kal-read list --from <AAAA-MM-JJ> --to <AAAA-MM-JJ>
 ```
 
-```
-year=2026  doy=354
-  registry_index : 244
-  feast_id       : 0x3005
-  flags          : 0x1031
-  precedence     : SollemnitatesMaiores (1)
-  color          : Violaceus (3)
-  period         : TempusAdventus (1)
-  nature         : Dominica (2)
-  has_vigil_mass : false
-  liturgical_week: 4
-  secondary      : 0 entrée(s) (offset=0)
-  vesperae_i     : false
-  vigilia        : false
-  label          : Dominica IV Adventus
-  annotation     : *Rorate cæli*
-```
-
-`doy` est l'indice 0-based dans les 366 emplacements de l'année ; en année non bissextile, `doy = 59` est un emplacement de remplissage. Quand la journée porte des célébrations secondaires, elles sont listées à la suite :
-
-```bash
-… --year 2025 --doy 160
-```
-
-```
-  …
-  secondary      : 1 entrée(s) (offset=106)
-  …
-  label          : Beatæ Mariæ Virginis Ecclesiæ Matris
-
-  Célébrations secondaires :
-
-    [0] registry_index=108
-    feast_id       : 0x1044
-    …
-    label          : S. Ephræm, diaconi et Ecclesiæ doctoris
-```
+- **Sources** : par convention (`--rite`, `--target`, `--artifacts`, `--lang`, `--no-labels`) ou par fichiers explicites (`--kald`, `--lits`) ; les deux modes sont exclusifs.
+- **Affichage** : `--role all|primary|secondary`, `--format text|tsv|labels` ; `--raw` sur `day`.
+- **`doy`** : position 0-based dans les 366 emplacements de l'année ; en année non bissextile, `59` est un remplissage.
+- **Contrôles** : SHA-256 du `.kald`, structure et `build_id` du `.lits`, avant toute lecture.
+- **Couverture** : lue dans l'en-tête du `.kald` ; une demande partiellement hors plage est refusée en entier.
+- **Codes de retour** : `0` succès ; `1` artefact absent, illisible ou incohérent ; `2` demande invalide.
 
 ## Pipeline de compilation
 
@@ -287,7 +250,7 @@ fn main() -> Result<(), ForgeError> {
 cargo test -p liturgical-calendar-forge
 ```
 
-Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la plage complète 1969–2399 (`full_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
+Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`, `cli_emit`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la plage complète 1969–2399 (`full_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
 
 ## Dépendances
 

@@ -38,7 +38,7 @@ corpus YAML ──► Forge (compilation AOT) ──► .kald + .lits ──► 
 | Chemin | Rôle |
 |---|---|
 | [`crates/core`](crates/core) — `liturgical-calendar-core` | Runtime : lecture `.kald` / `.lits`, API FFI C. |
-| [`crates/forge`](crates/forge) — `liturgical-calendar-forge` | Compilateur corpus → artefacts. Binaires `kal-forge` (compilation) et `kal-read` (inspection d'une journée). |
+| [`crates/forge`](crates/forge) — `liturgical-calendar-forge` | Compilateur corpus → artefacts. Binaires `kal-forge` (compilation) et `kal-read` (consultation). |
 | [`crates/liturgical-calendar`](crates/liturgical-calendar) — `liturgical-calendar` | Façade Rust : réexporte la surface du Core pour les intégrateurs. |
 | [`bindings/wasm`](bindings/wasm), [`bindings/flutter`](bindings/flutter) | Ponts WebAssembly et Flutter/Dart au-dessus du Core. |
 | [`corpus/`](corpus) | Source de vérité liturgique (YAML), par rite. |
@@ -80,6 +80,8 @@ La Timeline couvre 431 années × 366 emplacements ; `doy` est l'indice 0-based 
 
 ## Démarrage
 
+Le [guide de prise en main](docs/guides/getting-started.md) détaille l'installation, la compilation et la consultation, recette par recette.
+
 ### Prérequis
 
 - Une toolchain Rust installée via `rustup` ; la version requise est épinglée par `rust-toolchain.toml` et installée automatiquement.
@@ -87,18 +89,16 @@ La Timeline couvre 431 années × 366 emplacements ; `doy` est l'indice 0-based 
 
 ### Compiler un propre
 
-La cible est toujours explicite et répétable (`-t` / `--target`) ; aucune n'est déduite.
-
 ```bash
-# Calendrier général du rite romain
-cargo run -p liturgical-calendar-forge --bin kal-forge -- -t generale
+# Calendrier général du rite romain (cible par défaut)
+cargo run -p liturgical-calendar-forge --bin kal-forge
 
-# Plusieurs cibles en une invocation
+# Plusieurs cibles en une invocation (-t / --target est répétable)
 cargo run -p liturgical-calendar-forge --bin kal-forge -- \
     -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
 ```
 
-Options : `-r/--rite` (défaut `romanus`), `-c/--corpus` (défaut `./corpus`), `-o/--out` (défaut `./artifacts`). Voir `kal-forge --help`.
+Sans `-t`, seule `generale` est compilée ; sinon, exactement les cibles indiquées.
 
 Sortie dans `./artifacts/` (ignorée par Git), nommée `<rite>_<cible aplatie>` :
 
@@ -109,32 +109,24 @@ romanus_conferentiarum_galliae.kald          (+ un .lits par langue)
 romanus_dioecesana_sancti_stephani.kald      (+ un .lits par langue)
 ```
 
-### Lire une journée
+### Consulter le calendrier
 
 ```bash
-cargo run -q -p liturgical-calendar-forge --bin kal-read -- \
-    --kald ./artifacts/romanus_generale.kald \
-    --lits ./artifacts/romanus_generale_la.lits \
-    --year 2026 --doy 354
+cargo run -q -p liturgical-calendar-forge --bin kal-read -- day 2026-12-20
 ```
 
 ```
-year=2026  doy=354
-  registry_index : 244
-  feast_id       : 0x3005
-  flags          : 0x1031
-  precedence     : SollemnitatesMaiores (1)
-  color          : Violaceus (3)
-  period         : TempusAdventus (1)
-  nature         : Dominica (2)
-  has_vigil_mass : false
-  liturgical_week: 4
-  secondary      : 0 entrée(s) (offset=0)
-  vesperae_i     : false
-  vigilia        : false
-  label          : Dominica IV Adventus
-  annotation     : *Rorate cæli*
+2026-12-20 · TempusAdventus · semaine 4
+
+principale
+  libellé    : Dominica IV Adventus
+  annotation : *Rorate cæli*
+  nature     : Dominica
+  rang       : SollemnitatesMaiores
+  couleur    : Violaceus
 ```
+
+`kal-read list 2026` liste les célébrations d'une année.
 
 ### Intégrer le runtime
 
@@ -159,11 +151,12 @@ rc = kal_read_feast(kald_data, kald_len, entry.primary_index, &feast);
 
 ## Documentation
 
+- [`docs/guides/getting-started.md`](docs/guides/getting-started.md) — prise en main de la ligne de commande.
 - [`docs/contracts/liturgical-scheme.md`](docs/contracts/liturgical-scheme.md) — contrat de données YAML de la Forge (composition, célébrations, i18n).
 - [`docs/architecture/adr`](docs/architecture/adr) — décisions d'architecture.
 - [`docs/specifications`](docs/specifications) — spécifications et notes de conception.
 
-Pour la ligne de commande, `kal-forge --help` fait foi ; un guide dédié sera publié séparément.
+Pour la syntaxe exacte de la ligne de commande, `kal-forge --help` et `kal-read --help` font foi.
 
 ## Couverture temporelle
 
