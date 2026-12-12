@@ -109,7 +109,7 @@ impl Rite {
     }
 }
 
-const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: tempus_paschale\n";
+const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n";
 
 /// `prec` en précédence YAML (interne + 1).
 fn fixed(category: u8, class: &str, month: u8, day: u8, prec: u8, nature: &str) -> String {

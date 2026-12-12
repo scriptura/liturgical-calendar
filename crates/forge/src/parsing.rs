@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 
 use crate::error::{ForgeError, ParseError, RegistryError};
 use crate::registry::{
-    Color, LiturgicalClass, LiturgicalPeriod, MobileAnchor, Nature, SundayOrdinal, Temporality,
-    TransferAnchor, TransferDef, TransferTarget,
+    Color, LiturgicalClass, MobileAnchor, Nature, SundayOrdinal, Temporality, TransferAnchor,
+    TransferDef, TransferTarget,
 };
 
 // ---------------------------------------------------------------------------
@@ -156,23 +156,6 @@ fn parse_color(s: &str) -> Result<Color, RegistryError> {
         "rosaceus" => Ok(Color::Rosaceus),
         "niger" => Ok(Color::Niger),
         other => Err(RegistryError::UnknownColorString(other.to_string())),
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Parse Liturgical Period
-// ---------------------------------------------------------------------------
-
-fn parse_period(s: &str) -> Result<LiturgicalPeriod, RegistryError> {
-    match s {
-        "tempus_ordinarium" => Ok(LiturgicalPeriod::TempusOrdinarium),
-        "tempus_adventus" => Ok(LiturgicalPeriod::TempusAdventus),
-        "tempus_nativitatis" => Ok(LiturgicalPeriod::TempusNativitatis),
-        "tempus_quadragesimae" => Ok(LiturgicalPeriod::TempusQuadragesimae),
-        "triduum_paschale" => Ok(LiturgicalPeriod::TriduumPaschale),
-        "tempus_paschale" => Ok(LiturgicalPeriod::TempusPaschale),
-        "dies_sancti" => Ok(LiturgicalPeriod::DiesSancti),
-        other => Err(RegistryError::UnknownPeriodString(other.to_string())),
     }
 }
 
@@ -550,7 +533,6 @@ pub struct SourceHistoryEntry {
     pub precedence: Option<u8>,
     pub nature: Option<Nature>,
     pub color: Option<Color>,
-    pub period: Option<LiturgicalPeriod>,
     /// `Some(false)` explicite ≠ `None` (héritage).
     pub has_vigil_mass: Option<bool>,
     /// Liste atomique ; `Some(vec![])` explicite ≠ `None` (héritage).
@@ -597,8 +579,6 @@ struct YamlSourceHistoryEntry {
     nature: Option<String>,
     #[serde(default)]
     color: Option<String>,
-    #[serde(default)]
-    period: Option<String>,
     #[serde(default)]
     has_vigil_mass: Option<bool>,
     #[serde(default)]
@@ -665,7 +645,6 @@ pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, Forg
                     parse_entry_temporality(slug, e.date.as_ref(), e.mobile.as_ref())?;
                 let nature = e.nature.as_deref().map(parse_nature).transpose()?;
                 let color = e.color.as_deref().map(parse_color).transpose()?;
-                let period = e.period.as_deref().map(parse_period).transpose()?;
                 validate_field_combination(
                     slug,
                     from,
@@ -685,7 +664,6 @@ pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, Forg
                     precedence: e.precedence,
                     nature,
                     color,
-                    period,
                     has_vigil_mass: e.has_vigil_mass,
                     transfers,
                 });
@@ -732,6 +710,64 @@ mod tests {
             validate_slug("Abc"),
             Err(ParseError::InvalidSlugSyntax(_))
         ));
+    }
+
+    // --- Champ `period` supprimé : clé inconnue (schéma fermé) ---
+
+    const FEAST_HEAD: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n";
+
+    #[test]
+    fn period_key_is_rejected_as_unknown_field() {
+        // Même valeur qu'avant la suppression : valide hier, inconnue aujourd'hui.
+        for value in [
+            "tempus_quadragesimae",
+            "tempus_paschale",
+            "dies_sancti",
+            "x",
+        ] {
+            let yaml = format!(
+                "{FEAST_HEAD}  - date: {{ month: 3, day: 1 }}\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: {value}\n"
+            );
+            let err = parse_source_feast("test_slug", &yaml).unwrap_err();
+            assert!(
+                matches!(&err, ForgeError::Parse(ParseError::MalformedYaml(m))
+                    if m.contains("unknown field") && m.contains("period")),
+                "{value}: {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn period_key_is_rejected_in_any_history_entry() {
+        let yaml = format!(
+            "{FEAST_HEAD}  - from: 1969\n    to: 1999\n    date: {{ month: 3, day: 1 }}\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n  - from: 2000\n    period: tempus_paschale\n"
+        );
+        let err = parse_source_feast("test_slug", &yaml).unwrap_err();
+        assert!(
+            matches!(&err, ForgeError::Parse(ParseError::MalformedYaml(m)) if m.contains("period")),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn feast_without_period_still_parses_all_other_fields() {
+        let yaml = format!(
+            "{FEAST_HEAD}  - from: 1969\n    to: 1999\n    date: {{ month: 3, day: 1 }}\n    precedence: 2\n    nature: sollemnitas\n    color: viridis\n    has_vigil_mass: true\n  - from: 2000\n    mobile: {{ anchor: pascha, offset: 7 }}\n    precedence: 2\n    nature: dominica\n    color: albus\n"
+        );
+        let f = parse_source_feast("test_slug", &yaml).unwrap();
+        let h = f.history.unwrap();
+        assert_eq!(h.len(), 2);
+        assert_eq!(
+            h[0].temporality,
+            Some(Temporality::Fixed { month: 3, day: 1 })
+        );
+        assert_eq!(h[0].precedence, Some(1));
+        assert_eq!(h[0].nature, Some(Nature::Sollemnitas));
+        assert_eq!(h[0].color, Some(Color::Viridis));
+        assert_eq!(h[0].has_vigil_mass, Some(true));
+        assert_eq!((h[1].from, h[1].to), (2000, 2399));
+        assert_eq!(h[1].nature, Some(Nature::Dominica));
+        assert_eq!(h[1].color, Some(Color::Albus));
     }
 
     // --- Couleurs : domaine fermé aux six noms latins ---
@@ -1473,7 +1509,6 @@ history:
     precedence: 2
     nature: sollemnitas
     color: albus
-    period: tempus_nativitatis
     has_vigil_mass: true
 "#;
         let f = parse_source_feast("in_epiphania_domini", yaml).unwrap();
@@ -1497,7 +1532,6 @@ history:
                 offset: 0
             })
         );
-        assert_eq!(h[1].period, Some(LiturgicalPeriod::TempusNativitatis));
         assert_eq!(h[1].has_vigil_mass, Some(true));
     }
 

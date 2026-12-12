@@ -116,7 +116,7 @@ fn lock_table(root: &Path) -> liturgical_calendar_forge::FeastIdTable {
     sync_feast_registry_lock(root, &dir.join("feast.lock")).unwrap()
 }
 
-const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n    period: tempus_paschale\n";
+const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n";
 
 /// `generale` (alpha 10/07, beta 11/07, pascha), `conferentiarum/c`,
 /// `dioecesana/d` (inclut `c`).

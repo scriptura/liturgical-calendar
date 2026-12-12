@@ -323,7 +323,6 @@ fn merge_feast(
         let mut precedence = None;
         let mut nature = None;
         let mut color = None;
-        let mut period = None;
         let mut has_vigil_mass = None;
         let mut transfers = None;
 
@@ -340,9 +339,6 @@ fn merge_feast(
             }
             if e.color.is_some() {
                 color.clone_from(&e.color);
-            }
-            if e.period.is_some() {
-                period.clone_from(&e.period);
             }
             if e.has_vigil_mass.is_some() {
                 has_vigil_mass = e.has_vigil_mass;
@@ -381,7 +377,6 @@ fn merge_feast(
             precedence: Some(precedence),
             nature: Some(nature),
             color: Some(color),
-            period,
             has_vigil_mass,
             transfers,
             specificity,
@@ -463,7 +458,6 @@ history:
     precedence: 10
     nature: memoria
     color: albus
-    period: tempus_paschale
 "#;
 
     // ── 7.1 Fusion non temporelle et présence ───────────────────────────────
@@ -512,10 +506,6 @@ history:
         assert_eq!(e.precedence, p(11)); // D
         assert_eq!(e.nature, Some(Nature::Memoria)); // G
         assert_eq!(e.color, Some(Color::Rubeus)); // C
-        assert_eq!(
-            e.period,
-            Some(crate::registry::LiturgicalPeriod::TempusPaschale)
-        ); // G
         let f = reg.get("s").unwrap();
         assert_eq!(spec(f), vec![2], "D en position 2 de [G, C, D]");
     }

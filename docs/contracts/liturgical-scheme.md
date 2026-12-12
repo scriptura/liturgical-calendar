@@ -10,7 +10,6 @@ Chaque section sépare la **syntaxe** (ce que le fichier contient), la **validat
 | --- | --- | --- |
 | Contrat | §1 à §9 | formes et règles normatives |
 | Comportement implémenté | §1 à §9, rubriques « Sémantique » | effet actuel des valeurs du contrat |
-| Permissivités et anomalies | §10 | hors contrat |
 
 Vocabulaire :
 
@@ -194,7 +193,6 @@ La reconnaissance est exacte et sensible à la casse. Toute autre valeur est une
 | `precedence` | `1`–`13` | obligatoire |
 | `nature` | chaîne (§4.4) | obligatoire |
 | `color` | chaîne (§4.4) | obligatoire |
-| `period` | chaîne (§4.4) | facultatif |
 | `has_vigil_mass` | booléen | défaut `false` |
 | `transfers` | liste (§4.5) | défaut : liste vide |
 
@@ -288,11 +286,7 @@ La valeur binaire est la valeur YAML − 1.
 
 Domaine fermé : toute autre valeur est une erreur (`UnknownColorString`), sans alias ni conversion implicite. Sont notamment rejetés `aureus`, `gold` et les noms anglais (`white`, `red`, `green`, `purple`, `violet`, `rose`, `black`). La comparaison est exacte : minuscules, sans espace.
 
-**`period`** : `tempus_ordinarium`, `tempus_adventus`, `tempus_nativitatis`, `tempus_quadragesimae`, `triduum_paschale`, `tempus_paschale`, `dies_sancti`.
-
-Champ accepté et validé, actuellement **sans effet sur le résultat compilé** : une valeur hors de cette liste est une erreur ; une valeur valide ne modifie ni la résolution, ni le `.kald`, ni les `.lits`. La période écrite dans le `.kald` pour chaque jour est calculée à partir de la date.
-
-L'entrée de `history` qui porte `period` reste une entrée ordinaire au sens du §5.
+**Période liturgique** : elle n'est pas déclarable. La période écrite dans le `.kald` pour chaque jour est calculée par la Forge à partir de la date. Une clé `period` dans une entrée de `history` est une clé inconnue et provoque une erreur (§1, règles communes).
 
 **Combinaisons contrôlées** (dans une entrée, puis après fusion)
 
@@ -519,9 +513,3 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 
 - [ ] Latin disponible pour toutes les années d'existence
 - [ ] Chaque entrée porte `label` ou `annotation`
-
-## 10. Limitations et anomalies connues
-
-Cette section recense des limitations et anomalies d'implémentation identifiées, qui restent à traiter séparément. Elle décrit ce que la Forge fait actuellement. Rien ici n'est une règle du contrat.
-
-Aucune limitation n'est actuellement recensée.

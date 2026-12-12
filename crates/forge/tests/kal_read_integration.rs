@@ -52,7 +52,6 @@ history:
     precedence: 2
     nature: sollemnitas
     color: albus
-    period: tempus_paschale
 "#;
     // Dominica II Paschae — avec annotation
     let yaml_ii = r#"
@@ -66,7 +65,6 @@ history:
     precedence: 1
     nature: dominica
     color: albus
-    period: tempus_paschale
 "#;
     fs::write(temporale.join("dominica_resurrectionis.yaml"), yaml_pascha).unwrap();
     fs::write(temporale.join("dominica_ii_paschae.yaml"), yaml_ii).unwrap();

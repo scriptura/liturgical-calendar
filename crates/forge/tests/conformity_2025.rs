@@ -53,7 +53,6 @@ history:
     precedence: 2
     nature: sollemnitas
     color: albus
-    period: tempus_paschale
     has_vigil_mass: false
 "#;
     fs::write(temporale.join("dominica_resurrectionis.yaml"), yaml).unwrap();

@@ -9,10 +9,3 @@ history:
     precedence: 11
     nature: memoria
     color: albus
-  - from: 1999 # Canonisation par Jean-Paul II le 18 avril 1999
-    date:
-      month: 6
-      day: 6
-    precedence: 11
-    nature: memoria
-    color: albus

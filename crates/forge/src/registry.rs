@@ -26,19 +26,6 @@ pub enum Color {
     Niger,
 }
 
-/// Période liturgique (champ `season` dans history)
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum LiturgicalPeriod {
-    TempusOrdinarium,
-    TempusAdventus,
-    TempusNativitatis,
-    TempusQuadragesimae,
-    TriduumPaschale,
-    TempusPaschale,
-    /// Phase opérationnelle (Semaine Sainte)
-    DiesSancti,
-}
-
 /// Classe liturgique du sujet de la fête — ADR-012.
 ///
 /// Axe orthogonal à la préséance. Utilisé exclusivement par la Forge (AOT)
@@ -228,7 +215,6 @@ pub struct FeastHistoryEntry {
     pub precedence: Option<u8>,
     pub nature: Option<Nature>,
     pub color: Option<Color>,
-    pub period: Option<LiturgicalPeriod>,
     pub has_vigil_mass: bool,
     /// Règles de transfert propres à cette tranche temporelle (vide si absent dans le YAML)
     pub transfers: Vec<TransferDef>,

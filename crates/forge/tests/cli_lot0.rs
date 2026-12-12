@@ -29,7 +29,6 @@ history:
     precedence: 2
     nature: sollemnitas
     color: albus
-    period: tempus_paschale
 ";
 
 struct Sandbox {

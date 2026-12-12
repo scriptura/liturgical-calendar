@@ -689,6 +689,35 @@ mod tests {
         }
     }
 
+    // --- period_of --- Semaine Sainte : période calculée, jamais déclarée
+
+    #[test]
+    fn palm_sunday_is_dies_sancti_computed_from_date() {
+        for year in 1969u16..=2399 {
+            let sb = SeasonBoundaries::compute(year);
+            assert_eq!(
+                sb.period_of(sb.palm_sunday),
+                LiturgicalPeriod::DiesSancti,
+                "{year}"
+            );
+            assert_eq!(
+                sb.period_of(sb.palm_sunday - 1),
+                LiturgicalPeriod::TempusQuadragesimae,
+                "{year}"
+            );
+            assert_eq!(
+                sb.period_of(sb.easter - 3),
+                LiturgicalPeriod::TriduumPaschale,
+                "{year}"
+            );
+            assert_eq!(
+                sb.period_of(sb.easter),
+                LiturgicalPeriod::TempusPaschale,
+                "{year}"
+            );
+        }
+    }
+
     // --- period_of --- bornes TempusNativitatis
 
     #[test]

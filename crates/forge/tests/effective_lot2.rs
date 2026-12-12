@@ -18,9 +18,7 @@ use liturgical_calendar_forge::effective::{
     build_effective_registry, composition_epochs, load_epoch_sources,
 };
 use liturgical_calendar_forge::ingestion::{SourceRegistry, load_source};
-use liturgical_calendar_forge::registry::{
-    Color, FeastRegistry, LiturgicalPeriod, Nature, Temporality, TransferDef,
-};
+use liturgical_calendar_forge::registry::{Color, FeastRegistry, Nature, Temporality, TransferDef};
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -93,7 +91,6 @@ struct Folded {
     precedence: Option<u8>,
     nature: Option<Nature>,
     color: Option<Color>,
-    period: Option<LiturgicalPeriod>,
     has_vigil_mass: bool,
     transfers: Vec<TransferDef>,
 }
@@ -110,7 +107,6 @@ fn naive_fold(
         precedence: None,
         nature: None,
         color: None,
-        period: None,
         has_vigil_mass: false,
         transfers: vec![],
     };
@@ -136,9 +132,6 @@ fn naive_fold(
         }
         if e.color.is_some() {
             f.color = e.color.clone();
-        }
-        if e.period.is_some() {
-            f.period = e.period.clone();
         }
         if e.has_vigil_mass.is_some() {
             vigil = e.has_vigil_mass;
@@ -176,7 +169,6 @@ fn assert_matches_reference(rite: &Rite, target: &str) -> FeastRegistry {
                     precedence: e.precedence,
                     nature: e.nature.clone(),
                     color: e.color.clone(),
-                    period: e.period.clone(),
                     has_vigil_mass: e.has_vigil_mass,
                     transfers: e.transfers.clone(),
                 });
@@ -292,7 +284,7 @@ history:
     r.feast(
         "dioecesana/d",
         "temporale/epi.yaml",
-        "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - from: 2000\n    to: 2010\n    period: tempus_nativitatis\n",
+        "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - from: 2000\n    to: 2010\n",
     );
     // alia/z : hors chaîne, ne doit rien changer.
     r.feast(

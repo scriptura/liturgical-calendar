@@ -41,25 +41,10 @@ use crate::{
     },
     error::ForgeError,
     registry::{
-        FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalPeriod as RegistryPeriod,
-        Temporality as RegistryTemporality, TransferTarget,
+        FeastDef, FeastHistoryEntry, FeastRegistry, Temporality as RegistryTemporality,
+        TransferTarget,
     },
 };
-
-// ─── Nouvel outil de conversion ───────────────────────────────────────────────
-
-/// Transforme la période du Registre vers le type binaire du Core.
-pub(crate) fn period_to_core(p: &RegistryPeriod) -> CorePeriod {
-    match p {
-        RegistryPeriod::TempusOrdinarium => CorePeriod::TempusOrdinarium,
-        RegistryPeriod::TempusAdventus => CorePeriod::TempusAdventus,
-        RegistryPeriod::TempusNativitatis => CorePeriod::TempusNativitatis,
-        RegistryPeriod::TempusQuadragesimae => CorePeriod::TempusQuadragesimae,
-        RegistryPeriod::TriduumPaschale => CorePeriod::TriduumPaschale,
-        RegistryPeriod::TempusPaschale => CorePeriod::TempusPaschale,
-        RegistryPeriod::DiesSancti => CorePeriod::DiesSancti,
-    }
-}
 
 // ─── FeastIdMap ───────────────────────────────────────────────────────────────
 
@@ -153,7 +138,6 @@ pub(crate) struct PlacedFeast {
     pub class: u8,
     pub nature: CoreNature,
     pub color: CoreColor,
-    pub period: Option<CorePeriod>,
     pub has_vigil_mass: bool,
     pub cycle: Cycle,
 }
@@ -639,7 +623,6 @@ pub(crate) fn resolve_year(
             class,
             nature: nature_to_core(nature_val),
             color: color_to_core(color_val),
-            period: version.period.as_ref().map(period_to_core),
             has_vigil_mass: version.has_vigil_mass,
             cycle,
         });
@@ -956,7 +939,6 @@ mod tests {
             class: 0,
             nature: CoreNature::Memoria,
             color: CoreColor::Albus,
-            period: None,
             has_vigil_mass: false,
             cycle: Cycle::Sanctoral,
         }
@@ -1085,7 +1067,6 @@ mod tests {
             precedence: Some(3),
             nature: Some(crate::registry::Nature::Sollemnitas),
             color: Some(crate::registry::Color::Albus),
-            period: None,
             has_vigil_mass: false,
             transfers: Vec::new(), // Zéro-allocation à l'initialisation
             specificity: 0,
@@ -1107,7 +1088,6 @@ mod tests {
             precedence: Some(3),
             nature: Some(crate::registry::Nature::Sollemnitas),
             color: Some(crate::registry::Color::Albus),
-            period: None,
             has_vigil_mass: false,
             transfers: vec![TransferDef {
                 collides: vec!["sacratissimi_cordis_iesu".to_string()],
@@ -1199,7 +1179,6 @@ mod tests {
                     precedence: Some(prec),
                     nature: Some(nature),
                     color: Some(Color::Albus),
-                    period: None,
                     has_vigil_mass: false,
                     transfers: Vec::new(),
                     specificity: spec,
@@ -2204,7 +2183,6 @@ mod tests {
                     CoreNature::Memoria
                 },
                 color: CoreColor::Albus,
-                period: None,
                 has_vigil_mass: false,
                 cycle: Cycle::Sanctoral,
             };
