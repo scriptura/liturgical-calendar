@@ -12,7 +12,7 @@ Trois garanties distinctes existent. Aucune ne remplace les deux autres.
 | Garantie | Porteur | Contrôlée par |
 | --- | --- | --- |
 | **Intégrité** du `.kald` | SHA-256 dans l'en-tête | validation complète |
-| **Compatibilité** `.lits` / `.kald` | `build_id` (8 octets) dans le `.lits` | consommateur ([ADR-011](<ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>)) |
+| **Compatibilité** `.lits` / `.kald` | `build_id` (8 octets) dans le `.lits` | couche consommatrice, non le Core — [§ `.lits`](#lits) ([ADR-011](<ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>)) |
 | **Déterminisme** de la compilation | mêmes sources, mêmes octets | tests de la Forge |
 
 ## Niveaux de validation du `.kald`
@@ -49,7 +49,7 @@ Chaque lecture ajoute au contrôle structurel les contrôles suivants :
 
 - **`epoch`** : une altération isolée est indétectable et décale toutes les années lues.
 - **Couverture** : une modification conjointe de `range`, `entry_count` et des champs de section qui reste cohérente avec la taille du fichier passe la validation, même complète.
-- **`range > 0`** n'est pas exigé. Un en-tête avec `range = 0` et `entry_count = 0` est accepté ; toute lecture par année retourne alors `KAL_ERR_INDEX_OOB`.
+- **Positivité de `range`** : le contrat de format ne l'exige ni ne l'exclut, et le Core ne la vérifie pas. Comportement observé : un en-tête avec `range = 0` et `entry_count = 0` passe la validation, mais toute lecture par année échoue avec `KAL_ERR_INDEX_OOB`.
 - **`variant_id`, `feast_id_base`** : aucun contrôle.
 - **Contenu des sections** : aucun des deux niveaux de validation ne contrôle les références, les bits et octets réservés des entrées ni les domaines de valeurs. Le SHA-256 détecte une corruption du contenu, non sa non-conformité.
 
@@ -61,7 +61,18 @@ Chaque lecture ajoute au contrôle structurel les contrôles suivants :
 
 ## `.lits`
 
-Le `.lits` n'a pas d'empreinte propre. Sa construction par le Core contrôle le magic, la version et la cohérence des sections. Elle ne vérifie ni le contenu ni le `build_id`.
+Le `.lits` n'a pas d'empreinte propre. Sa construction par le Core (`LitsProvider::new`) contrôle le magic, la version et la cohérence des sections, non le contenu.
+
+Le format porte le `build_id` (8 premiers octets du SHA-256 du `.kald`) ; sa présence ne vaut pas vérification. Le Core l'expose (`build_id()`) sans le comparer. La comparaison revient à la couche qui associe les deux fichiers :
+
+| Couche | Comparaison |
+| --- | --- |
+| Pont WASM | à la validation du `.lits` (`kal_wasm_commit_lits`) ; échec : `KAL_ERR_BUILD_ID_MISMATCH` |
+| Package Dart `liturgical_calendar_flutter` | dans `load()` ; échec : `KalBuildIdMismatchException` |
+| `kal-read` | au chargement, si un `.lits` est lu |
+| Intégration directe du Core (FFI ou façade Rust) | à la charge de l'appelant |
+
+À la production, la Forge refuse de publier un couple `.kald` / `.lits` discordant ([ADR-011](<ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>)).
 
 ## Déterminisme
 
