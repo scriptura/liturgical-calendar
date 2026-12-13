@@ -40,15 +40,18 @@ fn encode_entry(e: &TimelineEntry) -> [u8; 8] {
 
 /// Construit un buffer `.kald` v5 valide.
 ///
+/// `range`    : années couvertes — la Timeline compte `range × 366` slots.
+///
 /// `registry` : FeastEntry à sérialiser dans le Feast Registry.
 /// `slots`    : `(idx_dans_timeline, TimelineEntry)` à écrire dans le Data Body.
 /// `pool`     : contenu brut du Secondary Pool (u16 LE concaténés).
 fn build_kald(
-    entry_count: u32,
+    range: u16,
     registry: &[FeastEntry],
     slots: &[(u32, TimelineEntry)],
     pool: &[u8],
 ) -> Vec<u8> {
+    let entry_count = u32::from(range) * 366;
     let registry_count = registry.len() as u32;
     let registry_size = registry_count as usize * 4;
     let timeline_size = entry_count as usize * 8;
@@ -84,7 +87,7 @@ fn build_kald(
     buf[4..6].copy_from_slice(&KALD_FORMAT_VERSION.to_le_bytes());
     buf[6..8].copy_from_slice(&0u16.to_le_bytes()); // variant_id
     buf[8..10].copy_from_slice(&1969u16.to_le_bytes()); // epoch
-    buf[10..12].copy_from_slice(&431u16.to_le_bytes()); // range
+    buf[10..12].copy_from_slice(&range.to_le_bytes()); // range
     buf[12..16].copy_from_slice(&entry_count.to_le_bytes()); // entry_count
     buf[16..20].copy_from_slice(&pool_offset.to_le_bytes()); // pool_offset
     buf[20..24].copy_from_slice(&(pool.len() as u32).to_le_bytes()); // pool_size
@@ -154,7 +157,7 @@ fn kald_full() -> &'static [u8] {
                 )
             })
             .collect();
-        build_kald(N, &registry, &slots, &[])
+        build_kald(431, &registry, &slots, &[])
     })
 }
 

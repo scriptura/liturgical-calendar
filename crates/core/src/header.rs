@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 /// [6..8]   variant_id           u16
 /// [8..10]  epoch                u16
 /// [10..12] range                u16
-/// [12..16] entry_count          u32  — slots Timeline (YEAR_COUNT × 366)
+/// [12..16] entry_count          u32  — slots Timeline (= range × 366)
 /// [16..20] pool_offset          u32  — offset absolu du Secondary Pool
 /// [20..24] pool_size            u32  — taille en octets
 /// [24..28] registry_offset      u32  — offset absolu du Feast Registry (= 80)
@@ -64,9 +64,9 @@ pub(crate) const ERR_SCHEMA: i32 = -10;
 
 /// Valide les invariants structurels du header — **O(1), sans SHA-256**.
 ///
-/// Ordre des contrôles : taille, magic, version, offsets/taille, discriminant
-/// de layout, puis nullité des octets réservés `[34..36]` et `[76..80]`
-/// (`ERR_RESERVED`). Les octets réservés sont lus dans le buffer avant la
+/// Ordre des contrôles : taille, magic, version, offsets/taille,
+/// `entry_count == range × 366` (`ERR_FILE_SIZE`), discriminant de layout, puis
+/// nullité des octets réservés `[34..36]` et `[76..80]` (`ERR_RESERVED`). Les octets réservés sont lus dans le buffer avant la
 /// construction du `Header` : la structure retournée reflète le contenu réel.
 pub(crate) fn validate_header_fast(data: &[u8]) -> Result<Header, i32> {
     if data.len() < 80 {
@@ -113,6 +113,10 @@ pub(crate) fn validate_header_fast(data: &[u8]) -> Result<Header, i32> {
         return Err(ERR_FILE_SIZE);
     }
     if data.len() as u64 != expected_len {
+        return Err(ERR_FILE_SIZE);
+    }
+    // Chaque année couverte occupe 366 slots. `epoch` reste non recoupable.
+    if u64::from(entry_count) != u64::from(range) * 366 {
         return Err(ERR_FILE_SIZE);
     }
 
@@ -168,7 +172,8 @@ pub(crate) mod tests {
     ///
     /// Renommé de `make_valid_kald_v5` en v6 : la version est désormais dynamique
     /// via `crate::entry::KALD_FORMAT_VERSION` — aucun hardcode.
-    pub(crate) fn make_valid_kald(n_registry: u32, n_entries: u32) -> Vec<u8> {
+    pub(crate) fn make_valid_kald(n_registry: u32, range: u16) -> Vec<u8> {
+        let n_entries = u32::from(range) * 366;
         let registry_size = n_registry as usize * 4;
         let timeline_size = n_entries as usize * 8;
         let total = 80 + registry_size + timeline_size;
@@ -185,7 +190,7 @@ pub(crate) mod tests {
         buf[0..4].copy_from_slice(b"KALD");
         buf[4..6].copy_from_slice(&crate::entry::KALD_FORMAT_VERSION.to_le_bytes());
         buf[8..10].copy_from_slice(&1969u16.to_le_bytes());
-        buf[10..12].copy_from_slice(&431u16.to_le_bytes());
+        buf[10..12].copy_from_slice(&range.to_le_bytes());
         buf[12..16].copy_from_slice(&n_entries.to_le_bytes());
         buf[16..20].copy_from_slice(&pool_offset.to_le_bytes());
         buf[24..28].copy_from_slice(&80u32.to_le_bytes());
@@ -198,7 +203,7 @@ pub(crate) mod tests {
 
     #[test]
     fn fast_accepts_corrupt_checksum() {
-        let mut buf = make_valid_kald(2, 4);
+        let mut buf = make_valid_kald(2, 1);
         buf[80] = 0xFF;
         assert!(
             validate_header_fast(&buf).is_ok(),
@@ -214,7 +219,7 @@ pub(crate) mod tests {
 
     #[test]
     fn valid_header_ok() {
-        assert!(validate_header(&make_valid_kald(4, 8)).is_ok());
+        assert!(validate_header(&make_valid_kald(4, 2)).is_ok());
     }
 
     #[test]
@@ -245,7 +250,7 @@ pub(crate) mod tests {
 
     #[test]
     fn err_checksum() {
-        let mut buf = make_valid_kald(2, 4);
+        let mut buf = make_valid_kald(2, 1);
         buf[80] = 0xFF;
         assert_eq!(validate_header(&buf), Err(ERR_CHECKSUM));
     }
@@ -258,7 +263,7 @@ pub(crate) mod tests {
         ($name:ident, $off:expr) => {
             #[test]
             fn $name() {
-                let valid = make_valid_kald(2, 4);
+                let valid = make_valid_kald(2, 1);
                 assert_eq!(valid[$off], 0, "le writer de référence écrit 0");
                 assert!(validate_header_fast(&valid).is_ok());
                 assert!(validate_header(&valid).is_ok());
@@ -292,7 +297,7 @@ pub(crate) mod tests {
 
     #[test]
     fn reserved_bytes_all_zero_accepted_and_reflected() {
-        let buf = make_valid_kald(3, 6);
+        let buf = make_valid_kald(3, 1);
         assert!(buf[34..36].iter().chain(&buf[76..80]).all(|&b| b == 0));
         let h = validate_header(&buf).unwrap();
         assert_eq!(h._reserved, 0);
@@ -304,7 +309,7 @@ pub(crate) mod tests {
     fn reserved_check_precedes_sha256_in_full_validation() {
         // La validation complète hérite du contrôle structurel : un octet
         // réservé non nul est signalé avant tout calcul de SHA-256.
-        let mut buf = make_valid_kald(2, 4);
+        let mut buf = make_valid_kald(2, 1);
         buf[34] = 1;
         buf[80] = 0xFF; // payload corrompu : checksum invalide aussi
         assert_eq!(validate_header(&buf), Err(ERR_RESERVED));
@@ -313,9 +318,49 @@ pub(crate) mod tests {
         assert_eq!(validate_header(&buf), Err(ERR_CHECKSUM));
     }
 
+    // ── Couverture : entry_count == range × 366 ─────────────────────────────
+
+    fn assert_file_size_rejected(buf: &[u8]) {
+        assert_eq!(validate_header_fast(buf), Err(ERR_FILE_SIZE));
+        assert_eq!(validate_header(buf), Err(ERR_FILE_SIZE));
+    }
+
+    #[test]
+    fn coverage_accepted_for_any_consistent_range() {
+        for range in [0u16, 1, 2, 7, 431, 500] {
+            let buf = make_valid_kald(0, range);
+            let h = validate_header(&buf).unwrap();
+            assert_eq!(h.range, range);
+            assert_eq!(h.entry_count, u32::from(range) * 366);
+        }
+    }
+
+    #[test]
+    fn coverage_rejects_altered_range() {
+        for altered in [0u16, 1, 3, 431, u16::MAX] {
+            let mut buf = make_valid_kald(1, 2);
+            buf[10..12].copy_from_slice(&altered.to_le_bytes());
+            assert_file_size_rejected(&buf);
+        }
+    }
+
+    /// `entry_count` et offsets cohérents avec la taille du fichier, mais pas
+    /// avec `range` : une entrée de trop, puis une de moins.
+    #[test]
+    fn coverage_rejects_entry_count_off_by_one() {
+        for n_entries in [365u32, 367] {
+            let mut buf = make_valid_kald(0, 1);
+            let len = 80 + n_entries as usize * 8;
+            buf.resize(len, 0);
+            buf[12..16].copy_from_slice(&n_entries.to_le_bytes());
+            buf[16..20].copy_from_slice(&(len as u32).to_le_bytes());
+            assert_file_size_rejected(&buf);
+        }
+    }
+
     #[test]
     fn header_fields_roundtrip() {
-        let buf = make_valid_kald(10, 366);
+        let buf = make_valid_kald(10, 1);
         let h = validate_header(&buf).unwrap();
         assert_eq!(h.registry_count, 10);
         assert_eq!(h.entry_count, 366);

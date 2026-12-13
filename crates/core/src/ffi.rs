@@ -23,7 +23,8 @@ pub const KAL_ERR_MAGIC: i32 = -3;
 pub const KAL_ERR_VERSION: i32 = -4;
 /// SHA-256 incorrect — données corrompues.
 pub const KAL_ERR_CHECKSUM: i32 = -5;
-/// Taille ou offsets du fichier incohérents avec l'header.
+/// Taille ou offsets du fichier incohérents avec l'header, ou
+/// `entry_count` différent de `range × 366`.
 pub const KAL_ERR_FILE_SIZE: i32 = -6;
 /// `year`, `doy` ou `registry_index` hors plage.
 pub const KAL_ERR_INDEX_OOB: i32 = -7;
@@ -284,6 +285,9 @@ pub unsafe extern "C" fn kal_read_secondary(
 /// Scanne la Timeline pour la plage `[year_from, year_to]` et retourne les
 /// slots dont `FeastEntry.flags & flag_mask == flag_value`.
 ///
+/// Un slot sans célébration, ou dont `primary_index` dépasse `registry_count`,
+/// est ignoré.
+///
 /// # Safety
 /// `buf` valide pour `len` octets. `out_count` non-NULL.
 /// `out_indices` valide pour `out_capacity` u32 ou NULL.
@@ -338,7 +342,8 @@ pub unsafe extern "C" fn kal_scan_flags(
             }
             let primary_index =
                 u16::from_le_bytes([data[tl_off as usize], data[tl_off as usize + 1]]);
-            if primary_index == 0 {
+            // 0 = aucune célébration ; au-delà du registre = référence invalide.
+            if primary_index == 0 || u32::from(primary_index) > header.registry_count {
                 continue;
             }
 
@@ -387,12 +392,12 @@ mod tests {
 
     #[test]
     fn validate_ok_and_out_written() {
-        let buf = make_valid_kald(3, 6);
+        let buf = make_valid_kald(3, 1);
         let mut h = unsafe { core::mem::zeroed::<Header>() };
         let rc = unsafe { kal_validate_header(buf.as_ptr(), buf.len(), &mut h) };
         assert_eq!(rc, KAL_ENGINE_OK);
         assert_eq!(h.registry_count, 3);
-        assert_eq!(h.entry_count, 6);
+        assert_eq!(h.entry_count, 366);
     }
 
     #[test]
@@ -407,7 +412,7 @@ mod tests {
         ($name:ident, $off:expr) => {
             #[test]
             fn $name() {
-                let valid = make_valid_kald(1, 366);
+                let valid = make_valid_kald(1, 1);
                 let mut h = unsafe { core::mem::zeroed::<Header>() };
                 assert_eq!(
                     unsafe { kal_validate_header_fast(valid.as_ptr(), valid.len(), &mut h) },
@@ -443,7 +448,7 @@ mod tests {
 
     #[test]
     fn read_entry_padding_slot() {
-        let buf = make_valid_kald(1, 366);
+        let buf = make_valid_kald(1, 1);
         let mut e = TimelineEntry::zeroed();
         let rc = unsafe { kal_read_entry(buf.as_ptr(), buf.len(), 1969, 0, &mut e) };
         assert_eq!(rc, KAL_ENGINE_OK);
@@ -452,7 +457,7 @@ mod tests {
 
     #[test]
     fn read_entry_doy_out_of_range() {
-        let buf = make_valid_kald(0, 366);
+        let buf = make_valid_kald(0, 1);
         let mut e = TimelineEntry::zeroed();
         let rc = unsafe { kal_read_entry(buf.as_ptr(), buf.len(), 1969, 366, &mut e) };
         assert_eq!(rc, KAL_ERR_INDEX_OOB);
@@ -460,7 +465,7 @@ mod tests {
 
     #[test]
     fn read_entry_year_out_of_range() {
-        let buf = make_valid_kald(0, 366);
+        let buf = make_valid_kald(0, 1);
         let mut e = TimelineEntry::zeroed();
         let rc = unsafe { kal_read_entry(buf.as_ptr(), buf.len(), 1900, 0, &mut e) };
         assert_eq!(rc, KAL_ERR_INDEX_OOB);
@@ -482,6 +487,70 @@ mod tests {
         let mut fe = FeastEntry::zeroed();
         let rc = unsafe { kal_read_feast(buf.as_ptr(), buf.len(), 3, &mut fe) };
         assert_eq!(rc, KAL_ERR_INDEX_OOB);
+    }
+
+    #[test]
+    fn reads_reject_header_with_altered_range() {
+        let mut buf = make_valid_kald(1, 1);
+        buf[10..12].copy_from_slice(&2u16.to_le_bytes());
+        let mut e = TimelineEntry::zeroed();
+        let rc = unsafe { kal_read_entry(buf.as_ptr(), buf.len(), 1969, 0, &mut e) };
+        assert_eq!(rc, KAL_ERR_FILE_SIZE);
+    }
+
+    /// Registre de 3 entrées (`flags` = 1, 2, 1) et une année de Timeline.
+    /// Slot 0 sans célébration, slots 1 à 3 valides (index 1, 2, 3 = dernier),
+    /// slots 4 à 6 hors registre.
+    ///
+    /// Les `secondary_offset` des slots 0 et 3 valent 1 : ils occupent la place
+    /// où les index 4 et 10 liraient des `flags` au-delà du registre.
+    fn scan_fixture() -> Vec<u8> {
+        const TIMELINE: usize = 80 + 3 * 4;
+        let mut buf = make_valid_kald(3, 1);
+        for (i, flags) in [1u16, 2, 1].into_iter().enumerate() {
+            buf[82 + i * 4..84 + i * 4].copy_from_slice(&flags.to_le_bytes());
+        }
+        for (slot, index) in [0u16, 1, 2, 3, 4, 10, u16::MAX].into_iter().enumerate() {
+            let at = TIMELINE + slot * 8;
+            buf[at..at + 2].copy_from_slice(&index.to_le_bytes());
+        }
+        for slot in [0, 3] {
+            buf[TIMELINE + slot * 8 + 2] = 1;
+        }
+        buf
+    }
+
+    fn scan(buf: &[u8], mask: u16, value: u16) -> Vec<u32> {
+        let mut out = [0u32; 366];
+        let mut count = 0u32;
+        let rc = unsafe {
+            kal_scan_flags(
+                buf.as_ptr(),
+                buf.len(),
+                1969,
+                1969,
+                mask,
+                value,
+                out.as_mut_ptr(),
+                366,
+                &mut count,
+            )
+        };
+        assert_eq!(rc, KAL_ENGINE_OK);
+        out[..count as usize].to_vec()
+    }
+
+    #[test]
+    fn scan_skips_empty_and_out_of_registry_indices() {
+        // Masque nul : toute référence valide correspond, et elles seules.
+        assert_eq!(scan(&scan_fixture(), 0, 0), [1, 2, 3]);
+    }
+
+    #[test]
+    fn scan_never_matches_bytes_outside_the_registry() {
+        let buf = scan_fixture();
+        assert_eq!(scan(&buf, u16::MAX, 1), [1, 3]);
+        assert_eq!(scan(&buf, u16::MAX, 2), [2]);
     }
 
     #[test]

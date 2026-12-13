@@ -180,8 +180,10 @@ impl TimelineEntry {
 
     /// Extrait la `LiturgicalPeriod` depuis `occurrence_flags[4:2]`.
     ///
-    /// Pour les slots padding DOY 59 non-bissextile (toujours `occurrence_flags == 0`),
-    /// retourne `Ok(TempusOrdinarium)` — le client doit ignorer ces slots via `is_padding()`.
+    /// Sur le slot de remplissage (DOY 59 d'une année non bissextile, entièrement
+    /// nul), retourne `Ok(TempusOrdinarium)`, valeur sans signification. Ce slot
+    /// s'identifie par (`année`, `doy`) : `is_padding()` ne suffit pas, un jour
+    /// réel sans célébration ayant aussi `primary_index == 0`.
     #[inline]
     pub fn liturgical_period(&self) -> Result<LiturgicalPeriod, DomainError> {
         LiturgicalPeriod::try_from_u8((self.occurrence_flags >> 2) & 0x07)
@@ -229,6 +231,18 @@ mod tests {
             Ok(LiturgicalPeriod::TempusOrdinarium)
         );
         assert_eq!(e.liturgical_week, 0);
+    }
+
+    #[test]
+    fn is_padding_is_also_true_for_a_real_day_without_feast() {
+        let e = TimelineEntry {
+            occurrence_flags: (LiturgicalPeriod::TempusPaschale as u8) << 2,
+            liturgical_week: 3,
+            ..TimelineEntry::zeroed()
+        };
+        assert!(e.is_padding());
+        assert_eq!(e.liturgical_period(), Ok(LiturgicalPeriod::TempusPaschale));
+        assert_eq!(e.liturgical_week, 3);
     }
 
     #[test]
