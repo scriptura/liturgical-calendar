@@ -31,6 +31,8 @@ Le `.kald` sépare les **invariants d'une célébration** (Feast Registry) de se
 | 68..76 | `layout_discriminant` | 8 octets |
 | 76..80 | réservés, nuls | 4 octets |
 
+La Forge garantit les valeurs et égalités de ce layout, dont `entry_count = range × 366`. Les contrôles exercés par le Core, qui incluent cette égalité, sont définis par l'[ADR-000](ADR-000-binary-validation-and-integrity-strategy.md).
+
 ## `FeastEntry` (4 octets)
 
 `feast_id: u16`, puis `flags: u16` :
@@ -57,7 +59,16 @@ Il y a une entrée par **couple distinct** (`feast_id`, `flags`) : une célébra
 | 6 | `liturgical_week` | [ADR-009](ADR-009-encoding-of-operational-liturgical-phases.md) |
 | 7 | réservé, nul | |
 
-Adresse d'une occurrence : `(année − epoch) × 366 + doy` ([ADR-015](ADR-015-temporal-reference-frame.md)). Un jour sans célébration garde sa période et sa semaine.
+Index d'une occurrence dans la Timeline : `(année − epoch) × 366 + doy` ([ADR-015](ADR-015-temporal-reference-frame.md)).
+
+### Padding et jours sans célébration
+
+| Cas | `primary_index` | Période et semaine | Autres champs |
+| --- | --- | --- | --- |
+| `doy` 59 d'une année non bissextile ([ADR-015](ADR-015-temporal-reference-frame.md)) | 0 | nulles | les huit octets sont nuls |
+| jour civil sans célébration | 0 | conservées | signaux de la veille possibles |
+
+`primary_index = 0` (`is_padding()`) ne distingue donc pas ces deux cas. Le padding s'identifie par (`année`, `doy`).
 
 ## Secondary Pool
 
@@ -74,7 +85,9 @@ La Forge calcule les signaux de la veille au soir par une passe linéaire sur la
 
 `has_vigil_mass` n'est admis que pour la nature `sollemnitas`.
 
-Les données du lendemain ne sont pas dupliquées dans le jour courant. Le consommateur lit le slot du **lendemain civil** : le suivant, sauf en année non bissextile après le slot 58 (lire 60), et au 31 décembre (slot 0 de l'année suivante). La dernière année couverte n'a pas de lendemain au 31 décembre.
+Les données du lendemain ne sont pas dupliquées dans le jour courant. Le consommateur lit le slot du **lendemain civil** : le suivant, sauf en année non bissextile après le slot 58 (lire 60), et au 31 décembre (slot 0 de l'année suivante).
+
+Au **31 décembre de la dernière année couverte**, le lendemain n'appartient pas à l'artefact : les bits 0 et 1 sont nuls. Cette nullité ne renseigne pas sur les célébrations du 1er janvier suivant.
 
 ## Conséquences
 

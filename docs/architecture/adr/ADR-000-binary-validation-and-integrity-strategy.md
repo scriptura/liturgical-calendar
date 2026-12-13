@@ -19,14 +19,39 @@ Trois garanties distinctes existent. Aucune ne remplace les deux autres.
 
 | Niveau | Fonction | Coût | Contrôles |
 | --- | --- | --- | --- |
-| Structurel | `kal_validate_header_fast` | O(1) | taille minimale, magic `KALD`, version exacte, offsets et taille du fichier, `layout_discriminant`, octets réservés nuls |
+| Structurel | `kal_validate_header_fast` | O(1) | taille minimale, magic `KALD`, version exacte, offsets et taille du fichier, `entry_count = range × 366`, `layout_discriminant`, octets réservés nuls |
 | Complet | `kal_validate_header` | O(taille) | niveau structurel, puis SHA-256 |
 
-- Le SHA-256 couvre `Feast Registry ∥ Timeline ∥ Secondary Pool`. **L'en-tête en est exclu** : ses champs ne sont protégés que par les contrôles structurels, qui ne portent pas sur tous (`variant_id`, `epoch`, `range`, `feast_id_base`).
+- Le SHA-256 couvre `Feast Registry ∥ Timeline ∥ Secondary Pool`. **L'en-tête en est exclu** : ses champs ne sont protégés que par les contrôles structurels, qui ne portent pas sur tous.
+- L'égalité `entry_count = range × 366` est un contrôle de cohérence de l'en-tête, non une preuve d'intégrité. Elle est calculée sans débordement possible ; son échec retourne `KAL_ERR_FILE_SIZE`.
 - La validation complète est **appelée explicitement par le consommateur**, une fois, au chargement. Aucune lecture ne la déclenche.
 - Les lectures (`kal_read_entry`, `kal_read_feast`, `kal_read_secondary`, `kal_scan_flags`) refont le contrôle structurel et vérifient les bornes de leurs accès. Elles ne vérifient pas le SHA-256. Exception : `kal_read_secondary` avec `count = 0` retourne sans lire le `.kald`.
 - Tout échec produit un code `KAL_ERR_*` ; aucune validation n'alloue.
-- La Forge applique la validation complète au tampon `.kald` qu'elle vient de construire, avant de l'écrire.
+
+## Production
+
+La Forge produit un artefact conforme au layout de l'[ADR-006](ADR-006-binary-layout-and-vesperal-projection.md) : cardinalité de la Timeline, références dans les bornes, bits et octets réservés nuls. Ces propriétés résultent de la construction. Avant d'écrire le `.kald`, la Forge applique la validation complète au tampon, qui ne recontrôle que ce que le tableau ci-dessus énonce.
+
+## Contrôles à la lecture
+
+Chaque lecture ajoute au contrôle structurel les contrôles suivants :
+
+| Fonction | Contrôles propres | Non contrôlé |
+| --- | --- | --- |
+| `kal_read_entry` | `doy` ≤ 365, année dans la couverture, accès dans le tampon | contenu de l'entrée, rendu tel quel |
+| `kal_read_feast` | `registry_index` dans `1..=registry_count` | contenu de la `FeastEntry`, rendu tel quel |
+| `kal_read_secondary` | capacité de sortie ≥ `count`, segment dans le pool | index lus dans le pool, rendus sans validation |
+| `kal_scan_flags` | plage d'années dans la couverture, capacité de sortie | célébrations secondaires, non parcourues |
+
+`kal_scan_flags` ignore une référence primaire supérieure à `registry_count` avant tout accès au registre. Ignorer une référence n'est pas la signaler : **aucun contrôle ne valide l'ensemble des références du binaire**. Un index secondaire invalide n'est refusé que s'il est ensuite passé à `kal_read_feast`.
+
+## Propriétés non vérifiées
+
+- **`epoch`** : une altération isolée est indétectable et décale toutes les années lues.
+- **Couverture** : une modification conjointe de `range`, `entry_count` et des champs de section qui reste cohérente avec la taille du fichier passe la validation, même complète.
+- **`range > 0`** n'est pas exigé. Un en-tête avec `range = 0` et `entry_count = 0` est accepté ; toute lecture par année retourne alors `KAL_ERR_INDEX_OOB`.
+- **`variant_id`, `feast_id_base`** : aucun contrôle.
+- **Contenu des sections** : aucun des deux niveaux de validation ne contrôle les références, les bits et octets réservés des entrées ni les domaines de valeurs. Le SHA-256 détecte une corruption du contenu, non sa non-conformité.
 
 ## Évolution du format
 
