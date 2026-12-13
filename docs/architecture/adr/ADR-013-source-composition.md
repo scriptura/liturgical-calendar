@@ -8,7 +8,24 @@
 La Forge compile **une cible, sélectionnée explicitement ou par défaut** (`generale`), en composant des sources selon leurs déclarations. Le Core lit le résultat ; il ne connaît ni les sources ni leur composition.
 
 ```
-cible → chaîne de sources par année → fusion → registre effectif → résolution → .kald + .lits
+                    cible + année
+                          │
+                 composition des sources
+                          │
+                  chaîne historisée
+                     ┌────┴────┐
+                     │         │
+                structure    i18n
+                     │         │
+                fusion des  fusion des
+                célébrations libellés
+                     │         │
+               registre    projection
+               effectif    linguistique
+                     │         │
+                 résolution    │
+                     │         │
+                    .kald     .lits
 ```
 
 ## Sources
@@ -42,7 +59,7 @@ Par célébration (slug), puis par champ, année par année.
 | Temporalité et `transfers` | blocs remplacés en entier |
 | `class` | non historisée ; facultative dans une source ; toutes les déclarations d'un slug identiques à l'échelle du rite ; valeur obligatoire dans le registre effectif, sans défaut |
 
-La **spécificité** d'une tranche est la position, dans la chaîne, de la source active la plus spécifique.
+La **spécificité** d'une tranche effective d'une célébration est déterminée par la position, dans la chaîne, de la source active la plus spécifique qui possède une entrée pour ce slug, même si cette entrée ne surcharge aucun champ.
 
 Composition, fusion et préséance sont trois notions distinctes : l'ordre de la chaîne décide qui surcharge un champ ; il ne remplace pas la préséance entre deux célébrations ([ADR-012](ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md)).
 
