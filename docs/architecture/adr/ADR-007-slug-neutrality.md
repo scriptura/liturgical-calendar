@@ -26,10 +26,10 @@ Le slug est **stable et opaque** :
 # i18n/la/<slug>.yaml
 version: 1
 history:
-  - from: 2011
-    label: "B. Ioannis Pauli II, papæ"
-  - from: 2014
-    label: "S. Ioannis Pauli II, papæ"
+  - from: 1970
+    label: "B. Marcellini Champagnat, presbyteri"
+  - from: 1999 # Canonisation par Jean-Paul II le 18 avril 1999
+    label: "S. Marcellini Champagnat, presbyteri"
 ```
 
 ## Justification
