@@ -40,7 +40,7 @@ Le `.lits` n'a pas d'empreinte propre. Sa construction par le Core contrôle le 
 
 ## Déterminisme
 
-Deux compilations des mêmes sources, avec les mêmes locks, produisent le même SHA-256. Il en résulte que :
+La reproductibilité est définie par l'ensemble des entrées de compilation (cible, sources, locks) et par l'environnement de build (version de la Forge, toolchain) : à entrées et environnement identiques, le SHA-256 est identique. Il en résulte que :
 
 - les structures itérées par la Forge ont un ordre défini (`BTreeMap`, clés de tri totales) ;
 - aucun résultat ne dépend de l'ordre de lecture des fichiers.

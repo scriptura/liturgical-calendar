@@ -22,7 +22,9 @@ Deux mécanismes, deux responsabilités :
 - Cible exclusive : `offset` (jours civils depuis la collision, non nul), `date`, ou `mobile` (ancre primitive et offset). Les offsets sont bornés à ±365.
 - La cible peut précéder ou suivre la date de collision.
 - Les cibles `mobile` sont **pré-résolues** pour l'année avant l'élection, depuis la tranche active.
-- Une règle s'applique à une célébration **transférable** (voir ci-dessous) qui est évincée, lorsque la célébration primaire du jour figure dans `collides`. Une règle portée par une célébration non transférable est sans effet.
+- Seul un segment **transférable** — `precedence` 1 à 6, nature autre que `dominica` et `feria` — peut porter une règle. Une liste `transfers` non vide sur tout autre segment effectif, après fusion des sources, est une erreur de compilation.
+- `transfers: []` reste valide sur tout segment : la liste vide neutralise une règle héritée.
+- Une règle s'applique lorsque la célébration est évincée **et** que la célébration primaire du jour figure dans `collides`.
 - Les règles sont consultées à la date naturelle, ou à une date postérieure désignée par une règle. Elles ne le sont ni pendant la recherche automatique, ni après un report vers une date antérieure.
 - Après un report, la célébration entre de nouveau en concurrence sur le jour cible. Sur une date postérieure, un perdant transférable suit sa règle applicable ou rejoint la file générique ; sur une date antérieure, il rejoint la file générique.
 

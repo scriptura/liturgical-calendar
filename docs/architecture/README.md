@@ -25,21 +25,21 @@ Ce document sert à naviguer et à comprendre. **Il ne crée aucune règle** : l
 | Produit | artefacts résolus | valeurs décodées, chaînes empruntées |
 | Contraintes | `std`, déterminisme | `no_std`, aucune allocation |
 
-Le contrat entre les deux est le **format binaire**, et lui seul.
+Le contrat de données entre la Forge et le Core est constitué des formats `.kald` et `.lits`, et d'eux seuls.
 
 ## Invariants transverses
 
 | Invariant | Décision |
 | --- | --- |
 | Aucune règle liturgique évaluée à l'exécution | [013](adr/ADR-013-source-composition.md), [009](adr/ADR-009-encoding-of-operational-liturgical-phases.md) |
-| Mêmes sources et mêmes locks, mêmes octets | [000](adr/ADR-000-binary-validation-and-integrity-strategy.md) |
+| Reproductibilité : mêmes entrées de compilation (cible, sources, locks) et même environnement de build, mêmes octets | [000](adr/ADR-000-binary-validation-and-integrity-strategy.md) |
 | Structure et texte séparés, joints par (FeastID, année) | [011](<adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>) |
 | `.kald` et `.lits` issus de la même composition | [013](adr/ADR-013-source-composition.md) |
-| Une célébration, un slug, un FeastID à vie | [007](adr/ADR-007-slug-neutrality.md), [014](adr/ADR-014-global-identity.md) |
+| Une célébration, un slug ; un FeastID unique dans le rite, jamais réattribué après retrait | [007](adr/ADR-007-slug-neutrality.md), [014](adr/ADR-014-global-identity.md) |
 | Aucune célébration perdue sans règle explicite | [002](adr/ADR-002-declarative-transfers.md) |
 | Ordre total des célébrations, conservé dans l'artefact | [012](adr/ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md) |
 | Donnée invalide ou insoluble = erreur de compilation | [010](adr/ADR-010-Boundary-Normalization.md), [002](adr/ADR-002-declarative-transfers.md) |
-| Pas constant, accès journalier en O(1) | [006](adr/ADR-006-binary-layout-and-vesperal-projection.md), [015](adr/ADR-015-temporal-reference-frame.md) |
+| 366 emplacements fixes par année, accès journalier en O(1) | [006](adr/ADR-006-binary-layout-and-vesperal-projection.md), [015](adr/ADR-015-temporal-reference-frame.md) |
 
 ## Parcours de lecture
 
@@ -77,4 +77,4 @@ La numérotation identifie une décision ; elle n'est ni continue ni réutilisé
 | READMEs des crates, [guide](../guides/getting-started.md) | usage |
 | [`docs/specifications`](../specifications/), [`docs/notes`](../notes/) | conception et notes de travail ; peuvent décrire des états antérieurs et ne font pas foi sur l'architecture actuelle |
 
-Un écart entre un ADR et le code est un défaut à signaler ; aucun des deux ne le tranche seul.
+Le code et les tests décrivent le comportement implémenté ; les ADR exposent les invariants adoptés. Toute divergence appelle un arbitrage explicite.

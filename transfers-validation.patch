@@ -1,0 +1,200 @@
+diff --git a/crates/forge/src/effective.rs b/crates/forge/src/effective.rs
+index f9b1849..5233759 100644
+--- a/crates/forge/src/effective.rs
++++ b/crates/forge/src/effective.rs
+@@ -39,7 +39,9 @@ use std::path::Path;
+ 
+ use crate::composition::{CompositionError, CompositionGraph, SourceId, YEAR_MAX, YEAR_MIN};
+ use crate::error::{ForgeError, ParseError};
+-use crate::ingestion::{SourceRegistry, load_source, validate_collides_targets};
++use crate::ingestion::{
++    SourceRegistry, load_source, validate_collides_targets, validate_transfer_eligibility,
++};
+ use crate::parsing::{SourceFeast, SourceHistoryEntry, validate_field_combination};
+ use crate::registry::{FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass};
+ 
+@@ -179,6 +181,9 @@ pub fn merge_effective(
+ 
+     // V-T2 rejouée sur le registre effectif.
+     validate_collides_targets(&registry)?;
++    // V-T7 — sur les segments effectifs : la préséance ou la nature qui rend
++    // une règle inopérante peut venir d'une autre source que la règle.
++    validate_transfer_eligibility(&registry)?;
+     Ok(registry)
+ }
+ 
+@@ -1209,4 +1214,83 @@ history:
+         let e = composition_epochs(&g, &sid(G)).unwrap();
+         assert_eq!(e, vec![ep(YEAR_MIN, YEAR_MAX, &[G])]);
+     }
++
++    // ── V-T7 — règles de transfert sur segment non transférable ─────────────
++
++    fn with_rule(precedence: u8, nature: &str, transfers: &str) -> String {
++        format!(
++            "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: {{ month: 8, day: 15 }}\n    \
++             precedence: {precedence}\n    nature: {nature}\n    color: albus\n    transfers: {transfers}\n"
++        )
++    }
++
++    const RULE: &str = "[{ collides: s, offset: 1 }]";
++
++    fn merge_one(yaml: &str) -> Result<FeastRegistry, ForgeError> {
++        let srcs = sources(&[(G, &[("f", yaml), ("s", FULL_G)])]);
++        merge_effective(&whole(&[G]), &srcs)
++    }
++
++    #[test]
++    fn transfer_rule_on_non_transferable_segment_is_rejected() {
++        for (precedence, nature) in [
++            (7, "festum"),
++            (8, "festum"),
++            (10, "memoria"),
++            (12, "commemoratio"),
++            (13, "feria"),
++            (6, "dominica"),
++            (3, "feria"),
++        ] {
++            let err = merge_one(&with_rule(precedence, nature, RULE)).unwrap_err();
++            assert!(
++                matches!(
++                    &err,
++                    ForgeError::TransferOnNonTransferable { slug, from: 1969, to: 2399, precedence: p, .. }
++                        if slug == "f" && *p == precedence
++                ),
++                "{precedence} {nature} : {err:?}"
++            );
++        }
++    }
++
++    #[test]
++    fn transfer_rule_on_transferable_segment_is_accepted() {
++        for (precedence, nature) in [(1, "sollemnitas"), (3, "sollemnitas"), (6, "festum")] {
++            let reg = merge_one(&with_rule(precedence, nature, RULE)).unwrap();
++            assert_eq!(reg.get("f").unwrap().history[0].transfers.len(), 1);
++        }
++    }
++
++    #[test]
++    fn empty_transfer_list_is_valid_on_non_transferable_segment() {
++        let reg = merge_one(&with_rule(8, "festum", "[]")).unwrap();
++        assert!(reg.get("f").unwrap().history[0].transfers.is_empty());
++    }
++
++    #[test]
++    fn transfer_eligibility_is_checked_on_effective_segments() {
++        let g = with_rule(3, "sollemnitas", RULE);
++        // La surcharge rend la règle héritée inopérante, à partir de 2000.
++        let demoted = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    precedence: 8\n    nature: festum\n";
++        let neutralized = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    precedence: 8\n    nature: festum\n    transfers: []\n";
++
++        let srcs = sources(&[(G, &[("f", &g), ("s", FULL_G)]), (D, &[("f", demoted)])]);
++        let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
++        assert!(
++            matches!(
++                err,
++                ForgeError::TransferOnNonTransferable {
++                    from: 2000,
++                    to: 2399,
++                    precedence: 8,
++                    ..
++                }
++            ),
++            "{err:?}"
++        );
++
++        let srcs = sources(&[(G, &[("f", &g), ("s", FULL_G)]), (D, &[("f", neutralized)])]);
++        assert!(merge_effective(&whole(&[G, D]), &srcs).is_ok());
++    }
+ }
+diff --git a/crates/forge/src/error.rs b/crates/forge/src/error.rs
+index 95c6594..97a85b4 100644
+--- a/crates/forge/src/error.rs
++++ b/crates/forge/src/error.rs
+@@ -1,7 +1,7 @@
+ use std::fmt;
+ 
+ use crate::composition::{CompositionError, SourceId};
+-use crate::registry::{LiturgicalClass, TransferTarget};
++use crate::registry::{LiturgicalClass, Nature, TransferTarget};
+ 
+ // ParseError — violations détectées fichier par fichier
+ 
+@@ -152,6 +152,16 @@ pub enum ForgeError {
+     Io(std::io::Error),
+ 
+     // ── Variants Lot 2 — registre effectif ─────────────────────────────────
++    /// V-T7 — segment effectif non transférable portant une règle de
++    /// transfert : `precedence` 7 à 13, ou `nature` `dominica` / `feria`.
++    /// `precedence` est exprimée dans le domaine YAML (1–13).
++    TransferOnNonTransferable {
++        slug: String,
++        from: u16,
++        to: u16,
++        precedence: u8,
++        nature: Nature,
++    },
+     /// Répertoire `generale/` absent sous `corpus/<rite>/`.
+     GeneraleMissing {
+         path: std::path::PathBuf,
+diff --git a/crates/forge/src/ingestion.rs b/crates/forge/src/ingestion.rs
+index 94c8459..fbbc625 100644
+--- a/crates/forge/src/ingestion.rs
++++ b/crates/forge/src/ingestion.rs
+@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
+ use crate::composition::{CompositionError, SourceId};
+ use crate::error::{ForgeError, ParseError};
+ use crate::parsing::{SourceFeast, parse_source_feast, validate_slug};
+-use crate::registry::FeastRegistry;
++use crate::registry::{FeastRegistry, Nature};
+ 
+ // ---------------------------------------------------------------------------
+ // Chargement d'une source (contrat YAML v1)
+@@ -105,6 +105,34 @@ pub(crate) fn collect_yaml_recursive(
+     Ok(())
+ }
+ 
++/// V-T7 — vérification post-fusion : seul un segment transférable
++/// (préséance interne < 6, hors `Dominica` / `Feria`) porte des règles de
++/// transfert. Sur tout autre segment la résolution ne les consulterait jamais.
++/// Une liste vide (`transfers: []`) reste valide.
++pub(crate) fn validate_transfer_eligibility(registry: &FeastRegistry) -> Result<(), ForgeError> {
++    for feast in registry.iter() {
++        for entry in &feast.history {
++            if entry.transfers.is_empty() {
++                continue;
++            }
++            // `precedence` et `nature` sont garantis sur un segment effectif.
++            let (Some(precedence), Some(nature)) = (entry.precedence, &entry.nature) else {
++                continue;
++            };
++            if precedence >= 6 || matches!(nature, Nature::Dominica | Nature::Feria) {
++                return Err(ForgeError::TransferOnNonTransferable {
++                    slug: feast.slug.clone(),
++                    from: entry.from,
++                    to: entry.to,
++                    precedence: precedence + 1,
++                    nature: nature.clone(),
++                });
++            }
++        }
++    }
++    Ok(())
++}
++
+ /// V-T2 — vérification post-fusion du registre effectif.
+ pub(crate) fn validate_collides_targets(registry: &FeastRegistry) -> Result<(), ForgeError> {
+     for feast in registry.iter() {
+diff --git a/docs/contracts/liturgical-scheme.md b/docs/contracts/liturgical-scheme.md
+index 6f99f82..5409d37 100644
+--- a/docs/contracts/liturgical-scheme.md
++++ b/docs/contracts/liturgical-scheme.md
+@@ -352,6 +352,8 @@ transfers:
+ - `mobile.anchor` : `pascha`, `pentecostes`, `adventus`, `nativitas`, `epiphania`. Ni `epiphania_dominica` ni `tempus_ordinarium` n'y sont admises.
+ - Un slug n'apparaît qu'une fois dans les `collides` d'une même entrée.
+ - Chaque slug de `collides` doit appartenir au registre effectif de la cible compilée. Un fichier de `generale` ne peut donc pas référencer une célébration purement locale.
++- Seul un segment effectif de `precedence` 1 à 6, hors natures `dominica` et `feria`, porte une liste `transfers` non vide. Sur tout autre segment, après fusion, c'est une erreur de compilation.
++- `transfers: []` est valide sur tout segment et neutralise une liste héritée. Une surcharge qui rend un segment non transférable doit donc la déclarer si une règle est héritée.
+ 
+ **Sémantique**
+ 
