@@ -1,6 +1,7 @@
 # ADR-006 — Layout binaire `.kald` et projection vespérale
 
 **Statut** : Accepté
+**Date** : 13 décembre 2026
 **Portée** : format `.kald` version 6 ; signaux de la veille au soir
 
 ## Décision

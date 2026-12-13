@@ -1,6 +1,7 @@
 # ADR-015 — Référentiel temporel : pseudo-DOY et jours civils
 
 **Statut** : Accepté
+**Date** : 13 décembre 2026
 **Portée** : représentation d'un jour et arithmétique calendaire, Forge et consommateurs
 
 ## Décision

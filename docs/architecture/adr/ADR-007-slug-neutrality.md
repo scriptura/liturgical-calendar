@@ -1,6 +1,7 @@
 # ADR-007 — Neutralité du slug
 
 **Statut** : Accepté
+**Date** : 13 décembre 2026
 **Portée** : nommage des célébrations du corpus
 
 ## Décision

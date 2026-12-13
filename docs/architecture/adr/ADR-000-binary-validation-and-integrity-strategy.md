@@ -1,6 +1,7 @@
 # ADR-000 — Validation et intégrité des artefacts binaires
 
 **Statut** : Accepté
+**Date** : 13 décembre 2026
 **Portée** : artefacts `.kald` et `.lits` — production par la Forge, contrôle par le consommateur
 
 ## Décision

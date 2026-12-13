@@ -1,6 +1,7 @@
 # ADR-013 — Composition des sources liturgiques
 
 **Statut** : Accepté
+**Date** : 13 décembre 2026
 **Portée** : sélection, composition et fusion des propres ; frontière Forge / Core
 
 ## Décision
