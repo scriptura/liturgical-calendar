@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-12 20:03:01
+**Généré le:** 2026-12-13 13:24:34
 
 ## Racine du Workspace
 
@@ -139,7 +139,7 @@
 │   ├── country-ranking-dead-end-fix.md
 │   └── declarative-yaml-migration.md
 ├── resources
-│   ├── DECRETUM
+│   ├── decretum
 │   │   ├── Beatæ Mariæ Virginis Ecclesiæ Matris.pdf
 │   │   ├── Beatæ Mariæ Virginis de Guadalupe.pdf
 │   │   ├── Beatæ Mariæ Virginis de Loreto.pdf
@@ -164,12 +164,12 @@
 │   │   ├── ireneo.pdf
 │   │   ├── motu-proprio-aperuit-illis-fr.pdf
 │   │   └── olm-additiones.pdf
-│   ├── Calendarium Romanum (1969).pdf
-│   ├── Notitiae-597-NS-005-2020-pp-248-249-transfert-from-june-24-to-june-23-2022.pdf
-│   ├── Notitiae-597-NS-005-2020.pdf
-│   ├── Table-des-preseances-des-jours-liturgiques.md
+│   ├── calendarium-romanum-la-1969.pdf
 │   ├── hollidays-were-modified-after-1969.md
-│   └── latin_missal2002.pdf
+│   ├── missale-romanum-la-2002.pdf
+│   ├── notitiae-597-NS-005-2020-pp-248-249-transfert-from-june-24-to-june-23-2022.pdf
+│   ├── notitiae-597-NS-005-2020.pdf
+│   └── table-of-precedence-of-liturgical-days.md
 └── specifications
     ├── architecture-document-liturgical-compilation-pipeline-(AOT).md
     ├── domain-model-arbitrations-v0.7.md
