@@ -441,6 +441,77 @@ fn pinned_id_with_new_incompatible_category_fails_without_rewrite() {
 }
 
 #[test]
+fn removing_min_rank_introducer_keeps_id_then_full_removal_reserves_it() {
+    let r = reference_rite("introducer_lifecycle");
+    let lock = r.lock_path("feast_registry.lock");
+    // x : introduit par generale (rang 0) et dioecesana/d, même catégorie.
+    r.feast("generale", "x", &full(2, "proprium", 3, 10));
+    let x = r.sync(&lock).unwrap().get("x").unwrap();
+    assert_eq!((rank_bits_of(x), category_of(x)), (0, 2));
+
+    // Disparition de l'introductrice de rang minimal : ID et rang conservés.
+    fs::remove_file(r.root.join("generale/sanctorale/x.yaml")).unwrap();
+    assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
+
+    // Disparition de toutes les introductrices : tombstone.
+    fs::remove_file(r.root.join("dioecesana/d/sanctorale/x.yaml")).unwrap();
+    assert_eq!(r.sync(&lock).unwrap().get("x"), None);
+    let retired = FeastRegistryLock::load(&lock).unwrap();
+    assert_eq!(retired.tombstones.get(&x).map(String::as_str), Some("x"));
+
+    // Réintroduction par la seule source spécifique : même ID, rang 0.
+    r.feast("dioecesana/d", "x", &full(2, "proprium", 3, 10));
+    assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
+    assert!(
+        FeastRegistryLock::load(&lock)
+            .unwrap()
+            .tombstones
+            .is_empty()
+    );
+}
+
+#[test]
+fn removing_min_rank_introducer_revealing_another_category_fails_without_rewrite() {
+    let r = reference_rite("revealed_category");
+    let lock = r.lock_path("feast_registry.lock");
+    // x : catégorie 1 dans generale, 2 (ignorée) dans dioecesana/d.
+    r.feast("generale", "x", &full(1, "proprium", 3, 10));
+    let x = r.sync(&lock).unwrap().get("x").unwrap();
+    assert_eq!(category_of(x), 1);
+    let before = fs::read(&lock).unwrap();
+
+    fs::remove_file(r.root.join("generale/sanctorale/x.yaml")).unwrap();
+    match r.sync(&lock) {
+        Err(ForgeError::FeastIdCategoryMismatch {
+            slug,
+            lock_id,
+            category,
+        }) => assert_eq!((slug.as_str(), lock_id, category), ("x", x, 2)),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(fs::read(&lock).unwrap(), before);
+}
+
+#[test]
+fn registered_slug_left_without_introducer_is_an_error_not_a_retirement() {
+    let r = reference_rite("orphaned_registered_slug");
+    let lock = r.lock_path("feast_registry.lock");
+    r.sync(&lock).unwrap();
+    let before = fs::read(&lock).unwrap();
+
+    // x reste déclaré, mais sans `history`.
+    r.feast("dioecesana/d", "x", "version: 1\ncategory: 2\n");
+    match r.sync(&lock) {
+        Err(ForgeError::IdentityWithoutIntroducer { slug, sources }) => {
+            assert_eq!(slug, "x");
+            assert_eq!(sources, vec![sid("dioecesana/d")]);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(fs::read(&lock).unwrap(), before);
+}
+
+#[test]
 fn feast_id_category_comes_from_universe_even_outside_target_chain() {
     // D3 : dioecesana/e n'inclut pas conferentiarum/c, introductrice globale
     // de `n` (catégorie 3). `e` déclare la catégorie locale 2 ; le FeastID

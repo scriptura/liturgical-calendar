@@ -229,6 +229,20 @@ fn batch_shares_one_global_feast_table_across_targets() {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn invalid_variant_lock_aborts_and_is_never_rewritten() {
+    let sb = Sandbox::new("invalid_variant_lock");
+    let path = sb.rite().join("variant_registry.lock");
+    let content = "[entries]\n\"romanus/a\" = 5\n\"romanus/b\" = 5\n[tombstones]\n";
+    fs::write(&path, content).unwrap();
+
+    let output = sb.run(&[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("en double"), "{}", stderr(&output));
+    assert_eq!(fs::read_to_string(&path).unwrap(), content);
+    assert!(snapshot(&sb.out).is_empty());
+}
+
+#[test]
 fn target_defaults_to_generale_only() {
     let sb = Sandbox::new("default_target");
     sb.conference("aa", "sanctus_aa", 5);

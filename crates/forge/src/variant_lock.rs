@@ -12,6 +12,9 @@ use std::path::Path;
 /// `"romanus/dioecesana/sancti_stephani"`). Les clés historiques présentes
 /// dans un lock restent des réservations d'ID.
 /// Valeur : `variant_id` u16 inscrit dans `header[6..8]` du `.kald`.
+///
+/// Invariants vérifiés au chargement : aucun ID nul, chaque ID apparaît au
+/// plus une fois dans `entries ∪ tombstones`.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct VariantRegistryLock {
     /// cible → variant_id actifs.
@@ -22,13 +25,39 @@ pub struct VariantRegistryLock {
 
 impl VariantRegistryLock {
     /// Charge depuis le disque. Retourne `Default` si le fichier est absent (premier build).
+    ///
+    /// Un lock qui viole les invariants est rejeté par
+    /// [`ForgeError::LockFileMalformed`] ; il n'est ni corrigé ni réécrit.
     pub fn load(path: &Path) -> Result<Self, ForgeError> {
         match std::fs::read_to_string(path) {
-            Ok(s) => toml::from_str::<Self>(&s)
-                .map_err(|e: toml::de::Error| ForgeError::LockFileMalformed(e.to_string())),
+            Ok(s) => {
+                let lock: Self = toml::from_str(&s)
+                    .map_err(|e: toml::de::Error| ForgeError::LockFileMalformed(e.to_string()))?;
+                lock.check_invariants()
+                    .map_err(ForgeError::LockFileMalformed)?;
+                Ok(lock)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(ForgeError::Io(e)),
         }
+    }
+
+    /// Vérifie les invariants d'identifiant. Message déterministe : premier
+    /// défaut dans l'ordre `entries` puis `tombstones`, clés triées.
+    fn check_invariants(&self) -> Result<(), String> {
+        let mut owners: BTreeMap<u16, String> = BTreeMap::new();
+        let entries = self.entries.iter().map(|(k, &id)| ("entrée", k, id));
+        let tombstones = self.tombstones.iter().map(|(k, &id)| ("tombstone", k, id));
+        for (section, key, id) in entries.chain(tombstones) {
+            let owner = format!("{section} `{key}`");
+            if id == 0 {
+                return Err(format!("variant_id nul : {owner}"));
+            }
+            if let Some(first) = owners.insert(id, owner.clone()) {
+                return Err(format!("variant_id {id} en double : {first} et {owner}"));
+            }
+        }
+        Ok(())
     }
 
     /// Persiste sur le disque (écrasement atomique via fichier temporaire).
@@ -89,5 +118,73 @@ impl VariantRegistryLock {
 
         self.pin(key, id);
         Ok(id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Écrit `content` dans un lock temporaire, le charge, et vérifie que le
+    /// fichier n'a pas été modifié.
+    fn load(name: &str, content: &str) -> Result<VariantRegistryLock, ForgeError> {
+        let dir = std::env::temp_dir().join(format!("variant_lock_{}_{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("variant_registry.lock");
+        std::fs::write(&path, content).unwrap();
+        let result = VariantRegistryLock::load(&path);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+        std::fs::remove_dir_all(&dir).unwrap();
+        result
+    }
+
+    fn rejected(name: &str, content: &str) -> String {
+        match load(name, content) {
+            Err(ForgeError::LockFileMalformed(message)) => message,
+            other => panic!("{name} : {other:?}"),
+        }
+    }
+
+    #[test]
+    fn zero_id_in_entries_is_rejected() {
+        let message = rejected("zero_entry", "[entries]\na = 0\n[tombstones]\n");
+        assert_eq!(message, "variant_id nul : entrée `a`");
+    }
+
+    #[test]
+    fn zero_id_in_tombstones_is_rejected() {
+        let message = rejected("zero_tombstone", "[entries]\n[tombstones]\na = 0\n");
+        assert_eq!(message, "variant_id nul : tombstone `a`");
+    }
+
+    #[test]
+    fn duplicate_id_between_entries_is_rejected() {
+        let message = rejected("dup_entries", "[entries]\na = 5\nb = 5\n[tombstones]\n");
+        assert_eq!(message, "variant_id 5 en double : entrée `a` et entrée `b`");
+    }
+
+    #[test]
+    fn duplicate_id_between_tombstones_is_rejected() {
+        let message = rejected("dup_tombstones", "[entries]\n[tombstones]\na = 5\nb = 5\n");
+        assert_eq!(
+            message,
+            "variant_id 5 en double : tombstone `a` et tombstone `b`"
+        );
+    }
+
+    #[test]
+    fn duplicate_id_between_entry_and_tombstone_is_rejected() {
+        let message = rejected("dup_mixed", "[entries]\na = 5\n[tombstones]\nb = 5\n");
+        assert_eq!(
+            message,
+            "variant_id 5 en double : entrée `a` et tombstone `b`"
+        );
+    }
+
+    #[test]
+    fn entries_and_tombstones_stay_reserved_after_load() {
+        let mut lock = load("reserved", "[entries]\na = 2\n[tombstones]\nb = 1\n").unwrap();
+        assert_eq!(lock.allocate("c").unwrap(), 3);
+        assert_eq!(lock.allocate("a").unwrap(), 2);
     }
 }
