@@ -118,6 +118,19 @@ pub fn compute_easter(year: u16) -> u16 {
     date_to_pseudo_doy(year, month, day)
 }
 
+/// Mercredi des Cendres : Pâques moins 46 jours civils (pseudo-DOY de `year`).
+///
+/// Fonction pure de l'année, définie pour tout `year`. Elle n'a de sens
+/// calendaire que dans le domaine grégorien du comput (`year >= 1583`).
+fn ash_wednesday_doy(year: u16) -> u16 {
+    match shift_civil_days(year, compute_easter(year), -46) {
+        Ok(Some(doy)) => doy,
+        // Pâques est un jour réel, au plus tôt le 22 mars : reculer de
+        // 46 jours reste dans l'année civile.
+        _ => unreachable!("mercredi des Cendres hors de l'année {year}"),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Résolution des ancres temporelles
 // ---------------------------------------------------------------------------
@@ -183,9 +196,9 @@ pub fn resolve_tempus_ordinarium_post_epiphaniam(year: u16) -> u16 {
 ///
 /// **Segment II** — formule à rebours depuis l'Avent.
 ///
-/// Le seuil de basculement (Mercredi des Cendres = `pascha − 46`) est calculé
-/// en interne depuis `year` — la fonction ne consulte aucun slot externe et
-/// reste conforme à INV-FORGE-4 (ADR-001).
+/// Le seuil de basculement ([`ash_wednesday_doy`]) est calculé depuis `year`
+/// — la fonction ne consulte aucun slot externe et reste conforme à
+/// INV-FORGE-4 (ADR-001).
 ///
 /// **Correction pseudo-DOY** : le slot 59 (29 fév) n'existe pas en année
 /// non-bissextile.  Une séquence de dimanches issue de janvier traverse ce
@@ -197,7 +210,7 @@ pub fn resolve_tempus_ordinarium_dispatch(
     adventus_doy: u16,
     ordinal: SundayOrdinal,
 ) -> u16 {
-    let ash_wednesday = compute_easter(year).saturating_sub(46);
+    let ash_wednesday = ash_wednesday_doy(year);
     let seg1_raw = (post_epiphaniam - 1) + 7 * (u16::from(ordinal.get()) - 1);
     let seg1 = if !is_leap_year(year) && seg1_raw >= 59 {
         seg1_raw + 1
@@ -258,27 +271,13 @@ pub struct SeasonBoundaries {
 impl SeasonBoundaries {
     pub fn compute(year: u16) -> Self {
         let easter = compute_easter(year);
-        let leap = is_leap_year(year);
-
-        // Mercredi des Cendres : 46 jours calendaires avant Pâques.
-        // En pseudo-DOY, le slot 59 (29 fév fictif) s'intercale entre
-        // Jan–Fév (DOY ≤ 58) et Mars+ (DOY ≥ 60) en année non-bissextile.
-        // Pâques est toujours après le slot 59 (DOY ≥ 81).
-        // Si le résultat brut atterrit sur le slot fantôme ou avant,
-        // la soustraction a traversé le slot fictif → correction de −1.
-        let raw_ash = easter.saturating_sub(46);
-        let ash_wednesday = if !leap && raw_ash <= 59 {
-            raw_ash - 1
-        } else {
-            raw_ash
-        };
 
         Self {
             adventus: resolve_adventus(year),
             nativitas: resolve_nativitas(year),
             epiphania: resolve_epiphania(year),
             epiphania_dominica: resolve_epiphania_dominica(year),
-            ash_wednesday,
+            ash_wednesday: ash_wednesday_doy(year),
             palm_sunday: easter.saturating_sub(7),
             easter,
             pentecost: easter + 49,
@@ -453,6 +452,134 @@ mod tests {
     fn month_starts_jan_mar() {
         assert_eq!(MONTH_STARTS[0], 0);
         assert_eq!(MONTH_STARTS[2], 60);
+    }
+
+    // --- Mercredi des Cendres ---
+
+    /// Oracle civil, sans pseudo-DOY ni `shift_civil_days` : recul jour par
+    /// jour dans les mois depuis la date de Pâques.
+    fn ash_wednesday_civil(year: u16) -> (u8, u8) {
+        let february = if is_leap_year(year) { 29 } else { 28 };
+        let (mut month, mut day) = meeus_jones_butcher(year);
+        for _ in 0..46 {
+            day -= 1;
+            if day == 0 {
+                month -= 1;
+                day = match month {
+                    2 => february,
+                    4 | 6 | 9 | 11 => 30,
+                    _ => 31,
+                };
+            }
+        }
+        (month, day)
+    }
+
+    /// Position d'une date dans les 366 slots, écrite indépendamment de
+    /// `MONTH_STARTS`.
+    fn oracle_doy((month, day): (u8, u8)) -> u16 {
+        let before: u16 = (1..month)
+            .map(|m| match m {
+                2 => 29,
+                4 | 6 | 9 | 11 => 30,
+                _ => 31,
+            })
+            .sum();
+        before + u16::from(day) - 1
+    }
+
+    /// Jour de la semaine (0 = lundi), par comptage de jours depuis le
+    /// 1er janvier de l'an 1 (un lundi).
+    fn oracle_weekday(year: u16, (month, day): (u8, u8)) -> u32 {
+        let y = u32::from(year) - 1;
+        let mut ordinal = oracle_doy((month, day));
+        if !is_leap_year(year) && month > 2 {
+            ordinal -= 1;
+        }
+        (365 * y + y / 4 - y / 100 + y / 400 + u32::from(ordinal)) % 7
+    }
+
+    #[test]
+    fn ash_wednesday_matches_civil_oracle_over_gregorian_domain() {
+        for year in 1583u16..=u16::MAX {
+            let date = ash_wednesday_civil(year);
+            assert_eq!(oracle_weekday(year, date), 2, "mercredi, année {year}");
+            assert_eq!(ash_wednesday_doy(year), oracle_doy(date), "année {year}");
+        }
+    }
+
+    #[test]
+    fn ash_wednesday_known_dates() {
+        for (year, month, day) in [
+            (1981u16, 3u8, 4u8),
+            (2000, 3, 8),
+            (2024, 2, 14),
+            (2025, 3, 5),
+            (2026, 2, 18),
+            (2027, 2, 10),
+            (2038, 3, 10), // au plus tard
+            (2285, 2, 4),  // au plus tôt
+        ] {
+            assert_eq!(
+                ash_wednesday_doy(year),
+                date_to_pseudo_doy(year, month, day),
+                "année {year}"
+            );
+        }
+    }
+
+    /// Années où `Pâques − 46` en pseudo-DOY brut encadre le slot 59.
+    #[test]
+    fn ash_wednesday_around_leap_slot() {
+        for (year, raw, expected) in [
+            // communes : franchissement jusqu'à un résultat brut de 59
+            (2031u16, 57u16, 56u16),
+            (1974, 58, 57),
+            (1979, 59, 58),
+            (1995, 60, 60),
+            (2022, 61, 61),
+            // bissextiles : aucune correction
+            (2036, 57, 57),
+            (2120, 58, 58),
+            (2096, 59, 59),
+            (2028, 60, 60),
+            (2044, 61, 61),
+        ] {
+            assert_eq!(compute_easter(year) - 46, raw, "brut, année {year}");
+            assert_eq!(ash_wednesday_doy(year), expected, "année {year}");
+        }
+    }
+
+    /// Le segment retenu et la position suivent la frontière civile des
+    /// Cendres, pour tous les ordinaux.
+    #[test]
+    fn ordinary_sunday_segment_matches_civil_oracle() {
+        for year in 1583u16..=u16::MAX {
+            let ash = oracle_doy(ash_wednesday_civil(year));
+            let adventus = resolve_adventus(year);
+            let post = resolve_tempus_ordinarium_post_epiphaniam(year);
+            // Premier dimanche (6) strictement après le 6 janvier.
+            let epiphany = (7..=13u8)
+                .find(|&d| oracle_weekday(year, (1, d)) == 6)
+                .unwrap();
+            for n in SundayOrdinal::MIN..=SundayOrdinal::MAX {
+                let ordinal = SundayOrdinal::new(n).unwrap();
+                let mut segment_1 = u16::from(epiphany) - 1 + 7 * (u16::from(n) - 1);
+                if !is_leap_year(year) && segment_1 >= 59 {
+                    segment_1 += 1;
+                }
+                let expected = if segment_1 < ash {
+                    segment_1
+                } else {
+                    adventus - 7 * (35 - u16::from(n))
+                };
+                assert_eq!(
+                    resolve_tempus_ordinarium_dispatch(year, post, adventus, ordinal),
+                    expected,
+                    "année {year}, ordinal {n}"
+                );
+            }
+        }
     }
 
     // --- is_leap_year ---
