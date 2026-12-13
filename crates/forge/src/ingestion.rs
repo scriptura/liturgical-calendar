@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::composition::{CompositionError, SourceId};
 use crate::error::{ForgeError, ParseError};
 use crate::parsing::{SourceFeast, parse_source_feast, validate_slug};
-use crate::registry::FeastRegistry;
+use crate::registry::{FeastRegistry, Nature};
 
 // ---------------------------------------------------------------------------
 // Chargement d'une source (contrat YAML v1)
@@ -100,6 +100,34 @@ pub(crate) fn collect_yaml_recursive(
             Some("yaml") | Some("yml")
         ) {
             out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// V-T7 — vérification post-fusion : seul un segment transférable
+/// (préséance interne < 6, hors `Dominica` / `Feria`) porte des règles de
+/// transfert. Sur tout autre segment la résolution ne les consulterait jamais.
+/// Une liste vide (`transfers: []`) reste valide.
+pub(crate) fn validate_transfer_eligibility(registry: &FeastRegistry) -> Result<(), ForgeError> {
+    for feast in registry.iter() {
+        for entry in &feast.history {
+            if entry.transfers.is_empty() {
+                continue;
+            }
+            // `precedence` et `nature` sont garantis sur un segment effectif.
+            let (Some(precedence), Some(nature)) = (entry.precedence, &entry.nature) else {
+                continue;
+            };
+            if precedence >= 6 || matches!(nature, Nature::Dominica | Nature::Feria) {
+                return Err(ForgeError::TransferOnNonTransferable {
+                    slug: feast.slug.clone(),
+                    from: entry.from,
+                    to: entry.to,
+                    precedence: precedence + 1,
+                    nature: nature.clone(),
+                });
+            }
         }
     }
     Ok(())

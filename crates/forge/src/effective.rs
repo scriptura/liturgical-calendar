@@ -39,7 +39,9 @@ use std::path::Path;
 
 use crate::composition::{CompositionError, CompositionGraph, SourceId, YEAR_MAX, YEAR_MIN};
 use crate::error::{ForgeError, ParseError};
-use crate::ingestion::{SourceRegistry, load_source, validate_collides_targets};
+use crate::ingestion::{
+    SourceRegistry, load_source, validate_collides_targets, validate_transfer_eligibility,
+};
 use crate::parsing::{SourceFeast, SourceHistoryEntry, validate_field_combination};
 use crate::registry::{FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass};
 
@@ -179,6 +181,9 @@ pub fn merge_effective(
 
     // V-T2 rejouée sur le registre effectif.
     validate_collides_targets(&registry)?;
+    // V-T7 — sur les segments effectifs : la préséance ou la nature qui rend
+    // une règle inopérante peut venir d'une autre source que la règle.
+    validate_transfer_eligibility(&registry)?;
     Ok(registry)
 }
 
@@ -1208,5 +1213,84 @@ history:
         let g = CompositionGraph::load(std::path::Path::new("/nonexistent"), &sid(G)).unwrap();
         let e = composition_epochs(&g, &sid(G)).unwrap();
         assert_eq!(e, vec![ep(YEAR_MIN, YEAR_MAX, &[G])]);
+    }
+
+    // ── V-T7 — règles de transfert sur segment non transférable ─────────────
+
+    fn with_rule(precedence: u8, nature: &str, transfers: &str) -> String {
+        format!(
+            "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: {{ month: 8, day: 15 }}\n    \
+             precedence: {precedence}\n    nature: {nature}\n    color: albus\n    transfers: {transfers}\n"
+        )
+    }
+
+    const RULE: &str = "[{ collides: s, offset: 1 }]";
+
+    fn merge_one(yaml: &str) -> Result<FeastRegistry, ForgeError> {
+        let srcs = sources(&[(G, &[("f", yaml), ("s", FULL_G)])]);
+        merge_effective(&whole(&[G]), &srcs)
+    }
+
+    #[test]
+    fn transfer_rule_on_non_transferable_segment_is_rejected() {
+        for (precedence, nature) in [
+            (7, "festum"),
+            (8, "festum"),
+            (10, "memoria"),
+            (12, "commemoratio"),
+            (13, "feria"),
+            (6, "dominica"),
+            (3, "feria"),
+        ] {
+            let err = merge_one(&with_rule(precedence, nature, RULE)).unwrap_err();
+            assert!(
+                matches!(
+                    &err,
+                    ForgeError::TransferOnNonTransferable { slug, from: 1969, to: 2399, precedence: p, .. }
+                        if slug == "f" && *p == precedence
+                ),
+                "{precedence} {nature} : {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn transfer_rule_on_transferable_segment_is_accepted() {
+        for (precedence, nature) in [(1, "sollemnitas"), (3, "sollemnitas"), (6, "festum")] {
+            let reg = merge_one(&with_rule(precedence, nature, RULE)).unwrap();
+            assert_eq!(reg.get("f").unwrap().history[0].transfers.len(), 1);
+        }
+    }
+
+    #[test]
+    fn empty_transfer_list_is_valid_on_non_transferable_segment() {
+        let reg = merge_one(&with_rule(8, "festum", "[]")).unwrap();
+        assert!(reg.get("f").unwrap().history[0].transfers.is_empty());
+    }
+
+    #[test]
+    fn transfer_eligibility_is_checked_on_effective_segments() {
+        let g = with_rule(3, "sollemnitas", RULE);
+        // La surcharge rend la règle héritée inopérante, à partir de 2000.
+        let demoted = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    precedence: 8\n    nature: festum\n";
+        let neutralized = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    precedence: 8\n    nature: festum\n    transfers: []\n";
+
+        let srcs = sources(&[(G, &[("f", &g), ("s", FULL_G)]), (D, &[("f", demoted)])]);
+        let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                ForgeError::TransferOnNonTransferable {
+                    from: 2000,
+                    to: 2399,
+                    precedence: 8,
+                    ..
+                }
+            ),
+            "{err:?}"
+        );
+
+        let srcs = sources(&[(G, &[("f", &g), ("s", FULL_G)]), (D, &[("f", neutralized)])]);
+        assert!(merge_effective(&whole(&[G, D]), &srcs).is_ok());
     }
 }

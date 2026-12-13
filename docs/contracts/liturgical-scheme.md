@@ -352,6 +352,8 @@ transfers:
 - `mobile.anchor` : `pascha`, `pentecostes`, `adventus`, `nativitas`, `epiphania`. Ni `epiphania_dominica` ni `tempus_ordinarium` n'y sont admises.
 - Un slug n'apparaît qu'une fois dans les `collides` d'une même entrée.
 - Chaque slug de `collides` doit appartenir au registre effectif de la cible compilée. Un fichier de `generale` ne peut donc pas référencer une célébration purement locale.
+- Seul un segment effectif de `precedence` 1 à 6, hors natures `dominica` et `feria`, porte une liste `transfers` non vide. Sur tout autre segment, après fusion, c'est une erreur de compilation.
+- `transfers: []` est valide sur tout segment et neutralise une liste héritée. Une surcharge qui rend un segment non transférable doit donc la déclarer si une règle est héritée.
 
 **Sémantique**
 

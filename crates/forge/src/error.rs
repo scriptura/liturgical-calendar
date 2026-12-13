@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::composition::{CompositionError, SourceId};
-use crate::registry::{LiturgicalClass, TransferTarget};
+use crate::registry::{LiturgicalClass, Nature, TransferTarget};
 
 // ParseError — violations détectées fichier par fichier
 
@@ -152,6 +152,16 @@ pub enum ForgeError {
     Io(std::io::Error),
 
     // ── Variants Lot 2 — registre effectif ─────────────────────────────────
+    /// V-T7 — segment effectif non transférable portant une règle de
+    /// transfert : `precedence` 7 à 13, ou `nature` `dominica` / `feria`.
+    /// `precedence` est exprimée dans le domaine YAML (1–13).
+    TransferOnNonTransferable {
+        slug: String,
+        from: u16,
+        to: u16,
+        precedence: u8,
+        nature: Nature,
+    },
     /// Répertoire `generale/` absent sous `corpus/<rite>/`.
     GeneraleMissing {
         path: std::path::PathBuf,
