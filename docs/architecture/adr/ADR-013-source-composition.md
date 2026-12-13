@@ -5,7 +5,7 @@
 
 ## Décision
 
-La Forge compile **une cible explicitement désignée** en composant des sources selon leurs déclarations. Le Core lit le résultat ; il ne connaît ni les sources ni leur composition.
+La Forge compile **une cible, sélectionnée explicitement ou par défaut** (`generale`), en composant des sources selon leurs déclarations. Le Core lit le résultat ; il ne connaît ni les sources ni leur composition.
 
 ```
 cible → chaîne de sources par année → fusion → registre effectif → résolution → .kald + .lits
@@ -14,7 +14,9 @@ cible → chaîne de sources par année → fusion → registre effectif → ré
 ## Sources
 
 - Taxonomie plate sous `corpus/<rite>/` : `generale`, `conferentiarum/<nom>`, `dioecesana/<nom>`, `alia/<nom>`.
-- Les répertoires rangent les propres. **Aucune relation** n'est déduite d'un répertoire, d'un nom ou d'une géographie.
+- Les catégories identifient les sources ; elles ne permettent pas d'en déduire arbitrairement les relations de composition.
+- Seules deux relations sont implicites : le général est toujours présent, et un propre de `conferentiarum/` lui est directement rattaché. Toute autre relation amont est déclarée par `include`.
+- Aucune relation géographique ou institutionnelle n'est reconstruite.
 - Plusieurs variantes régionales sont des sources et des artefacts distincts, choisis à la compilation. Les artefacts ne portent aucun drapeau de région à filtrer à la lecture.
 
 ## Chaîne
@@ -22,9 +24,11 @@ cible → chaîne de sources par année → fusion → registre effectif → ré
 - `generale` est toujours présent, en tête.
 - `conferentiarum/` s'appuie directement sur le général et ne déclare pas d'`include`.
 - `dioecesana/` et `alia/` déclarent leur `composition.yaml` : au plus **un** `include` par période. Les inclusions transitives forment une chaîne.
-- La composition est **historisée** : toute la chaîne est évaluée pour la même année. Une source non applicable une année ne contribue pas.
+- La composition est **historisée** : toute la chaîne est évaluée pour la même année.
+- Cible non applicable une année : elle ne contribue pas et le calendrier général reste applicable.
+- `include` actif désignant une source non applicable la même année : composition invalide, la compilation échoue.
 - La granularité est annuelle.
-- Cycle, source inconnue, ou `include` actif vers une source non applicable : erreur de compilation.
+- Cycle ou source inconnue : erreur de compilation.
 
 ## Fusion
 
@@ -36,7 +40,7 @@ Par célébration (slug), puis par champ, année par année.
 | Un champ absent | héritage, jamais suppression |
 | Aucun tombstone | une composition ne retire pas une célébration |
 | Temporalité et `transfers` | blocs remplacés en entier |
-| `class` | propriété de la célébration, non historisée ; déclarations identiques exigées |
+| `class` | non historisée ; facultative dans une source ; toutes les déclarations d'un slug identiques à l'échelle du rite ; valeur obligatoire dans le registre effectif, sans défaut |
 
 La **spécificité** d'une tranche est la position, dans la chaîne, de la source active la plus spécifique.
 
@@ -44,7 +48,7 @@ Composition, fusion et préséance sont trois notions distinctes : l'ordre de la
 
 ## Registre effectif
 
-Résultat dense de la fusion pour une cible. Chaque période active possède temporalité, `precedence`, `nature`, `color` ; chaque célébration possède une `class`. Les références de transfert et les combinaisons de champs y sont vérifiées à nouveau. C'est la seule entrée de la résolution.
+Résultat entièrement résolu de la fusion pour une cible et son horizon temporel. Chaque période active possède temporalité, `precedence`, `nature`, `color` ; chaque célébration possède une `class`. Les références de transfert et les combinaisons de champs y sont vérifiées à nouveau. C'est la seule entrée de la résolution.
 
 ## Cohérence des artefacts
 
@@ -54,6 +58,6 @@ La syntaxe est définie par le [contrat YAML](../../contracts/liturgical-scheme.
 
 ## Conséquences
 
-- Ajouter un propre ne modifie ni les formats binaires ni le Core.
+- Ajouter un propre conforme au modèle de données et aux règles de composition existants ne nécessite aucune modification des formats binaires ni du Core.
 - La composition a un coût nul à l'exécution.
 - Une même célébration peut différer d'une cible à l'autre ; son identité reste commune ([ADR-014](ADR-014-global-identity.md)).
