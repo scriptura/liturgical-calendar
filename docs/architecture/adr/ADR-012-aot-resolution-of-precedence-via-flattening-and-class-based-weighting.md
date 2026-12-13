@@ -1,8 +1,7 @@
 # ADR-012 — Résolution AOT de la Préséance via Aplatissement (Flattening) et Pondération par Classe
 
 **Statut** : Accepté
-**Date** : 2026-04-23, révisé le 2026-12-09
-**Contexte** : Départage des célébrations de même préséance
+**Portée** : ordre des célébrations d'un même jour, de l'élection à la matérialisation
 
 ## 1. Contexte
 
@@ -92,7 +91,9 @@ Ces contrôles ne sont pas rejoués sur les célébrations arrivées par transfe
 - les célébrations en attente sont traitées par date courante, puis par slug ;
 - une date est disponible si elle est libre ou si la préséance de sa célébration primaire est strictement inférieure en priorité ; une classe plus prioritaire ne suffit pas à préséance égale.
 
-Cet ADR ne définit ni les règles de transfert, ni les omissions, ni la fusion des sources.
+**Déclassement saisonnier.** Avant l'élection, une célébration de nature `memoria` est déclassée en `commemoratio` (préséance interne 11) pendant le Carême, les jours saints, le Triduum, et du 17 au 24 décembre ([ADR-009](ADR-009-encoding-of-operational-liturgical-phases.md)).
+
+Les règles de transfert et les omissions relèvent de l'[ADR-002](ADR-002-declarative-transfers.md) ; la fusion des sources et la spécificité, de l'[ADR-013](ADR-013-source-composition.md).
 
 ### 2.4 Matérialisation
 
@@ -101,6 +102,14 @@ Le résultat du départage est porté par la structure du calendrier compilé :
 - l'index de la célébration primaire de chaque jour ;
 - la liste ordonnée des secondaires ;
 - la date de chaque célébration après transfert éventuel.
+
+**L'ordre canonique est une propriété du résultat matérialisé**, et pas seulement de l'élection :
+
+- le Secondary Pool restitue la séquence élue telle quelle, sans tri ultérieur ;
+- deux jours ne partagent un segment du pool que si leurs séquences sont identiques, ordre compris ;
+- ni l'index du registre ni le FeastID n'expriment un ordre.
+
+Un consommateur obtient l'ordre canonique en lisant le segment de gauche à droite.
 
 Les entrées de fête du `.kald` portent le FeastID, la préséance, la couleur, la nature et l'indicateur de messe de vigile. Elles ne contiennent ni `class`, ni spécificité, ni `sort_weight`. Les `.lits` portent les textes, pas les critères de résolution.
 

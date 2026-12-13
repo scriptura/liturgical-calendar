@@ -894,7 +894,7 @@ Ces exemples sont des scénarios conceptuels. Ils ne prescrivent pas encore une 
 - Arborescence documentaire générée : <https://github.com/scriptura/liturgical-calendar/blob/main/docs/generate/tree.md>
 - Post-mortem du classement par pays : <https://github.com/scriptura/liturgical-calendar/blob/main/docs/post-mortem/country-ranking-dead-end-fix.md>
 - Note de portée temporelle du corpus : <https://github.com/scriptura/liturgical-calendar/blob/main/docs/notes/note-arch-001-corpus-temporal-scope.md>
-- ADR-005 — Scopes versus flags : <https://github.com/scriptura/liturgical-calendar/blob/main/docs/architecture/adr/ADR-005-scopes-versus-flags-for-regional-variants.md>
+- ADR-005 — Scopes versus flags (sujet couvert par l'ADR-013 — Composition des sources) : <https://github.com/scriptura/liturgical-calendar/blob/main/docs/architecture/adr/ADR-013-source-composition.md>
 - ADR-007 — Neutralité du slug : <https://github.com/scriptura/liturgical-calendar/blob/main/docs/architecture/adr/ADR-007-slug-neutrality.md>
 - ADR-011 — Architecture LITS : <https://github.com/scriptura/liturgical-calendar/blob/main/docs/architecture/adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>
 - ADR-012 — Préséance AOT : <https://github.com/scriptura/liturgical-calendar/blob/main/docs/architecture/adr/ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md>

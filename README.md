@@ -153,7 +153,7 @@ rc = kal_read_feast(kald_data, kald_len, entry.primary_index, &feast);
 
 - [`docs/guides/getting-started.md`](docs/guides/getting-started.md) — prise en main de la ligne de commande.
 - [`docs/contracts/liturgical-scheme.md`](docs/contracts/liturgical-scheme.md) — contrat de données YAML de la Forge (composition, célébrations, i18n).
-- [`docs/architecture/adr`](docs/architecture/adr) — décisions d'architecture.
+- [`docs/architecture`](docs/architecture/README.md) — index architectural et décisions en vigueur (ADR).
 - [`docs/specifications`](docs/specifications) — spécifications et notes de conception.
 
 Pour la syntaxe exacte de la ligne de commande, `kal-forge --help` et `kal-read --help` font foi.

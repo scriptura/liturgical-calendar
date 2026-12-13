@@ -1,69 +1,68 @@
-# ADR-011 : Séparation Structure/Projection et Architecture i18n (Système LITS)
+# ADR-011 — Séparation structure / texte et format `.lits`
 
-**Date :** 9 Avril 2026
-**Statut :** Validé et Verrouillé
+**Statut** : Accepté
+**Portée** : i18n — résolution par la Forge, format `.lits` version 1, lecture
 
-## 1. Contexte et Problématique
+## Décision
 
-Le moteur liturgique (`liturgical-calendar-core`) est conçu sous de strictes contraintes **DOD (Data-Oriented Design)**, AOT (Ahead-of-Time) et `#![no_std]` / `no_alloc`. L'objectif est un temps d'exécution en $O(1)$ avec une empreinte cache optimale.
+Le `.kald` porte la structure, sans aucun texte. Le `.lits` porte les textes d'**une locale**, sans aucune règle liturgique. La clé de jointure est le `FeastID` ([ADR-014](ADR-014-global-identity.md)) et l'année.
 
-L'intégration de l'internationalisation (i18n) et de l'historique des libellés (les noms des fêtes qui changent selon les années) menaçait ces invariants. Les chaînes de caractères brisent naturellement la localité mémoire (tailles variables) et la gestion des langues ou des fallbacks (ex: latin par défaut si le français manque) introduit des branchements conditionnels coûteux au runtime.
+La Forge résout tout à la compilation : composition des sources, historique et repli. Le consommateur cherche une entrée ; il ne cherche jamais de traduction de remplacement.
 
-## 2. Alternatives Envisagées
+## Résolution à la compilation
 
-Plusieurs modèles ont été étudiés pour intégrer les labels i18n :
+- Les sources lues sont celles de la composition qui a produit le `.kald` ([ADR-013](ADR-013-source-composition.md)).
+- `label` et `annotation` sont résolus séparément, année par année : la source la plus spécifique qui fournit le champ l'emporte.
+- Sans label dans la locale, **l'enregistrement latin complet** est utilisé. Avec un label local, l'annotation latine n'est jamais ajoutée.
+- Un label latin est obligatoire pour toute année où la célébration existe.
+- Le `.lits` couvre tout le registre effectif : un sur-ensemble des célébrations placées dans le `.kald`.
 
-- **Option A (Couplage Interne) :** Stocker des offsets de strings directement dans le fichier binaire principal `.kald`.
-  - _Rejet :_ Détruit l'invariant d'un _stride_ fixe de 8 octets pour les données topologiques. Introduit des métadonnées linguistiques dans le moteur de calcul.
-- **Option B (Fallback au Runtime) :** L'UI charge le français, et l'Engine implémente une logique "si non trouvé, chercher dans le dictionnaire latin".
-  - _Rejet :_ Force l'Engine à posséder une logique métier et à gérer de multiples buffers simultanément (double FFI call, cache miss).
-- **Option C (Format Dictionnaire Classique) :** Une table de hachage ou un arbre de recherche dans un fichier externe.
-  - _Rejet :_ Parsing dynamique requis, perte du $O(1)$ déterministe.
-- **Option D (La solution retenue - Projection ECS/AOT) :** Séparation stricte entre le Modèle (le `.kald`) et la Vue (le `.lits`), avec résolution AOT de toute la complexité.
+La syntaxe des dictionnaires est définie par le [contrat YAML](../../contracts/liturgical-scheme.md), §8.
 
-## 3. La Décision Architecturale : Le système LITS
+## Format (little-endian)
 
-Nous avons opté pour le modèle d'une **Projection Immuable Dense (Option D)**. L'architecture traite l'i18n non pas comme une donnée de base, mais comme un calque de présentation généré à la compilation (AOT) par la Forge.
+```
+[ En-tête 32 o ][ Entry Table n × 14 o ][ String Pool ]
+```
 
-### 3.1. Invariants de la Forge (AOT)
+| En-tête | Champ |
+| --- | --- |
+| 0..4 | magic `LITS` |
+| 4..6 | version (1) |
+| 6..12 | locale, complétée par des zéros |
+| 12..20 | `build_id` = 8 premiers octets du SHA-256 du `.kald` |
+| 20..24 | `entry_count` |
+| 24..28 | `pool_offset` = 32 + `entry_count` × 14 |
+| 28..32 | `pool_size` |
 
-1.  **Zéro String dans le modèle de données :** Le YAML source ne contient plus de texte. L'identité i18n est une clé composite déduite : `{slug}.{from}.{field}`.
-2.  **Fusion du Fallback :** La Forge résout les traductions manquantes à la compilation. Un fichier `fr.lits` contient les pointeurs vers les chaînes françaises, mais _aussi_ vers les chaînes latines si la traduction manque. L'Engine n'a donc jamais de "trou" à gérer au runtime.
+| Entrée | Champ |
+| --- | --- |
+| 0..2 | `feast_id` |
+| 2..4 | `from` |
+| 4..6 | `to` |
+| 6..10 | `label_offset` (relatif au pool) |
+| 10..14 | `annotation_offset` ; `0xFFFF_FFFF` = absente |
 
-### 3.2. Layout Mémoire Bit-Perfect (`.lits`)
+- Entrées triées par (`feast_id`, `from`).
+- Chaînes UTF-8 terminées par `0x00`.
+- Recherche : dichotomie sur `feast_id`, puis parcours de ses K périodes — O(log N + K).
+- Les chaînes retournées empruntent le tampon de l'appelant : ni allocation ni copie.
 
-Le fichier `.lits` (Language Index Table System) est structuré pour maximiser la prédictibilité du CPU :
+## Trois propriétés à ne pas confondre
 
-- **Header (64 bytes) :** Aligné sur une ligne de cache (cache-line). Contient le _Build Hash_ (SHA-256 complet du `.kald` parent) pour garantir le couplage fort et empêcher les désynchronisations au runtime.
-- **Index Array (`[u32; 65536]`) :** Accès direct en $O(1)$ via le `FeastID`.
-- **MSB Tagging (Branchement CPU) :** Le bit de poids fort (MSB) du `u32` dicte la nature du pointeur :
-  - `offset == 0` : Sentinelle stricte (Pas de label existant).
-  - `MSB == 0` : Fast-path (99% des cas). Les 31 bits restants pointent vers l'offset absolu de la chaîne.
-  - `MSB == 1` : Slow-path historique. Les 31 bits pointent vers un `VersionBlock`.
-- **VersionBlock et Padding :** Aligné rigoureusement sur 8 octets pour la sécurité cross-platform (WASM/x86). Utilisation d'un `count: u16` explicite plutôt qu'un terminateur `0` pour garantir la viabilité des slices (Bounds Checking) en Rust `unsafe`.
-- **String Pool :** Chaînes UTF-8 contiguës, préfixées par un `u16` de longueur (évite le coût d'un `strlen` O(N) au runtime).
+| Propriété | Garantie |
+| --- | --- |
+| Intégrité du `.kald` | SHA-256 ([ADR-000](ADR-000-binary-validation-and-integrity-strategy.md)) |
+| Compatibilité du `.lits` | égalité des `build_id`, **contrôlée par le consommateur** avant tout accès conjoint |
+| Fraîcheur des libellés | **non garantie** |
 
-### 3.3. Interface FFI Zéro-Copie
+Le `build_id` identifie la structure : des libellés modifiés sans changement du `.kald` gardent le même `build_id`. Le `.lits` n'a pas d'empreinte propre.
 
-L'Engine est purement `stateless`. Il retourne des slices (`*const u8`, `len`) pointant directement dans la zone mémoire mappée par l'appelant. Chaque accès est précédé d'un contrôle mathématique anti-overflow (`size <= len - offset`) pour garantir l'absence d'Undefined Behavior (UB).
+## Publication
 
-## 4. Conséquences et Arbitrages
+La Forge compile dans un répertoire temporaire et refuse de publier un couple `.kald` / `.lits` de `build_id` différents. Les déplacements vers la destination (les `.lits`, puis le `.kald`) ne forment pas une opération atomique.
 
-### Ce que nous gagnons :
+## Conséquences
 
-- **Performance absolue :** Le chemin nominal est résolu en 3 accès mémoire contigus (Index -> Length -> Data). Zéro itération, plein cache L1.
-- **Isolation :** L'Engine (Core) reste totalement agnostique à la langue et à l'historique des modifications textuelles.
-- **Sécurité :** L'empreinte binaire (`content_hash`) bloque toute tentative de chargement d'un dictionnaire obsolète vis-à-vis de la topologie liturgique.
-
-### Ce que nous payons (Trade-offs) :
-
-- **Empreinte mémoire fixe :** L'Index Array consomme 256 Ko en permanence, même pour un calendrier très peu peuplé. _Arbitrage : C'est le prix à payer pour l'accès O(1). Pour des systèmes modernes, 256 Ko est négligeable._
-- **Complexité de la Forge :** Le compilateur (côté `std`) devient beaucoup plus complexe, car il doit simuler les fallbacks, gérer le `registry.lock`, et packager la mémoire de manière parfaitement alignée. _Arbitrage : C'est la philosophie AOT. Déplacer la complexité du runtime vers le build-time._
-
-## 5. Insight Architectural
-
-Le modèle final est isomorphique au pattern ECS (Entity-Component-System) utilisé dans l'industrie du jeu vidéo AAA :
-
-- Le **FeastID** est l'Entité.
-- Le **`.kald`** stocke les composants de logique (Immuable, Dense).
-- Le **`.lits`** est le système de rendu/projection (Overlay, Sparse).
+- Ajouter une locale ou corriger un libellé ne modifie pas le `.kald`.
+- Le consommateur choisit un fichier par locale ; il ne fusionne rien.

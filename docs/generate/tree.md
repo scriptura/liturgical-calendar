@@ -108,20 +108,21 @@
 ```text
 /liturgical-calendar/docs
 ├── architecture
-│   └── adr
-│       ├── ADR-000-binary-validation-and-integrity-strategy.md
-│       ├── ADR-001-doy-resolution-season-independence.md
-│       ├── ADR-002-transfers-structural-prohibition.md
-│       ├── ADR-003-ordinal-field-separation.md
-│       ├── ADR-004-support-for-retrograde-transfers-and-extension-of-canonicalization.md
-│       ├── ADR-005-scopes-versus-flags-for-regional-variants.md
-│       ├── ADR-006-binary-layout-and-vesperal-projection.md
-│       ├── ADR-007-slug-neutrality.md
-│       ├── ADR-008-tempus-ordinarium-segment-i-resolution.md
-│       ├── ADR-009-encoding-of-operational-liturgical-phases.md
-│       ├── ADR-010-Boundary-Normalization.md
-│       ├── ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md
-│       └── ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md
+│   ├── adr
+│   │   ├── ADR-000-binary-validation-and-integrity-strategy.md
+│   │   ├── ADR-001-doy-resolution-season-independence.md
+│   │   ├── ADR-002-declarative-transfers.md
+│   │   ├── ADR-006-binary-layout-and-vesperal-projection.md
+│   │   ├── ADR-007-slug-neutrality.md
+│   │   ├── ADR-008-tempus-ordinarium-sunday-resolution.md
+│   │   ├── ADR-009-encoding-of-operational-liturgical-phases.md
+│   │   ├── ADR-010-Boundary-Normalization.md
+│   │   ├── ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md
+│   │   ├── ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md
+│   │   ├── ADR-013-source-composition.md
+│   │   ├── ADR-014-global-identity.md
+│   │   └── ADR-015-temporal-reference-frame.md
+│   └── README.md
 ├── contracts
 │   └── liturgical-scheme.md
 ├── generate
@@ -178,6 +179,6 @@
     ├── wrapper-flutter-specification.md
     └── wrapper-wasm-secification.md
 
-11 directories, 60 files
+11 directories, 61 files
 ```
 

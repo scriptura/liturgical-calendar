@@ -1,30 +1,82 @@
-# ADR 006 — Layout Binaire et Projection Vespérale (Vêpres I et Vigiles)
+# ADR-006 — Layout binaire `.kald` et projection vespérale
 
-**Statut :** Validé (Architecturalement acté en Spec v2.4.0 et Scheme v1.5.0)  
-**Contexte :** Le jour liturgique des Dimanches et des Solennités commence la veille au soir (Premières Vêpres / Messe de Vigile). L'Engine étant un projecteur de mémoire basé strictement sur le jour civil (DOY 0-based), il fallait exposer cette anticipation sans briser l'accès O(1) ni complexifier la logique de l'Engine.
+**Statut** : Accepté
+**Portée** : format `.kald` version 6 ; signaux de la veille au soir
 
-**Décisions :**
+## Décision
 
-1. **Rejet de l'indirection via le Secondary Pool (Approche $2 \times O(1)$) :**
-   Les données du lendemain (ID, couleur) ne sont _pas_ dupliquées dans le Secondary Pool du jour courant. L'ajout de ces informations aurait dénaturé la sémantique du pool (réservé aux commémorations du jour) et forcé un saut mémoire inutile.
-   L'architecture opte pour deux lectures séquentielles : si l'interface client détecte un signal vespéral sur `kal_read_entry(doy)`, elle effectue immédiatement un `kal_read_entry(doy+1)` pour obtenir les détails. Les slots étant contigus (8 bytes), cette seconde lecture frappe directement le cache L1.
+Le `.kald` sépare les **invariants d'une célébration** (Feast Registry) de ses **occurrences** (Timeline). La Timeline a un pas constant : une lecture journalière est un accès par offset, sans recherche ni allocation. Tous les entiers sont little-endian.
 
-2. **Exploitation des bits comme signaux de transition :**
-   Les deux bits de poids fort de `CalendarEntry.flags` (jusqu'ici réservés) sont assignés à la signalisation AOT (Ahead-of-Time) :
-   - **Bit 14 (`HAS_VESPERAE_I`) :** Indique que la liturgie des heures bascule ce soir-là sur l'office de la fête du lendemain.
-   - **Bit 15 (`HAS_VIGILIA`) :** Double sémantique. Placé sur DOY, il indique qu'une messe de vigile doit être célébrée le soir même. Placé sur DOY+1 (la fête elle-même), il signale que cette solennité possède un formulaire de vigile propre. La combinaison du bit 14 permet au client de désambiguïser la source et la cible.
+```
+[ En-tête 80 o ][ Feast Registry n × 4 o ][ Timeline m × 8 o ][ Secondary Pool k × 2 o ]
+```
 
-3. **Passe de Lookahead (Étape 5 - Materialization) :**
-   La logique de projection est encapsulée dans une passe finale linéaire O(N) lors de la construction du `.kald`. La Forge analyse `DOY+1` : s'il s'agit d'une Solennité, d'un Dimanche, ou s'il porte le marqueur de vigile, elle rétro-projette les bits 14 ou 15 sur `DOY`. L'Engine ne fait aucun calcul d'anticipation.
+## En-tête (80 octets)
 
-**Analyse CPU/Mémoire :**
+| Octets | Champ | Type |
+| --- | --- | --- |
+| 0..4 | magic `KALD` | 4 octets |
+| 4..6 | version (6) | u16 |
+| 6..8 | `variant_id` | u16 |
+| 8..10 | `epoch` — première année | u16 |
+| 10..12 | `range` — nombre d'années | u16 |
+| 12..16 | `entry_count` = `range` × 366 | u32 |
+| 16..20 | `pool_offset` | u32 |
+| 20..24 | `pool_size` (octets) | u32 |
+| 24..28 | `registry_offset` (= 80) | u32 |
+| 28..32 | `registry_count` | u32 |
+| 32..34 | `feast_id_base` (diagnostic) | u16 |
+| 34..36 | réservés, nuls | 2 octets |
+| 36..68 | SHA-256 du contenu après l'en-tête | 32 octets |
+| 68..76 | `layout_discriminant` | 8 octets |
+| 76..80 | réservés, nuls | 4 octets |
 
-- **Forge :** Passe O(N) triviale sur 366 éléments (par an). Coût temporel nul.
-- **Engine :** Zéro branchement interne. Structure `CalendarEntry` maintenue à 8 octets sans padding supplémentaire. Data Locality maximale.
-- **Taille du binaire :** Impact strictement nul (0 octet ajouté). L'information est encodée dans l'espace binaire déjà alloué.
+## `FeastEntry` (4 octets)
 
-**Contrat YAML (liturgical-scheme.md) :**
+`feast_id: u16`, puis `flags: u16` :
 
-- **Implicite par défaut :** La règle canonique (Solennité = Vêpres I) est gérée mathématiquement par la Forge. Aucun changement dans le YAML pour la majorité des fêtes.
-- **Extension V-Vigilia :** Ajout du paramètre optionnel `has_vigil_mass: true` dans le bloc `history[]`.
-- **Invariant canonique (GNLYC §73) :** Une validation (V-Vigilia) est ajoutée au Groupe D pour s'assurer que ce marqueur n'est autorisé que si la `nature` de la fête est une `sollemnitas`.
+| Bits | Champ |
+| --- | --- |
+| 3:0 | préséance interne (0–12) |
+| 7:4 | couleur |
+| 10:8 | réservés, nuls |
+| 13:11 | nature |
+| 14 | `has_vigil_mass` |
+| 15 | réservé, nul |
+
+Il y a une entrée par **couple distinct** (`feast_id`, `flags`) : une célébration dont les invariants varient selon les années ou les jours a plusieurs entrées.
+
+## `TimelineEntry` (8 octets)
+
+| Octets | Champ | Sens |
+| --- | --- | --- |
+| 0..2 | `primary_index` | index 1-based dans le registre ; `0` = aucune célébration |
+| 2..4 | `secondary_offset` | position dans le pool, en u16 |
+| 4 | `occurrence_flags` | bit 0 : Premières Vêpres ; bit 1 : vigile ; bits 4:2 : période ([ADR-009](ADR-009-encoding-of-operational-liturgical-phases.md)) ; bits 7:5 nuls |
+| 5 | `secondary_count` | nombre de secondaires |
+| 6 | `liturgical_week` | [ADR-009](ADR-009-encoding-of-operational-liturgical-phases.md) |
+| 7 | réservé, nul | |
+
+Adresse d'une occurrence : `(année − epoch) × 366 + doy` ([ADR-015](ADR-015-temporal-reference-frame.md)). Un jour sans célébration garde sa période et sa semaine.
+
+## Secondary Pool
+
+Suite d'index du registre (u16). Le segment d'un jour restitue les secondaires dans l'ordre d'élection ([ADR-012](ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md)). Seules des séquences identiques, ordre compris, partagent un segment.
+
+Les capacités sont bornées par les types (index et offsets u16, compte u8) : un dépassement est une erreur de compilation, jamais une troncature.
+
+## Projection vespérale
+
+La Forge calcule les signaux de la veille au soir par une passe linéaire sur la Timeline, après placement de toutes les célébrations. Ils sont portés par le jour civil **courant** et concernent le lendemain civil.
+
+- **Bit 0 — Premières Vêpres** : posé si la célébration primaire du lendemain est de `precedence` 1 à 4 ou 6, sauf si celle du jour est de préséance strictement plus prioritaire. Le Triduum (`precedence` 1) du jour ne bloque pas.
+- **Bit 1 — Vigile** : posé seulement avec le bit 0, lorsque la célébration primaire du lendemain a `has_vigil_mass`.
+
+`has_vigil_mass` n'est admis que pour la nature `sollemnitas`.
+
+Les données du lendemain ne sont pas dupliquées dans le jour courant. Le consommateur lit le slot du **lendemain civil** : le suivant, sauf en année non bissextile après le slot 58 (lire 60), et au 31 décembre (slot 0 de l'année suivante). La dernière année couverte n'a pas de lendemain au 31 décembre.
+
+## Conséquences
+
+- Le Core décode des champs ; il n'évalue aucune règle d'anticipation.
+- Toute modification de ce layout impose une nouvelle version de format ([ADR-000](ADR-000-binary-validation-and-integrity-strategy.md)).

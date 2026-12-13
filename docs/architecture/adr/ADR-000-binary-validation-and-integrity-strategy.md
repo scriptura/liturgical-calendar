@@ -1,39 +1,53 @@
-# ADR-000 — Stratégie de Validation et d’Intégrité Binaire
+# ADR-000 — Validation et intégrité des artefacts binaires
 
-Dans une architecture AOT où la logique est "pétrifiée" dans la donnée, la qualité ne se mesure pas par la couverture de code (Code Coverage) du runtime, mais par l'intégrité et la cohérence des artefacts produits. La stratégie repose sur un triple verrouillage par checksums.
+**Statut** : Accepté
+**Portée** : artefacts `.kald` et `.lits` — production par la Forge, contrôle par le consommateur
 
-## 1. Intégrité de l'Artefact (SHA-256)
+## Décision
 
-Chaque fichier `.kald` généré par la Forge inclut, dans son header, une signature SHA-256 de l'intégralité du dataset.
+La confiance repose sur des artefacts vérifiables : la Forge les valide à la production, le consommateur les valide au chargement, les lectures ne refont que les contrôles bornés en O(1).
 
-- **Objectif :** Détecter toute corruption de donnée entre la phase de forge et l'utilisation (transport, stockage disque).
-- **Implémentation Engine :** L'Engine effectue une vérification en streaming lors du chargement. Si le checksum calculé ne correspond pas au checksum embarqué, le moteur refuse l'exécution. Cette opération est réalisée sans allocation mémoire (`no_alloc`).
+Trois garanties distinctes existent. Aucune ne remplace les deux autres.
 
-## 2. Synchronisation Structurelle (LITS-Sync Hash)
+| Garantie | Porteur | Contrôlée par |
+| --- | --- | --- |
+| **Intégrité** du `.kald` | SHA-256 dans l'en-tête | validation complète |
+| **Compatibilité** `.lits` / `.kald` | `build_id` (8 octets) dans le `.lits` | consommateur ([ADR-011](<ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>)) |
+| **Déterminisme** de la compilation | mêmes sources, mêmes octets | tests de la Forge |
 
-Le système i18n (`.lits`) et le système de structure (`.kald`) sont intrinsèquement liés par le `FeastID`.
+## Niveaux de validation du `.kald`
 
-- **Le Verrou :** La Forge génère un `content_hash` unique basé sur la topologie du calendrier au moment de la compilation. Ce hash est injecté dans les deux fichiers.
-- **Validation :** Au runtime, l'Engine compare les hashs de synchronisation.
-  - _Succès :_ Les offsets du dictionnaire correspondent exactement aux identifiants de la structure.
-  - _Échec :_ Empêche l'affichage de textes décalés ou erronés suite à une mise à jour partielle des fichiers.
+| Niveau | Fonction | Coût | Contrôles |
+| --- | --- | --- | --- |
+| Structurel | `kal_validate_header_fast` | O(1) | taille minimale, magic `KALD`, version exacte, offsets et taille du fichier, `layout_discriminant`, octets réservés nuls |
+| Complet | `kal_validate_header` | O(taille) | niveau structurel, puis SHA-256 |
 
-## 3. Tests de Non-Régression par "Binary Diffing"
+- Le SHA-256 couvre `Feast Registry ∥ Timeline ∥ Secondary Pool`. **L'en-tête en est exclu** : ses champs ne sont protégés que par les contrôles structurels, qui ne portent pas sur tous (`variant_id`, `epoch`, `range`, `feast_id_base`).
+- La validation complète est **appelée explicitement par le consommateur**, une fois, au chargement. Aucune lecture ne la déclenche.
+- Les lectures (`kal_read_entry`, `kal_read_feast`, `kal_read_secondary`, `kal_scan_flags`) refont le contrôle structurel et vérifient les bornes de leurs accès. Elles ne vérifient pas le SHA-256. Exception : `kal_read_secondary` avec `count = 0` retourne sans lire le `.kald`.
+- Tout échec produit un code `KAL_ERR_*` ; aucune validation n'alloue.
+- La Forge applique la validation complète au tampon `.kald` qu'elle vient de construire, avant de l'écrire.
 
-La stabilité du système est garantie par la comparaison binaire entre les versions de production et les nouvelles versions candidates.
+## Évolution du format
 
-- **Processus :**
-  1.  Génération d'un binaire de référence (Gold Master) sur une plage de 400 ans.
-  2.  Modification de la Forge (optimisation de l'algorithme de transfert ou ajout d'ancres).
-  3.  Génération du nouveau binaire.
-  4.  **Bitwise Comparison :** Si la modification est purement algorithmique (refactoring), le binaire de sortie doit être identique au bit près.
-- **Analyse de changement :** Si une évolution métier est attendue (ex: ajout d'une fête), l'outil de test isole les strides modifiés. Toute modification hors de la plage d'impact définie est considérée comme une régression structurelle.
+- La version est comparée strictement : aucune compatibilité ascendante implicite.
+- Le `layout_discriminant` encode la taille, les offsets de champs de `TimelineEntry` et la version ; un Core et un artefact de schémas différents se rejettent.
+- Les octets réservés doivent être nuls : leur donner un sens impose une nouvelle version.
 
-## 4. Validation des Invariants au Runtime (Assertions "Zero-Cost")
+## `.lits`
 
-Bien que la Forge valide tout en amont, l'Engine intègre des assertions de sécurité minimales pour protéger la mémoire.
+Le `.lits` n'a pas d'empreinte propre. Sa construction par le Core contrôle le magic, la version et la cohérence des sections. Elle ne vérifie ni le contenu ni le `build_id`.
 
-- **Bounds Checking :** L'accès via l'index temporel `(année - 1969) * 366 + DOY` est systématiquement validé contre la taille du fichier mappé.
-- **Magic Bytes :** Chaque fichier commence par un header d'identification (`0x4B414C44` pour KALD). Un échec de lecture des Magic Bytes interrompt immédiatement le pipeline de projection, protégeant l'application contre le chargement de fichiers incompatibles.
+## Déterminisme
 
-Cette stratégie déplace la confiance du code vers la donnée : si le checksum est valide et que le hash de synchronisation correspond, le comportement du moteur est garanti par construction.
+Deux compilations des mêmes sources, avec les mêmes locks, produisent le même SHA-256. Il en résulte que :
+
+- les structures itérées par la Forge ont un ordre défini (`BTreeMap`, clés de tri totales) ;
+- aucun résultat ne dépend de l'ordre de lecture des fichiers.
+
+Ces propriétés sont couvertes par les tests de la Forge (double compilation de la plage complète, ordre des célébrations secondaires).
+
+## Voir aussi
+
+- [ADR-006](ADR-006-binary-layout-and-vesperal-projection.md) — layout du `.kald`
+- [ADR-014](ADR-014-global-identity.md) — stabilité des identifiants entre compilations

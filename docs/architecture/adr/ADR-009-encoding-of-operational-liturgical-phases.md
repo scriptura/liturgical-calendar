@@ -1,60 +1,55 @@
-# ADR-009 — Encodage des phases opérationnelles via `LiturgicalPeriod` (Firewall Sémantique)
+# ADR-009 — Périodes liturgiques opérationnelles
 
-**Statut** : Adopté
-**Date** : 05 Avril 2026
-**Composants impactés** : `liturgical-calendar-core` (Engine), `liturgical-calendar-forge` (Forge)
+**Statut** : Accepté
+**Portée** : période et semaine de chaque jour — calcul par la Forge, encodage, lecture
 
-### 1. Contexte et Problématique
+## Décision
 
-Dans le cadre de l'architecture AOT-Only (v2.0), le format binaire `.kald` impose un layout strict pour la structure `CalendarEntry` : un stride constant de 64 bits (8 octets). L'état d'un jour liturgique est compacté dans un champ `flags` (`u16`, offset 4), dont 3 bits (bits 8-10) sont alloués à l'axe temporel.
+La Forge calcule la période (`LiturgicalPeriod`) et la semaine (`liturgical_week`) de chaque jour et les écrit dans `TimelineEntry`. Le Core les décode ; il ne les recalcule pas.
 
-Initialement nommé `Season`, ce champ devait intégrer la valeur `DiesSancti` (Semaine Sainte). Or, `DiesSancti` n'est pas un "temps liturgique" (_Tempus_) canonique au sens du Missel, mais une subdivision opérationnelle du Carême.
+`LiturgicalPeriod` est un **état opérationnel**, mutuellement exclusif, et non la liste des temps du Missel : `DiesSancti` subdivise le Carême parce que le traitement de ces jours diffère.
 
-Cette situation crée un risque de **"Domain Trap"** : un développeur futur, guidé par une volonté de pureté sémantique, pourrait être tenté de "purifier" l'enum `Season` au runtime. Une telle modification briserait l'invariant de performance $O(1)$ en réintroduisant de la logique de branchement complexe pour reconstituer les phases liturgiques.
+La période appartient au jour, non à la célébration. Elle n'est pas déclarable dans le corpus et elle est présente même les jours sans célébration.
 
-### 2. Options Envisagées
+## Valeurs et bornes implémentées
 
-- **Option A : Conservation du terme `Season`**
-  - _Risque_ : Confusion persistante entre taxonomie canonique et projection technique. Tentation de refactoring "propre" impactant le layout.
-- **Option B : Adoption de `LiturgicalPeriod` (Retenue)**
-  - _Mécanique_ : Renommage complet du type et du champ pour marquer une rupture conceptuelle avec le domaine source.
+| Valeur | Variante | Jours |
+| --- | --- | --- |
+| 4 | `TriduumPaschale` | Pâques − 3 à Pâques − 1 |
+| 6 | `DiesSancti` | dimanche des Rameaux à Pâques − 4 |
+| 5 | `TempusPaschale` | Pâques à la Pentecôte |
+| 3 | `TempusQuadragesimae` | mercredi des Cendres à la veille des Rameaux |
+| 1 | `TempusAdventus` | premier dimanche de l'Avent au 24 décembre |
+| 2 | `TempusNativitatis` | 25 au 31 décembre ; 1er janvier à l'ancre `epiphania` incluse |
+| 0 | `TempusOrdinarium` | tous les autres jours |
 
-### 3. Décision
+La valeur 7 est réservée et rejetée au décodage.
 
-Nous adoptons le terme **`LiturgicalPeriod`** pour désigner l'enum et le champ de bits 8-10. Ce type intègre explicitement des variants opérationnels tels que `DiesSancti` (valeur 6) aux côtés des temps classiques (`TempusAdventus`, `TempusQuadragesimae`, etc.).
+La borne de janvier du Temps de Noël est l'ancre `epiphania` (premier dimanche après le 6 janvier), indépendamment des célébrations de la cible. Ce tableau décrit le mécanisme ; il n'établit pas la borne liturgique des propres qui déplacent l'Épiphanie ou le Baptême du Seigneur.
 
-### 4. Justification Architecturale
+## Semaine
 
-1.  **Firewall Sémantique et Verrouillage AOT** : Le passage de `Season` à `LiturgicalPeriod` agit comme une barrière de protection. Il clarifie que l'Engine ne manipule pas des concepts théologiques abstraits, mais des **segments techniques matérialisés**. Ce renommage verrouille la nature de "cache AOT" du champ : l'information est résolue une fois pour toutes par la Forge.
-2.  **Interdiction de la "Purification" Runtime** : En dissociant explicitement le nom du champ de la terminologie stricte du Missel, on interdit toute tentative de refactorisation logique au runtime. L'Engine reste un simple projecteur de données ; toute intelligence de segmentation reste déportée dans la Forge.
-3.  **Validité Opérationnelle de `DiesSancti`** : Dans ce cadre, `DiesSancti` est un variant parfaitement valide. Bien qu'hétérogène sur le plan canonique, il est homogène sur le plan technique : il représente un état de rendu et de préséance mutuellement exclusif, indispensable au pipeline déterministe.
-4.  **Optimisation DOD** : Ce choix préserve le budget de 3 bits sans sacrifier la clarté du code. L'accès reste une opération bitwise unique (`(flags >> 8) & 0x0007`), garantissant la compatibilité SIMD et l'efficacité du cache L1.
+| Période | `liturgical_week` |
+| --- | --- |
+| Temps Ordinaire avant le Carême | comptée en avant depuis l'ancre `epiphania` |
+| Temps Ordinaire après la Pentecôte | comptée à rebours depuis l'Avent, dernière semaine = 34 |
+| Avent, Carême, Temps pascal | comptée depuis le début de la période (Carême : depuis les Cendres) |
+| Temps de Noël | 1 |
+| `DiesSancti` | 6 |
+| Triduum | 0 (sans objet) |
 
-### 5. Conséquences
+Les intervalles se comptent en jours civils.
 
-- **Positives** :
-  - L'invariant de performance $O(1)$ est sanctuarisé contre les dérives sémantiques.
-  - Le contrat entre la Forge (Producteur) et l'Engine (Consommateur) est explicite : "Je te transmets une période opérationnelle résolue".
-  - L'empreinte mémoire reste verrouillée au stride de 8 octets.
-- **Négatives** :
-  - Nécessité de mettre à jour la documentation technique et les fichiers de spécification pour refléter ce changement de nomenclature.
+## Encodage
 
-### 6. Implémentation (Jalon 1)
+- Période : `occurrence_flags` bits 4:2. Semaine : octet `liturgical_week` ([ADR-006](ADR-006-binary-layout-and-vesperal-projection.md)).
+- Le slot 59 d'une année non bissextile est entièrement nul : ses champs ne désignent aucun jour.
 
-L'enum dans le crate `core` sera défini ainsi :
+## Justification
 
-```rust
-/// Représente une période opérationnelle résolue (Cache AOT).
-/// Ce type est une projection technique matérialisée par la Forge.
-#[repr(u8)]
-pub enum LiturgicalPeriod {
-    TempusOrdinarium = 0,
-    TempusAdventus = 1,
-    TempusNativitatis = 2,
-    TempusQuadragesimae = 3,
-    TriduumPaschale = 4,
-    TempusPaschale = 5,
-    /// Phase opérationnelle : Semaine Sainte (Rameaux au Mercredi Saint).
-    DiesSancti = 6,
-}
-```
+- Une règle de segmentation unique, évaluée à la compilation.
+- Lecture par un décalage et un masque, sans branchement calendaire à l'exécution.
+
+## Conséquences
+
+- La résolution des conflits consomme la période (déclassement saisonnier, [ADR-012](ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md)) ; le calcul des dates ne la consomme pas ([ADR-001](ADR-001-doy-resolution-season-independence.md)).
