@@ -1,4 +1,4 @@
-<img src=".github/assets/banner.webp" alt="Le Livre de Kells, folio 291v" width="1500" height="500" style="width: 100%">
+<img src=".github/assets/banner.svg" alt="Le Livre de Kells, folio 291v" width="1500" height="700" style="width: 100%">
 
 # Liturgical Calendar
 
