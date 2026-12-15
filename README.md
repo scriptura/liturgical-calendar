@@ -9,7 +9,7 @@
 
 Moteur de référence pour le calendrier liturgique catholique (rite romain, Novus Ordo, 1969–2399) : un compilateur résout les règles liturgiques une fois pour toutes, un runtime minimal lit le résultat en temps constant.
 
-> 📅 **[Démo en ligne](https://scriptura.github.io/app/liturgical-calendar/2027)**
+**[Démo en ligne](https://scriptura.github.io/app/liturgical-calendar/2027)**
 
 ## Principe : Data over Logic
 
