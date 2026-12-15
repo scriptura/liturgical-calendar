@@ -7,7 +7,9 @@
 ![Memory: no__std](https://img.shields.io/badge/Memory-no__std-orange?style=for-the-badge)
 ![Allocation: zero--alloc](https://img.shields.io/badge/Allocation-zero--alloc-red?style=for-the-badge)
 
-Moteur de référence pour le calendrier liturgique catholique (rite romain, Novus Ordo, 1969–2399) : un compilateur résout les règles liturgiques une fois pour toutes, un runtime minimal lit le résultat en temps constant.
+Moteur de référence pour le calendrier liturgique catholique (rite romain, Novus Ordo, 1969–2399). Un compilateur résout les règles liturgiques à la compilation, un runtime minimal lit le résultat en temps constant. Ce projet repose sur un changement de paradigme :
+
+> La donnée liturgique n'est pas modélisée comme un algorithme perpétuel, mais comme une vue matérialisée d'un état du droit à un instant T.
 
 **[Démo en ligne](https://scriptura.github.io/app/liturgical-calendar/2027)**
 
