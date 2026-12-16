@@ -96,6 +96,14 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 fn cli(base: &Path) -> Output {
+    let reserved = Command::new(env!("CARGO_BIN_EXE_kal-forge"))
+        .arg("--corpus")
+        .arg(base.join("corpus"))
+        .arg("--reserve-variants")
+        .output()
+        .unwrap();
+    assert!(reserved.status.success(), "{reserved:?}");
+
     Command::new(env!("CARGO_BIN_EXE_kal-forge"))
         .arg("--corpus")
         .arg(base.join("corpus"))

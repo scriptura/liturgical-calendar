@@ -120,6 +120,17 @@ impl Sandbox {
         );
     }
 
+    /// Réserve les `variant_id` de toutes les sources présentes.
+    fn reserve(&self) {
+        let output = Command::new(env!("CARGO_BIN_EXE_kal-forge"))
+            .arg("--corpus")
+            .arg(&self.corpus)
+            .arg("--reserve-variants")
+            .output()
+            .expect("kal-forge doit s'exécuter");
+        assert!(output.status.success(), "{}", stderr(&output));
+    }
+
     fn variant_lock(&self) -> VariantRegistryLock {
         VariantRegistryLock::load(&self.rite().join("variant_registry.lock")).unwrap()
     }
@@ -158,6 +169,7 @@ fn keys<V>(map: &BTreeMap<String, V>) -> Vec<&str> {
 #[test]
 fn locks_keep_their_own_entries_and_stay_stable() {
     let sb = Sandbox::new("locks");
+    sb.reserve();
     sb.run_ok(&["--target", "generale"]);
 
     let variant = sb.variant_lock();
@@ -193,6 +205,7 @@ fn historical_variant_reservation_is_kept_and_not_reused() {
     fs::create_dir_all(sb.rite()).unwrap();
     seed.save(&sb.rite().join("variant_registry.lock")).unwrap();
 
+    sb.reserve();
     sb.run_ok(&["--target", "generale"]);
 
     let variant = sb.variant_lock();
@@ -207,6 +220,7 @@ fn historical_variant_reservation_is_kept_and_not_reused() {
 fn batch_shares_one_global_feast_table_across_targets() {
     let sb = Sandbox::new("shared_ids");
     sb.conference("aa", "sanctus_aa", 5);
+    sb.reserve();
     sb.run_ok(&["-t", "generale", "-t", "conferentiarum/aa"]);
 
     let feast = sb.feast_lock();
@@ -246,6 +260,7 @@ fn invalid_variant_lock_aborts_and_is_never_rewritten() {
 fn target_defaults_to_generale_only() {
     let sb = Sandbox::new("default_target");
     sb.conference("aa", "sanctus_aa", 5);
+    sb.reserve();
     sb.run_ok(&[]);
 
     assert_eq!(
@@ -316,6 +331,7 @@ fn invalid_and_duplicate_targets_reject_the_whole_invocation() {
 fn batch_succeeds_when_all_targets_succeed() {
     let sb = Sandbox::new("batch_ok");
     sb.conference("aa", "sanctus_aa", 5);
+    sb.reserve();
     sb.run_ok(&["-t", "generale", "-t", "conferentiarum/aa"]);
 
     let out = snapshot(&sb.out);
@@ -336,10 +352,12 @@ fn batch_succeeds_when_all_targets_succeed() {
 fn batch_outputs_do_not_depend_on_target_order() {
     let forward = Sandbox::new("order_forward");
     forward.conference("aa", "sanctus_aa", 5);
+    forward.reserve();
     forward.run_ok(&["-t", "generale", "-t", "conferentiarum/aa"]);
 
     let backward = Sandbox::new("order_backward");
     backward.conference("aa", "sanctus_aa", 5);
+    backward.reserve();
     backward.run_ok(&["-t", "conferentiarum/aa", "-t", "generale"]);
 
     assert_eq!(snapshot(&forward.out), snapshot(&backward.out));
@@ -360,6 +378,7 @@ fn batch_reports_every_failure_and_compiles_the_others() {
     sb.label("conferentiarum/ac", "la", "sanctus_ac");
     sb.conference("bb", "sanctus_bb", 7);
 
+    sb.reserve();
     let output = sb.run(&[
         "-t",
         "generale",
@@ -412,12 +431,18 @@ fn global_identity_scan_failure_aborts_without_artifacts() {
     // YAML malformé : rejeté dès le scan global d'identités, avant toute cible.
     sb.write("conferentiarum/ad/sanctorale/sanctus_ad.yaml", "version: [");
 
+    sb.reserve();
+    let reserved = fs::read(sb.rite().join("variant_registry.lock")).unwrap();
     let output = sb.run(&["--target", "generale"]);
     assert_eq!(output.status.code(), Some(1));
     let err = stderr(&output);
     assert!(err.contains("table globale des FeastID"), "{err}");
     assert!(snapshot(&sb.out).is_empty());
-    assert!(!sb.rite().join("variant_registry.lock").exists());
+    assert_eq!(
+        fs::read(sb.rite().join("variant_registry.lock")).unwrap(),
+        reserved
+    );
+    assert!(!sb.rite().join("feast_registry.lock").exists());
 }
 
 // ---------------------------------------------------------------------------
@@ -437,6 +462,7 @@ fn lits_are_qualified_by_target_without_cross_contamination() {
     fs::create_dir(&residue).unwrap();
     fs::write(residue.join("la.lits"), "residu").unwrap();
 
+    sb.reserve();
     sb.run_ok(&["--target", "generale"]);
     let after_first = snapshot(&sb.out);
     sb.run_ok(&["--target", "conferentiarum/aa"]);
@@ -483,6 +509,7 @@ fn stale_artifacts_of_the_same_target_are_replaced_not_reused() {
     fs::write(sb.out.join("romanus_generale_la.lits"), "ancien").unwrap();
     fs::write(sb.out.join("romanus_generale_de.lits"), "ancienne locale").unwrap();
 
+    sb.reserve();
     sb.run_ok(&["--target", "generale"]);
 
     let out = snapshot(&sb.out);

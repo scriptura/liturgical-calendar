@@ -1,6 +1,14 @@
 [entries]
+"romanus/alia/benedictinorum" = 2
+"romanus/alia/franciscanorum" = 3
+"romanus/alia/praedicatorum" = 4
+"romanus/conferentiarum/africae_septentrionalis" = 5
 "romanus/conferentiarum/galliae" = 68
+"romanus/dioecesana/anicien" = 6
+"romanus/dioecesana/lugdunen" = 7
+"romanus/dioecesana/parisien" = 8
 "romanus/dioecesana/sancti_stephani" = 69
+"romanus/dioecesana/tolosan" = 9
 "romanus/generale" = 70
 
 [tombstones]

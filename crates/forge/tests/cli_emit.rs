@@ -64,7 +64,20 @@ impl Sandbox {
         self.label(&source, "la", slug, slug);
     }
 
+    /// Ces tests ne portent pas sur les réservations : elles sont posées avant
+    /// chaque exécution.
     fn run(&self, args: &[&str]) -> Output {
+        let reserved = Command::new(env!("CARGO_BIN_EXE_kal-forge"))
+            .current_dir(&self.base)
+            .arg("--reserve-variants")
+            .output()
+            .unwrap();
+        assert!(reserved.status.success(), "{}", stderr(&reserved));
+
+        self.run_raw(args)
+    }
+
+    fn run_raw(&self, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_kal-forge"))
             .current_dir(&self.base)
             .args(args)
@@ -151,7 +164,7 @@ fn invocation_errors_exit_2_without_side_effect() {
         (vec!["--emit", "tout"], "tout"),
         (vec!["generale"], "generale"),
     ] {
-        let output = sb.run(&args);
+        let output = sb.run_raw(&args);
         let err = stderr(&output);
         assert_eq!(output.status.code(), Some(2), "{args:?}\n{err}");
         assert!(err.contains(message), "{args:?}\n{err}");

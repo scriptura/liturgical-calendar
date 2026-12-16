@@ -8,6 +8,7 @@ use liturgical_calendar_forge::{
     artifacts::{self, BuildId},
     build_effective_registry, compile_effective_with_i18n,
     composition::{CompositionError, SourceId},
+    identity::list_rite_sources,
     sync_feast_registry_lock,
     variant_lock::VariantRegistryLock,
 };
@@ -20,9 +21,12 @@ Exemples :
   kal-forge -t conferentiarum/galliae         cette conférence seule
   kal-forge -t generale -t dioecesana/sancti_stephani
   kal-forge --emit lits                       libellés seuls, à côté d'un .kald compatible
+  kal-forge --reserve-variants                réserve les variant_id manquants
 
-Les chemins relatifs partent du répertoire courant. La commande met à jour
-feast_registry.lock et variant_registry.lock dans <CORPUS>/<RITE>/.
+Les chemins relatifs partent du répertoire courant. La compilation met à jour
+feast_registry.lock dans <CORPUS>/<RITE>/. Elle ne modifie jamais
+variant_registry.lock : une cible sans réservation est refusée avant toute
+écriture. --reserve-variants réserve toutes les sources du rite, sans compiler.
 
 --emit kald|lits compile intégralement et ne limite que la publication. Une
 publication qui laisserait un couple .kald / .lits incompatible est refusée ;
@@ -65,6 +69,11 @@ struct Args {
     /// Artefacts à publier.
     #[arg(long, value_enum, default_value_t = Emit::All)]
     emit: Emit,
+
+    /// Réserve un `variant_id` à chaque source du rite qui n'en a pas, puis
+    /// s'arrête : aucune compilation.
+    #[arg(long, conflicts_with_all = ["targets", "out", "emit"])]
+    reserve_variants: bool,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +127,22 @@ fn run(args: &Args) -> Result<Vec<String>, CliError> {
     // ── Sélection : validation complète avant tout effet de bord ─────────────
     let targets = select_targets(args)?;
     let rite_root = args.corpus.join(&args.rite);
+    let variant_lock_path = rite_root.join("variant_registry.lock");
+    let mut variant_lock = VariantRegistryLock::load(&variant_lock_path)
+        .map_err(|e| CliError::Runtime(format!("variant_registry.lock : {e}")))?;
+
+    if args.reserve_variants {
+        reserve_variants(
+            &args.rite,
+            &rite_root,
+            &mut variant_lock,
+            &variant_lock_path,
+        )?;
+        return Ok(Vec::new());
+    }
+
+    // Toutes les réservations sont exigées avant le premier effet de bord.
+    let targets = reserved_targets(args, targets, &variant_lock)?;
 
     std::fs::create_dir_all(&args.out)
         .map_err(|e| CliError::Runtime(format!("création de {} : {e}", args.out.display())))?;
@@ -129,14 +154,9 @@ fn run(args: &Args) -> Result<Vec<String>, CliError> {
     let table = sync_feast_registry_lock(&rite_root, &feast_lock_path)
         .map_err(|e| CliError::Runtime(format!("table globale des FeastID : {e}")))?;
 
-    let variant_lock_path = rite_root.join("variant_registry.lock");
-    let mut variant_lock = VariantRegistryLock::load(&variant_lock_path)
-        .map_err(|e| CliError::Runtime(format!("variant_registry.lock : {e}")))?;
-
     // ── Compilation : ordre trié, une erreur contextualisée par cible ────────
     let mut failed = Vec::new();
-    for target in &targets {
-        let key = format!("{}/{}", args.rite, target.as_str());
+    for (target, key, variant_id) in &targets {
         let ctx = Shared {
             rite: &args.rite,
             rite_root: &rite_root,
@@ -144,12 +164,71 @@ fn run(args: &Args) -> Result<Vec<String>, CliError> {
             emit: args.emit,
             table: &table,
         };
-        if let Err(e) = compile_target(&ctx, &mut variant_lock, &variant_lock_path, target, &key) {
+        if let Err(e) = compile_target(&ctx, target, key, *variant_id) {
             eprintln!("[kal-forge] erreur sur {key} : {e}");
-            failed.push(key);
+            failed.push(key.clone());
         }
     }
     Ok(failed)
+}
+
+/// Clé d'une cible dans `variant_registry.lock`.
+fn variant_key(rite: &str, source: &SourceId) -> String {
+    format!("{rite}/{}", source.as_str())
+}
+
+/// Associe à chaque cible sa réservation ; rapporte ensemble toutes celles qui
+/// manquent.
+fn reserved_targets(
+    args: &Args,
+    targets: Vec<SourceId>,
+    lock: &VariantRegistryLock,
+) -> Result<Vec<(SourceId, String, u16)>, CliError> {
+    let mut reserved = Vec::new();
+    let mut missing = Vec::new();
+    for target in targets {
+        let key = variant_key(&args.rite, &target);
+        match lock.get(&key) {
+            Some(id) => reserved.push((target, key, id)),
+            None => missing.push(key),
+        }
+    }
+    if missing.is_empty() {
+        Ok(reserved)
+    } else {
+        Err(CliError::Runtime(format!(
+            "variant_id non réservé : {}\n  réservez avec : kal-forge --reserve-variants \
+             --rite {} --corpus {}",
+            missing.join(", "),
+            args.rite,
+            args.corpus.display()
+        )))
+    }
+}
+
+/// Réserve toutes les sources présentes, qu'elles compilent ou non.
+fn reserve_variants(
+    rite: &str,
+    rite_root: &Path,
+    lock: &mut VariantRegistryLock,
+    lock_path: &Path,
+) -> Result<(), CliError> {
+    let runtime = |e: ForgeError| CliError::Runtime(format!("réservation des variant_id : {e}"));
+    let keys: BTreeSet<String> = list_rite_sources(rite_root)
+        .map_err(runtime)?
+        .iter()
+        .map(|source| variant_key(rite, source))
+        .collect();
+    let added = lock.reserve(&keys).map_err(runtime)?;
+    if added.is_empty() {
+        eprintln!("[kal-forge] aucune réservation manquante");
+        return Ok(());
+    }
+    lock.save(lock_path).map_err(runtime)?;
+    for (key, id) in added {
+        eprintln!("[kal-forge] réservé  {key}  variant_id={id:#06x}");
+    }
+    Ok(())
 }
 
 /// `true` si `path` est un répertoire. Une erreur d'accès n'est pas une absence.
@@ -273,17 +352,10 @@ struct Shared<'a> {
 
 fn compile_target(
     ctx: &Shared<'_>,
-    variant_lock: &mut VariantRegistryLock,
-    variant_lock_path: &Path,
     target: &SourceId,
     key: &str,
+    variant_id: u16,
 ) -> Result<(), TargetError> {
-    // ── variant_id : allocateur existant, réservation persistée ──────────────
-    let known = variant_lock.get(key).is_some();
-    let variant_id = variant_lock.allocate(key)?;
-    if !known {
-        variant_lock.save(variant_lock_path)?;
-    }
     eprintln!("[kal-forge] cible={key}  variant_id={variant_id:#06x}");
 
     // ── FeastID : projection de la table globale sur le registre effectif ───

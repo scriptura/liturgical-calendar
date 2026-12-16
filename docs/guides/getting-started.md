@@ -181,7 +181,7 @@ Si une cible échoue, les autres sont tout de même compilées, et la commande s
 - `--emit lits` exige un `.kald` déjà présent, intact, et de même `build_id` que la compilation ;
 - `--emit kald` et `--emit all` sont refusés si un `.lits` qui resterait en place ne convient pas au nouveau `.kald`.
 
-En cas de refus, aucun artefact de la cible concernée n'est modifié ni supprimé. Les autres cibles de la même invocation peuvent néanmoins être publiées. Les fichiers lock du corpus peuvent également avoir été mis à jour pendant la compilation.
+En cas de refus, aucun artefact de la cible concernée n'est modifié ni supprimé. Les autres cibles de la même invocation peuvent néanmoins être publiées. `feast_registry.lock` peut également avoir été mis à jour pendant la compilation.
 
 Le message nomme la cible et le fichier en cause. Sa mention « aucun fichier modifié » ne porte que sur cette cible :
 
@@ -193,12 +193,17 @@ La solution habituelle est de tout republier avec `--emit all`. S'il s'agit d'un
 
 ### Fichiers modifiés dans le corpus
 
-En plus des fichiers de sortie, `kal-forge` écrit dans le corpus :
+En plus des fichiers de sortie, la compilation écrit dans le corpus `corpus/<rite>/feast_registry.lock` (identifiants des célébrations). Compiler après ajout de célébrations modifie ce fichier suivi par Git, **même si la publication est ensuite refusée**.
 
-- `corpus/<rite>/feast_registry.lock` (identifiants des célébrations) ;
-- `corpus/<rite>/variant_registry.lock` (identifiants des cibles).
+Les identifiants des cibles sont dans `corpus/<rite>/variant_registry.lock`. La compilation le lit sans le modifier : une cible sans identifiant est refusée avant toute écriture. Après l'ajout d'un propre, réservez-le :
 
-Compiler une cible pour la première fois, ou après ajout de célébrations, modifie ces fichiers suivis par Git. Cela se produit **même si la publication est ensuite refusée**. Vérifiez avec :
+```bash
+./target/release/kal-forge --reserve-variants
+```
+
+La commande réserve toutes les sources présentes et ne compile rien. Commitez le fichier modifié.
+
+Vérifiez l'état du corpus avec :
 
 ```bash
 git status --short corpus

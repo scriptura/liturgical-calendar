@@ -1,6 +1,6 @@
 use crate::error::ForgeError;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// Contenu du `variant_registry.lock`.
@@ -24,7 +24,8 @@ pub struct VariantRegistryLock {
 }
 
 impl VariantRegistryLock {
-    /// Charge depuis le disque. Retourne `Default` si le fichier est absent (premier build).
+    /// Charge depuis le disque. Retourne `Default` si le fichier est absent
+    /// (aucune réservation).
     ///
     /// Un lock qui viole les invariants est rejeté par
     /// [`ForgeError::LockFileMalformed`] ; il n'est ni corrigé ni réécrit.
@@ -119,6 +120,20 @@ impl VariantRegistryLock {
         self.pin(key, id);
         Ok(id)
     }
+
+    /// Réserve un `variant_id` à chaque clé qui n'en a pas, dans l'ordre trié
+    /// des clés. Les affectations et tombstones existantes ne changent pas.
+    ///
+    /// Retourne les réservations ajoutées.
+    pub fn reserve(&mut self, keys: &BTreeSet<String>) -> Result<Vec<(String, u16)>, ForgeError> {
+        let mut added = Vec::new();
+        for key in keys {
+            if self.get(key).is_none() {
+                added.push((key.clone(), self.allocate(key)?));
+            }
+        }
+        Ok(added)
+    }
 }
 
 #[cfg(test)]
@@ -179,6 +194,18 @@ mod tests {
             message,
             "variant_id 5 en double : entrée `a` et tombstone `b`"
         );
+    }
+
+    #[test]
+    fn reserve_is_sorted_and_keeps_existing_assignments() {
+        let mut lock = load("reserve", "[entries]\nc = 2\n[tombstones]\nz = 1\n").unwrap();
+        let keys = ["d", "c", "a"].map(String::from).into_iter().collect();
+
+        let added = lock.reserve(&keys).unwrap();
+        assert_eq!(added, [("a".to_owned(), 3), ("d".to_owned(), 4)]);
+        assert_eq!(lock.entries["c"], 2);
+        assert_eq!(lock.tombstones["z"], 1);
+        assert_eq!(lock.reserve(&keys).unwrap(), []);
     }
 
     #[test]

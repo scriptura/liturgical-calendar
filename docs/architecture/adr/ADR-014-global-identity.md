@@ -11,7 +11,7 @@ Le **slug** est la seule identité d'une célébration dans le corpus. Aucun fic
 | Registre | Identifie | Clé | Politique |
 | --- | --- | --- | --- |
 | `feast_registry.lock` | une célébration | slug | séquence monotone par compartiment |
-| `variant_registry.lock` | la cible d'un `.kald` | `<rite>/<source>` | plus petit identifiant libre |
+| `variant_registry.lock` | la cible d'un `.kald` | `<rite>/<source>` | réservation explicite, plus petit identifiant libre |
 
 Les deux mécanismes sont indépendants : les règles de l'un ne s'appliquent pas à l'autre.
 
@@ -79,26 +79,34 @@ Le `variant_id` est unique **au sein d'un rite**, pas entre rites. Le Core ne l'
 
 | Situation | Effet |
 | --- | --- |
-| première réservation d'une clé de cible | plus petit entier positif absent des `entries` et des `tombstones`, réservé avant la compilation |
-| échec de la compilation | réservation conservée |
+| `kal-forge --reserve-variants` | chaque source du rite sans réservation reçoit le plus petit entier positif absent des `entries` et des `tombstones` |
+| compilation d'une cible réservée | lecture seule |
+| compilation d'une cible non réservée | erreur avant toute écriture |
 | cible disparue du corpus | entrée conservée ; la Forge ne crée pas de *tombstone* |
 | cible réintroduite sous la même clé | récupère son identifiant |
 
+**Invariant** : toute source présente dans le rite (`generale`, `conferentiarum/*`, `dioecesana/*`, `alia/*`) a une réservation, qu'elle compile ou non. La découverte est celle de l'univers d'identité.
+
+L'allocation suit l'ordre trié des clés : à corpus et registre initial identiques, le registre produit est identique, quels que soient la machine et les cibles compilées.
+
 Les *tombstones* présents dans le registre restent des réservations.
 
-Au chargement, un identifiant nul ou un doublon, entre `entries`, entre `tombstones` ou de l'un à l'autre, est une erreur. Aucune cible n'est alors compilée et le registre fautif n'est pas réécrit.
+Au chargement, un identifiant nul ou un doublon, entre `entries`, entre `tombstones` ou de l'un à l'autre, est une erreur. Aucune cible n'est alors compilée et le registre fautif n'est pas réécrit. Deux branches ayant réservé le même identifiant sont rejetées par ce contrôle.
 
 Tant que le registre faisant autorité est conservé, un `variant_id` réservé n'est jamais attribué à une autre cible.
 
 ## Ordre des effets de bord
 
-Une invocation procède dans cet ordre :
+Une compilation procède dans cet ordre :
 
-1. synchronisation et écriture de `feast_registry.lock` ;
-2. chargement et validation de `variant_registry.lock` ;
-3. pour chaque cible : réservation de son `variant_id`, puis compilation.
+1. chargement et validation de `variant_registry.lock` ;
+2. contrôle des réservations de toutes les cibles demandées ; une seule absence rejette l'invocation entière ;
+3. synchronisation et écriture de `feast_registry.lock` ;
+4. compilation de chaque cible.
 
-L'invocation n'est pas transactionnelle entre les deux registres : un `variant_registry.lock` invalide n'est pas réécrit, mais `feast_registry.lock` a pu être actualisé auparavant.
+Un échec aux étapes 1 ou 2 n'écrit rien.
+
+`--reserve-variants` ne compile pas et n'écrit que `variant_registry.lock`.
 
 ## Frontière
 
@@ -107,8 +115,8 @@ Les slugs ne sont pas présents dans les artefacts. Les consommateurs voient le 
 ## Conséquences
 
 - Les locks font partie des sources.
-- Un lock absent est traité comme une initialisation. Les réservations perdues ne sont pas reconstituables :
-  - les FeastID réalloués peuvent différer, et un identifiant retiré peut être réattribué ;
-  - les `variant_id` dépendent alors des cibles demandées au fil des invocations ; au sein d'une invocation, l'ordre de traitement est trié, indépendant de la ligne de commande.
+- Les réservations perdues ne sont pas reconstituables :
+  - un `feast_registry.lock` absent est traité comme une initialisation : les FeastID réalloués peuvent différer, et un identifiant retiré peut être réattribué ;
+  - un `variant_registry.lock` absent bloque la compilation ; une nouvelle réservation peut attribuer d'autres identifiants.
 - Renommer un fichier de célébration crée une nouvelle identité ([ADR-007](ADR-007-slug-neutrality.md)). Renommer le répertoire d'une cible crée une nouvelle clé.
 - Chaque compartiment est borné à 4095 identifiants sur toute la vie du registre.

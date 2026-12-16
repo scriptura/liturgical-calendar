@@ -167,7 +167,7 @@ corpus/<rite>/variant_registry.lock   variant_id par cible (<rite>/<SourceId>)
 ```
 
 - Un slug retiré de toutes les sources est tombstoné (`[[tombstones]]`) : son ID n'est jamais réalloué à un autre slug, et il le retrouve s'il réapparaît.
-- Un `variant_id` est alloué à la première compilation d'une cible puis persisté ; une clé historique reste une réservation.
+- Un `variant_id` est réservé par `kal-forge --reserve-variants`, pour toutes les sources du rite. La compilation lit le lock sans le modifier et refuse une cible non réservée. Une clé historique reste une réservation.
 - `feast_registry.lock` n'est écrit qu'en cas de succès de la synchronisation.
 
 ## i18n
@@ -220,12 +220,12 @@ fn main() -> Result<(), ForgeError> {
     let registry = build_effective_registry(rite_root, &target)?;
     let feast_ids = table.ids_for(&registry)?;
 
-    // variant_id : identité persistante de la cible, réservée dans variant_registry.lock
-    // (clé `<rite>/<SourceId>`). `allocate` est idempotent.
-    let variant_path = rite_root.join("variant_registry.lock");
-    let mut variants = VariantRegistryLock::load(&variant_path)?;
-    let variant_id = variants.allocate(&format!("romanus/{}", target.as_str()))?;
-    variants.save(&variant_path)?;
+    // variant_id : identité persistante de la cible (clé `<rite>/<SourceId>`),
+    // réservée au préalable par `kal-forge --reserve-variants`.
+    let variants = VariantRegistryLock::load(&rite_root.join("variant_registry.lock"))?;
+    let variant_id = variants
+        .get(&format!("romanus/{}", target.as_str()))
+        .expect("variant_id non réservé");
 
     // Écrit le .kald et un {locale}.lits par locale dans `out`.
     let checksum = compile_effective_with_i18n(
