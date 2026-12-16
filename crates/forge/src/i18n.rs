@@ -182,8 +182,9 @@ struct YamlSourceEntry {
 ///
 /// - bornes : [`crate::parsing::resolve_history_bounds`] (modèle uniforme) ;
 /// - au moins un de `label` / `annotation` par entrée ;
-/// - `label` présent : règles V-I3 ; `annotation` présente : non vide.
-///   Une chaîne vide n'efface jamais un champ hérité.
+/// - `label` présent : règles V-I3 ; `annotation` présente : non vide et sans
+///   U+0000 (terminateur du String Pool `.lits`) ;
+///   une chaîne vide n'efface jamais un champ hérité.
 ///
 /// `origin` ne sert qu'aux messages d'erreur YAML.
 pub(crate) fn parse_source_dict(
@@ -223,10 +224,14 @@ pub(crate) fn parse_source_dict(
         {
             return Err(invalid(index, reason));
         }
-        if let Some(annotation) = &entry.annotation
-            && annotation.trim().is_empty()
-        {
-            return Err(invalid(index, "annotation vide"));
+        if let Some(annotation) = &entry.annotation {
+            if annotation.trim().is_empty() {
+                return Err(invalid(index, "annotation vide"));
+            }
+            // Terminateur du String Pool : la chaîne serait tronquée à la lecture.
+            if annotation.contains('\0') {
+                return Err(invalid(index, "annotation contenant U+0000"));
+            }
         }
     }
 
@@ -607,6 +612,44 @@ pub(crate) fn resolve_label_table<'a>(
         langs.into_iter().map(str::to_owned).collect(),
         diagnostics,
     ))
+}
+
+#[cfg(test)]
+mod annotation_tests {
+    use super::*;
+
+    /// U+0000 est le terminateur du String Pool `.lits` : il est refusé, et lui
+    /// seul (les autres caractères de contrôle restent acceptés).
+    #[test]
+    fn annotation_rejects_nul_and_only_nul() {
+        let parse = |annotation: &str| {
+            parse_source_dict(
+                &format!("version: 1\nhistory:\n  - annotation: \"{annotation}\"\n"),
+                "test.yaml",
+                &SourceId::parse(SourceId::GENERALE).unwrap(),
+                "la",
+                "slug",
+            )
+        };
+
+        for annotation in [r"\0", r"\0fin", r"début\0fin", r"début\0"] {
+            let err = parse(annotation).unwrap_err();
+            assert!(
+                matches!(
+                    &err,
+                    ForgeError::Parse(ParseError::I18nInvalidEntry {
+                        index: 0,
+                        reason: "annotation contenant U+0000",
+                        ..
+                    })
+                ),
+                "{annotation} : {err:?}"
+            );
+        }
+
+        let periods = parse(r"a\x01b\tc\nd").unwrap();
+        assert_eq!(periods[0].annotation.as_deref(), Some("a\u{1}b\tc\nd"));
+    }
 }
 
 #[cfg(test)]

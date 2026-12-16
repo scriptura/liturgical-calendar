@@ -12,7 +12,7 @@ Trois garanties distinctes existent. Aucune ne remplace les deux autres.
 
 | Garantie | Porteur | Contrôlée par |
 | --- | --- | --- |
-| **Intégrité du contenu du** du `.kald` hors en-tête | SHA-256 dans l'en-tête | validation complète |
+| **Intégrité du contenu** du `.kald`, hors en-tête | SHA-256 dans l'en-tête | validation complète |
 | **Compatibilité** `.lits` / `.kald` | `build_id` (8 octets) dans le `.lits` | couche consommatrice, non le Core — [§ `.lits`](#lits) ([ADR-011](<ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>)) |
 | **Déterminisme** de la compilation | mêmes sources, mêmes octets | tests de la Forge |
 
