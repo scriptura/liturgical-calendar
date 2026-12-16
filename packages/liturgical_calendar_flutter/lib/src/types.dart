@@ -260,7 +260,8 @@ class TimelineEntryData {
   /// [liturgicalWeek] — le client peut construire un label de feria.
   bool get isPadding => primaryIndex == 0;
 
-  factory TimelineEntryData._fromFfi(KalTimelineEntry e) => TimelineEntryData(
+  /// Usage interne au package.
+  factory TimelineEntryData.fromFfi(KalTimelineEntry e) => TimelineEntryData(
         primaryIndex:     e.primaryIndex,
         secondaryOffset:  e.secondaryOffset,
         secondaryCount:   e.secondaryCount,
@@ -312,7 +313,8 @@ class FeastEntryData {
     required this.hasVigilMass,
   });
 
-  factory FeastEntryData._fromFfi(KalFeastEntry e) {
+  /// Usage interne au package.
+  factory FeastEntryData.fromFfi(KalFeastEntry e) {
     final f = e.flags;
     return FeastEntryData(
       feastId:     e.feastId,

@@ -48,6 +48,42 @@ pub const KAL_ERR_BUF_OVERFLOW: i32 = -21;
 pub const KAL_ERR_BUILD_ID_MISMATCH: i32 = -22;
 pub const KAL_ERR_LITS_INVALID: i32 = -23;
 
+// ── Cycle de vie ──────────────────────────────────────────────────────────────
+//
+// Toute régression d'état efface, dans le même appel, les sorties dérivées de
+// l'état abandonné. Une longueur nulle interdit de recommiter un tampon.
+
+/// Efface les pointeurs de libellé et d'annotation.
+unsafe fn reset_label() {
+    unsafe {
+        *addr_of_mut!(LABEL_PTR) = 0;
+        *addr_of_mut!(LABEL_LEN) = 0;
+        *addr_of_mut!(ANNOTATION_PTR) = 0;
+        *addr_of_mut!(ANNOTATION_LEN) = 0;
+    }
+}
+
+/// Abandonne le `.lits` : l'état devient au plus `KaldLoaded`.
+unsafe fn invalidate_lits() {
+    unsafe {
+        if *addr_of!(BRIDGE_STATE) == 2 {
+            *addr_of_mut!(BRIDGE_STATE) = 1;
+        }
+        reset_label();
+    }
+}
+
+/// Abandonne tout : état `Uninit`, sorties issues du `.kald` mises à zéro.
+unsafe fn invalidate_all() {
+    unsafe {
+        *addr_of_mut!(BRIDGE_STATE) = 0;
+        reset_label();
+        *addr_of_mut!(ENTRY_BUF) = [0; 8];
+        *addr_of_mut!(FEAST_BUF) = [0; 4];
+        *addr_of_mut!(SECONDARY_BUF) = [0; SECONDARY_CAP];
+    }
+}
+
 // ── Helper interne ────────────────────────────────────────────────────────────
 
 unsafe fn resolve_by_id(feast_id: u16, year: u16) -> i32 {
@@ -80,11 +116,7 @@ unsafe fn resolve_by_id(feast_id: u16, year: u16) -> i32 {
                 }
                 1
             }
-            None => {
-                *addr_of_mut!(ANNOTATION_PTR) = 0;
-                *addr_of_mut!(ANNOTATION_LEN) = 0;
-                0
-            }
+            None => 0,
         }
     }
 }
@@ -93,8 +125,14 @@ unsafe fn resolve_by_id(feast_id: u16, year: u16) -> i32 {
 // Phase 1 — allocation
 // ═════════════════════════════════════════════════════════════════════════════
 
+/// Invalide tout l'état, que l'allocation réussisse ou non.
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_alloc_kald(len: u32) -> u32 {
+    unsafe {
+        invalidate_all();
+        *addr_of_mut!(KALD_LEN) = 0;
+        *addr_of_mut!(LITS_LEN) = 0;
+    }
     if len as usize > KALD_CAP {
         return 0;
     }
@@ -104,8 +142,13 @@ pub extern "C" fn kal_wasm_alloc_kald(len: u32) -> u32 {
     }
 }
 
+/// Invalide le `.lits`, que l'allocation réussisse ou non.
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_alloc_lits(len: u32) -> u32 {
+    unsafe {
+        invalidate_lits();
+        *addr_of_mut!(LITS_LEN) = 0;
+    }
     if len as usize > LITS_CAP {
         return 0;
     }
@@ -120,10 +163,12 @@ pub extern "C" fn kal_wasm_alloc_lits(len: u32) -> u32 {
 // ═════════════════════════════════════════════════════════════════════════════
 
 /// Valide le header `.kald` v6 (magic, version, taille, discriminant, SHA-256).
-/// Passe l'état à `KaldLoaded` si OK.
+/// Passe l'état à `KaldLoaded` si OK : le `.lits` doit être (re)commité.
+/// En cas d'échec, tout l'état est invalidé.
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_commit_kald() -> i32 {
     unsafe {
+        invalidate_all();
         let rc = kal_validate_header(
             addr_of!(KALD_BUF) as *const u8,
             *addr_of!(KALD_LEN) as usize,
@@ -131,15 +176,33 @@ pub extern "C" fn kal_wasm_commit_kald() -> i32 {
         );
         if rc == KAL_ENGINE_OK {
             *addr_of_mut!(BRIDGE_STATE) = 1;
+        } else {
+            *addr_of_mut!(KALD_LEN) = 0;
+            *addr_of_mut!(LITS_LEN) = 0;
         }
         rc
     }
 }
 
 /// Vérifie le `build_id` et valide le header `.lits`.
-/// Passe l'état à `Ready` si OK.
+/// Passe l'état à `Ready` si OK. En cas d'échec, seul un `.kald` déjà validé
+/// est conservé.
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_commit_lits() -> i32 {
+    unsafe {
+        invalidate_lits();
+        let rc = check_lits();
+        if rc == KAL_ENGINE_OK {
+            *addr_of_mut!(BRIDGE_STATE) = 2;
+        } else {
+            *addr_of_mut!(LITS_LEN) = 0;
+        }
+        rc
+    }
+}
+
+/// Contrôles du tampon `.lits` contre le `.kald` validé. Ne modifie pas l'état.
+unsafe fn check_lits() -> i32 {
     unsafe {
         if *addr_of!(BRIDGE_STATE) < 1 {
             return KAL_ERR_NOT_READY;
@@ -161,10 +224,7 @@ pub extern "C" fn kal_wasm_commit_lits() -> i32 {
             *addr_of!(LITS_LEN) as usize,
         );
         match LitsProvider::new(lits_slice) {
-            Ok(_) => {
-                *addr_of_mut!(BRIDGE_STATE) = 2;
-                KAL_ENGINE_OK
-            }
+            Ok(_) => KAL_ENGINE_OK,
             Err(_) => KAL_ERR_LITS_INVALID,
         }
     }
@@ -298,9 +358,11 @@ pub extern "C" fn kal_wasm_secondary_ptr() -> u32 {
 
 /// Résout label + annotation pour `(year, doy)`.
 /// Retourne 1 (trouvé), 0 (Padding Entry ou absent), < 0 (erreur).
+/// Les pointeurs de libellé sont nuls après tout retour autre que 1.
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_get_label(year: u16, doy: u16) -> i32 {
     unsafe {
+        reset_label();
         if *addr_of!(BRIDGE_STATE) != 2 {
             return KAL_ERR_NOT_READY;
         }
@@ -342,6 +404,7 @@ pub extern "C" fn kal_wasm_get_label(year: u16, doy: u16) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_get_label_by_id(feast_id: u16, year: u16) -> i32 {
     unsafe {
+        reset_label();
         if *addr_of!(BRIDGE_STATE) != 2 {
             return KAL_ERR_NOT_READY;
         }

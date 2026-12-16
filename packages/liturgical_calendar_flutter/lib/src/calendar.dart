@@ -39,7 +39,7 @@ export 'types.dart';
 /// Les fonctions FFI du Core sont stateless — les appels concurrents sur la
 /// même instance sont sûrs du côté Rust. La classe elle-même n'est pas
 /// thread-safe : ne pas appeler [load]/[dispose] depuis plusieurs isolates.
-class LiturgicalCalendar {
+class LiturgicalCalendar implements Finalizable {
   Pointer<Uint8> _kaldPtr = nullptr;
   int            _kaldLen = 0;
   Pointer<Uint8> _litsPtr = nullptr;
@@ -68,24 +68,26 @@ class LiturgicalCalendar {
   /// Lève [KalValidationException] si le `.kald` est invalide.
   /// Lève [KalBuildIdMismatchException] si les deux fichiers ne correspondent pas.
   ///
-  /// En cas d'exception, les buffers éventuellement alloués sont libérés
-  /// avant le throw — l'instance est réutilisable.
+  /// Tout appel commence par libérer le chargement précédent. En cas
+  /// d'exception, l'instance est non chargée, même si un chargement antérieur
+  /// avait réussi, et reste réutilisable.
   void load(Uint8List kaldData, Uint8List litsData) {
-    _kaldLen = kaldData.length;
-    _litsLen = litsData.length;
+    dispose();
 
-    // ── Allocation .kald ──────────────────────────────────────────────────────
-    _kaldPtr = calloc<Uint8>(_kaldLen);
-    _kaldPtr.asTypedList(_kaldLen).setAll(0, kaldData);
-    _kaldFinalizer.attach(this, _kaldPtr.cast<Void>(), detach: this);
-
-    // ── Allocation .lits ──────────────────────────────────────────────────────
-    _litsPtr = calloc<Uint8>(_litsLen);
-    _litsPtr.asTypedList(_litsLen).setAll(0, litsData);
-    _litsFinalizer.attach(this, _litsPtr.cast<Void>(), detach: this);
-
-    // ── Validation ────────────────────────────────────────────────────────────
     try {
+      // ── Allocation .kald ────────────────────────────────────────────────────
+      _kaldLen = kaldData.length;
+      _kaldPtr = calloc<Uint8>(_kaldLen);
+      _kaldFinalizer.attach(this, _kaldPtr.cast<Void>(), detach: this);
+      _kaldPtr.asTypedList(_kaldLen).setAll(0, kaldData);
+
+      // ── Allocation .lits ────────────────────────────────────────────────────
+      _litsLen = litsData.length;
+      _litsPtr = calloc<Uint8>(_litsLen);
+      _litsFinalizer.attach(this, _litsPtr.cast<Void>(), detach: this);
+      _litsPtr.asTypedList(_litsLen).setAll(0, litsData);
+
+      // ── Validation ──────────────────────────────────────────────────────────
       using((arena) {
         final headerPtr = arena<KalHeader>();
 
@@ -112,24 +114,23 @@ class LiturgicalCalendar {
   /// Libère les buffers natifs et remet l'instance en état non-chargé.
   ///
   /// Sans effet si [load] n'a pas été appelé ou si déjà libéré.
-  void dispose() {
-    _freeAll();
-    _loaded = false;
-  }
+  void dispose() => _freeAll();
 
+  /// Remet ensemble l'état logique, les pointeurs et les longueurs.
   void _freeAll() {
+    _loaded = false;
     if (_kaldPtr != nullptr) {
       _kaldFinalizer.detach(this);
       calloc.free(_kaldPtr);
       _kaldPtr = nullptr;
-      _kaldLen = 0;
     }
+    _kaldLen = 0;
     if (_litsPtr != nullptr) {
       _litsFinalizer.detach(this);
       calloc.free(_litsPtr);
       _litsPtr = nullptr;
-      _litsLen = 0;
     }
+    _litsLen = 0;
   }
 
   void _assertLoaded() {
@@ -160,7 +161,7 @@ class LiturgicalCalendar {
       final rcTl = _b.kalReadEntry(_kaldPtr, _kaldLen, year, doy, tlPtr);
       if (rcTl != kalEngineOk) return null;
 
-      final tl = TimelineEntryData._fromFfi(tlPtr.ref);
+      final tl = TimelineEntryData.fromFfi(tlPtr.ref);
 
       // Padding Entry — aucune fête à résoudre.
       if (tl.isPadding) {
@@ -173,7 +174,7 @@ class LiturgicalCalendar {
           _b.kalReadFeast(_kaldPtr, _kaldLen, tl.primaryIndex, feastPtr);
       if (rcFeast != kalEngineOk) return null;
 
-      final primary = FeastEntryData._fromFfi(feastPtr.ref);
+      final primary = FeastEntryData.fromFfi(feastPtr.ref);
 
       // Célébrations secondaires (registry_indices bruts).
       final secondaries = <int>[];
@@ -208,7 +209,7 @@ class LiturgicalCalendar {
       final ptr = arena<KalFeastEntry>();
       final rc = _b.kalReadFeast(_kaldPtr, _kaldLen, registryIndex, ptr);
       if (rc != kalEngineOk) return null;
-      return FeastEntryData._fromFfi(ptr.ref);
+      return FeastEntryData.fromFfi(ptr.ref);
     });
   }
 

@@ -29,67 +29,87 @@ void _u64le(Uint8List b, int o, int v) {
   }
 }
 
-/// Discriminant de layout de [KalTimelineEntry] v5 :
+/// Discriminant de layout de [KalTimelineEntry] v6 :
 /// `size(8) ^ (off_secondary_offset(2)<<8) ^ (off_occ_flags(4)<<16)
-///  ^ (off_secondary_count(5)<<24) ^ (off_reserved(6)<<32) ^ (version(5)<<48)`
-/// = 0x0005000605040208
-const int _kLayoutDiscriminant = 0x0005000605040208;
+///  ^ (off_secondary_count(5)<<24) ^ (off_liturgical_week(6)<<32)
+///  ^ (off_reserved(7)<<40) ^ (version(6)<<48)`
+const int _kLayoutDiscriminant = 0x0006070605040208;
 
-/// Génère un buffer `.kald` v5 minimal avec SHA-256 correct.
+/// Génère un buffer `.kald` v6 avec SHA-256 correct.
 ///
-/// Registry et Timeline sont remplis de zéros → tous les slots sont des
-/// Padding Entries (primaryIndex = 0).
+/// Sans [feastIds], tous les slots sont des Padding Entries. Sinon le registre
+/// les contient et le 1er janvier porte la première comme fête principale.
 Uint8List _makeKald({
-  int registryCount = 0,
-  int entryCount    = 366,
-  int epoch         = 2024,
-  int range         = 1,
+  List<int> feastIds = const [],
+  int entryCount     = 366,
+  int epoch          = 2024,
+  int range          = 1,
 }) {
-  final registrySize = registryCount * 4;
-  final timelineSize = entryCount * 8;
-  final poolOffset   = 80 + registrySize + timelineSize;
-
-  // Payload = ce que SHA-256 couvre (tout sauf le header lui-même).
-  final payload  = Uint8List(registrySize + timelineSize);
-  final checksum = sha256.convert(payload).bytes; // List<int>, 32 octets
-
+  final registrySize   = feastIds.length * 4;
+  final timelineOffset = 80 + registrySize;
+  final poolOffset     = timelineOffset + entryCount * 8;
   final buf = Uint8List(poolOffset);
+
+  // Registry et Timeline.
+  for (var i = 0; i < feastIds.length; i++) {
+    _u16le(buf, 80 + i * 4, feastIds[i]);
+  }
+  if (feastIds.isNotEmpty) _u16le(buf, timelineOffset, 1); // primary_index
 
   // Header (80 octets).
   buf[0] = 0x4B; buf[1] = 0x41; buf[2] = 0x4C; buf[3] = 0x44; // KALD
-  _u16le(buf,  4, 5);               // version = 5
+  _u16le(buf,  4, 6);               // version = 6
   _u16le(buf,  8, epoch);           // epoch
   _u16le(buf, 10, range);           // range
   _u32le(buf, 12, entryCount);      // entry_count
   _u32le(buf, 16, poolOffset);      // pool_offset
   // pool_size = 0 (déjà 0)
   _u32le(buf, 24, 80);              // registry_offset
-  _u32le(buf, 28, registryCount);   // registry_count
+  _u32le(buf, 28, feastIds.length); // registry_count
   // feastIdBase, reserved = 0
-  for (var i = 0; i < 32; i++) buf[36 + i] = checksum[i]; // checksum[0..32]
-  _u64le(buf, 68, _kLayoutDiscriminant);                   // layout_discriminant
+  buf.setAll(36, sha256.convert(buf.sublist(80)).bytes); // checksum
+  _u64le(buf, 68, _kLayoutDiscriminant);                 // layout_discriminant
   // reserved2 = 0
-
-  // Payload.
-  buf.setAll(80, payload);
   return buf;
 }
 
 /// Retourne les 8 premiers octets du checksum embarqué dans un buffer `.kald`.
 List<int> _kaldBuildId(Uint8List kald) => kald.sublist(36, 44);
 
-/// Génère un buffer `.lits` minimal valide — 0 entrées, pool vide.
+/// Génère un buffer `.lits` v1 : une entrée par élément de [labels], valide
+/// sur la seule année 2024, sans annotation.
 ///
 /// [buildId] : 8 octets correspondant à `kald.checksum[0..8]`.
-Uint8List _makeLits(List<int> buildId) {
+/// Les clés de [labels] doivent être croissantes.
+Uint8List _makeLits(List<int> buildId, [Map<int, String> labels = const {}]) {
   assert(buildId.length == 8);
-  final buf = Uint8List(32);
+  final pool = <int>[];
+  final offsets = <int>[];
+  for (final label in labels.values) {
+    offsets.add(pool.length);
+    pool
+      ..addAll(label.codeUnits) // ASCII
+      ..add(0);
+  }
+  final poolOffset = 32 + labels.length * 14;
+  final buf = Uint8List(poolOffset + pool.length);
   buf[0] = 0x4C; buf[1] = 0x49; buf[2] = 0x54; buf[3] = 0x53; // LITS
   _u16le(buf,  4, 1);  // version = 1
   for (var i = 0; i < 8; i++) buf[12 + i] = buildId[i];  // build_id
-  _u32le(buf, 20, 0);  // entry_count = 0
-  _u32le(buf, 24, 32); // pool_offset = 32
-  // pool_size = 0
+  _u32le(buf, 20, labels.length);
+  _u32le(buf, 24, poolOffset);
+  _u32le(buf, 28, pool.length);
+  var i = 0;
+  for (final id in labels.keys) {
+    final e = 32 + i * 14;
+    _u16le(buf, e, id);
+    _u16le(buf, e + 2, 2024);
+    _u16le(buf, e + 4, 2024);
+    _u32le(buf, e + 6, offsets[i]);
+    _u32le(buf, e + 10, 0xFFFFFFFF);
+    i++;
+  }
+  buf.setAll(poolOffset, pool);
   return buf;
 }
 
@@ -190,6 +210,80 @@ void main() {
       expect(() => cal.load(validKald, validLits), returnsNormally);
       cal.dispose();
     });
+  });
+
+  // ── Cycle de vie : aucun résidu après invalidation ────────────────────────
+
+  group('LiturgicalCalendar cycle de vie', () {
+    final kaldA = _makeKald(feastIds: [11]);
+    final litsA = _makeLits(_kaldBuildId(kaldA), {11: 'A'});
+    final kaldB = _makeKald(feastIds: [21, 22]);
+    final litsB = _makeLits(_kaldBuildId(kaldB), {21: 'B'});
+
+    late LiturgicalCalendar cal;
+    setUp(() {
+      cal = LiturgicalCalendar();
+      cal.load(kaldA, litsA);
+    });
+    tearDown(() => cal.dispose());
+
+    void expectUnloaded() {
+      expect(() => cal.getDay(2024, 1, 1), throwsStateError);
+      expect(() => cal.getFeast(1), throwsStateError);
+      expect(() => cal.getLabel(11, 2024), throwsStateError);
+      expect(
+        () => cal.scanFlags(
+            yearFrom: 2024, yearTo: 2024, flagMask: 0, flagValue: 0),
+        throwsStateError,
+      );
+    }
+
+    void expectA() {
+      expect(cal.getDay(2024, 1, 1)?.primary?.feastId, 11);
+      expect(cal.getFeast(2), isNull);
+      expect(cal.getLabel(11, 2024)?.label, 'A');
+    }
+
+    void expectB() {
+      expect(cal.getDay(2024, 1, 1)?.primary?.feastId, 21);
+      expect(cal.getFeast(2)?.feastId, 22);
+      expect(cal.getLabel(21, 2024)?.label, 'B');
+      expect(cal.getLabel(11, 2024), isNull);
+    }
+
+    test('dispose interdit toute lecture', () {
+      expectA();
+      cal.dispose();
+      expectUnloaded();
+    });
+
+    test('un second load réussi remplace les deux buffers', () {
+      cal.load(kaldB, litsB);
+      expectB();
+    });
+
+    final failures = <String, List<Uint8List>>{
+      '.kald au magic invalide': [Uint8List.fromList(kaldB)..[0] = 0, litsB],
+      '.kald au checksum corrompu': [Uint8List.fromList(kaldB)..[36] ^= 0xFF, litsB],
+      '.kald vide': [Uint8List(0), litsB],
+      '.lits d\'un autre .kald': [kaldB, litsA],
+      '.lits tronqué': [kaldB, litsB.sublist(0, 8)],
+      '.lits vide': [kaldB, Uint8List(0)],
+    };
+
+    for (final f in failures.entries) {
+      test('load en échec après succès (${f.key}) laisse l\'instance non chargée', () {
+        expectA();
+        expect(
+          () => cal.load(f.value[0], f.value[1]),
+          throwsA(isA<KalException>()),
+        );
+        expectUnloaded();
+
+        cal.load(kaldB, litsB);
+        expectB();
+      });
+    }
   });
 
   // ── getDay ────────────────────────────────────────────────────────────────
@@ -343,8 +437,8 @@ void main() {
       expect(Precedence.fromValue(99), isNull);
     });
 
-    test('Precedence.memoriaAdLibitum a la valeur 11', () {
-      expect(Precedence.memoriaAdLibitum.value, 11);
+    test('Precedence.memoriaeAdLibitum a la valeur 11', () {
+      expect(Precedence.memoriaeAdLibitum.value, 11);
     });
 
     test('LiturgicalColor.viridis a la valeur 2', () {
