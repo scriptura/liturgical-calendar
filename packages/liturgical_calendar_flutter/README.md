@@ -64,7 +64,7 @@ Future<LiturgicalCalendar> ouvrirCalendrier() async {
   final lits = (await rootBundle.load('assets/calendar.lits')).buffer.asUint8List();
 
   final cal = LiturgicalCalendar();
-  cal.load(kald, lits); // valide SHA-256 + build_id
+  cal.load(kald, lits); // valide les deux fichiers et leur appariement
   return cal;
 }
 
@@ -108,7 +108,7 @@ cal.dispose();
 | `load(kald, lits)`                                 | Charge et valide les deux buffers. Lève `KalValidationException` ou `KalBuildIdMismatchException` en cas d'erreur. |
 | `getDay(annee, mois, jour)`                        | Retourne `DayData` ou `null` si hors plage.                                                                        |
 | `getFeast(registryIndex)`                          | Résout un registry_index en `FeastEntryData`.                                                                      |
-| `getLabel(feastId, annee)`                         | Retourne `LitsEntryData` (label + annotation).                                                                     |
+| `getLabel(feastId, annee)`                         | `LitsEntryData`, ou `null` si absent ; lève `KalException` sur erreur.                                             |
 | `scanFlags(yearFrom, yearTo, flagMask, flagValue)` | Scan de flags sur une plage d'années.                                                                              |
 | `dispose()`                                        | Libère les buffers natifs.                                                                                         |
 | `toDoy(annee, mois, jour)`                         | Convertit une date en day-of-year 0-based (utilitaire statique).                                                   |
@@ -179,7 +179,13 @@ Le slot 59 est le Padding Feb29 — réservé même les années non-bissextiles.
 |   -6 | `kalErrFileSize`        | Taille incohérente                            |
 |   -7 | `kalErrIndexOob`        | Année, doy ou registry_index hors plage       |
 |  -10 | `kalErrSchema`          | Discriminant de layout incompatible           |
-|  -22 | `kalErrBuildIdMismatch` | `.kald` et `.lits` issus de builds différents |
+|  -22 | `kalErrBuildIdMismatch` | `compat_id` différent du checksum `.kald`     |
+|  -30 | `kalErrLitsBufTooSmall` | `.lits` trop court                            |
+|  -31 | `kalErrLitsMagic`       | Signature `.lits` invalide                    |
+|  -32 | `kalErrLitsVersion`     | Version `.lits` non supportée                 |
+|  -33 | `kalErrLitsLayout`      | Structure `.lits` incohérente                 |
+|  -34 | `kalErrLitsChecksum`    | Empreinte `.lits` incorrecte                  |
+|  -35 | `kalErrLitsContent`     | Contenu `.lits` invalide                      |
 
 ## Tests
 
@@ -194,9 +200,9 @@ compilée doit être accessible depuis `LD_LIBRARY_PATH` (Linux) /
 
 ## Compatibilité des formats
 
-Requiert `.kald` v6 et `.lits` v1, produits par `liturgical-calendar-forge`.
-La vérification de cohérence `build_id` (`kald.checksum[0..8] == lits[12..20]`)
-est assurée par `load()` au chargement.
+Requiert `.kald` v7 et `.lits` v2, produits par `liturgical-calendar-forge`.
+`load()` confie la validation et l'appariement à `kal_open_pair` ; les lectures
+de libellés passent par la poignée obtenue, sans recalcul d'empreinte.
 
 ## Notes
 
@@ -212,7 +218,7 @@ est assurée par `load()` au chargement.
 crates/
 ├── liturgical-calendar-flutter/   ← crate Rust (cdylib)
 │   ├── Cargo.toml
-│   └── src/lib.rs                 ← kal_lits_get_label uniquement
+│   └── src/lib.rs                 ← ré-export de la C-ABI du Core
 │
 packages/liturgical_calendar_flutter/   ← ce package
 ├── pubspec.yaml

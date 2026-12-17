@@ -3,11 +3,15 @@
 //! Toutes les fonctions sont `unsafe extern "C"`. L'appelant garantit la validité
 //! des pointeurs et la durée de vie des buffers.
 //!
+//! Libellés : [`kal_open_pair`] valide une fois, [`kal_lits_get`] lit sans
+//! revalider.
+//!
 //! Les corps de fonctions `unsafe` utilisent des blocs `unsafe {}` explicites
 //! conformément à l'édition Rust 2024 (`unsafe_op_in_unsafe_fn`).
 
 use crate::entry::{FeastEntry, TimelineEntry};
 use crate::header::{Header, validate_header, validate_header_fast};
+use crate::lits_provider::{KalLitsHandle, LitsProvider};
 
 // ── Constantes publiques — surface ABI C ─────────────────────────────────────
 
@@ -39,6 +43,23 @@ pub const KAL_ERR_RESERVED: i32 = -9;
 pub const KAL_ERR_SCHEMA: i32 = -10;
 /// Champ `rite` de l'en-tête mal formé.
 pub const KAL_ERR_RITE: i32 = -11;
+
+/// `kal_lits_get` : aucun libellé pour ce `(feast_id, year)`.
+pub const KAL_LITS_ABSENT: i32 = 1;
+/// Le `compat_id` du `.lits` n'est pas le checksum du `.kald` validé.
+pub const KAL_ERR_COMPAT_MISMATCH: i32 = -22;
+/// `.lits` trop court (< 88 octets).
+pub const KAL_ERR_LITS_BUF_TOO_SMALL: i32 = -30;
+/// Signature `b"LITS"` absente.
+pub const KAL_ERR_LITS_MAGIC: i32 = -31;
+/// Version `.lits` non supportée.
+pub const KAL_ERR_LITS_VERSION: i32 = -32;
+/// Longueur, octets réservés ou locale du `.lits` incohérents.
+pub const KAL_ERR_LITS_LAYOUT: i32 = -33;
+/// `content_sha256` incorrect.
+pub const KAL_ERR_LITS_CHECKSUM: i32 = -34;
+/// Entry Table ou String Pool invalide.
+pub const KAL_ERR_LITS_CONTENT: i32 = -35;
 
 // ── kal_validate_header ───────────────────────────────────────────────────────
 
@@ -378,6 +399,121 @@ pub unsafe extern "C" fn kal_scan_flags(
     }
 }
 
+// ── kal_open_pair ────────────────────────────────────────────────────────────
+
+/// Valide un couple `.kald` / `.lits` et ouvre une poignée sur les libellés.
+///
+/// Ordre : validation complète du `.kald` (SHA-256 compris), validation
+/// complète du `.lits`, puis égalité `compat_id` == checksum du `.kald`. Aucune
+/// lecture ultérieure ne recalcule d'empreinte.
+///
+/// Toute erreur laisse `*out_handle` fermée et `*out_header` non écrit. Les
+/// codes `KAL_ERR_*` de -2 à -11 désignent le `.kald`, ceux de -30 à -35 le
+/// `.lits`, `KAL_ERR_COMPAT_MISMATCH` l'appariement.
+///
+/// # Safety
+/// `kald` et `lits` valides pour leur longueur. `out_handle` non-NULL, aligné
+/// et inscriptible. `out_header` inscriptible ou NULL. Tant que la poignée est
+/// lue, le tampon `lits` doit rester vivant et immuable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kal_open_pair(
+    kald: *const u8,
+    kald_len: usize,
+    lits: *const u8,
+    lits_len: usize,
+    out_header: *mut Header,
+    out_handle: *mut KalLitsHandle,
+) -> i32 {
+    if out_handle.is_null() {
+        return KAL_ERR_NULL_PTR;
+    }
+    unsafe { out_handle.write(KalLitsHandle::CLOSED) };
+    if kald.is_null() || lits.is_null() {
+        return KAL_ERR_NULL_PTR;
+    }
+
+    let kald = unsafe { core::slice::from_raw_parts(kald, kald_len) };
+    let lits = unsafe { core::slice::from_raw_parts(lits, lits_len) };
+
+    let header = match validate_header(kald) {
+        Ok(h) => h,
+        Err(code) => return code,
+    };
+    let provider = match LitsProvider::new(lits) {
+        Ok(p) => p,
+        Err(e) => return e.code(),
+    };
+    if !provider.matches(&header) {
+        return KAL_ERR_COMPAT_MISMATCH;
+    }
+
+    unsafe {
+        if !out_header.is_null() {
+            out_header.write(header);
+        }
+        out_handle.write(provider.handle());
+    }
+    KAL_ENGINE_OK
+}
+
+// ── kal_lits_get ─────────────────────────────────────────────────────────────
+
+/// Lit le libellé de `(feast_id, year)` à travers une poignée validée.
+///
+/// Retourne `KAL_ENGINE_OK` (trouvé), `KAL_LITS_ABSENT` (absent) ou un code
+/// négatif (erreur). Les sorties pointent dans le tampon `.lits` (zero-copy,
+/// sans `0x00` compté) ; elles sont nulles après tout autre retour que
+/// `KAL_ENGINE_OK`, et `out_annotation_*` l'est aussi sans annotation.
+///
+/// Une poignée fermée retourne `KAL_ERR_NULL_PTR`.
+///
+/// # Safety
+/// `handle` NULL ou pointant une [`KalLitsHandle`] écrite par ce Core, dont le
+/// tampon est toujours vivant et immuable. `out_label_ptr` et `out_label_len`
+/// inscriptibles ; `out_annotation_*` inscriptibles ou NULL.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kal_lits_get(
+    handle: *const KalLitsHandle,
+    feast_id: u16,
+    year: u16,
+    out_label_ptr: *mut *const u8,
+    out_label_len: *mut usize,
+    out_annotation_ptr: *mut *const u8,
+    out_annotation_len: *mut usize,
+) -> i32 {
+    if handle.is_null() || out_label_ptr.is_null() || out_label_len.is_null() {
+        return KAL_ERR_NULL_PTR;
+    }
+    let annotation_out = !out_annotation_ptr.is_null() && !out_annotation_len.is_null();
+    unsafe {
+        out_label_ptr.write(core::ptr::null());
+        out_label_len.write(0);
+        if annotation_out {
+            out_annotation_ptr.write(core::ptr::null());
+            out_annotation_len.write(0);
+        }
+    }
+
+    let Some(table) = (unsafe { (*handle).table() }) else {
+        return KAL_ERR_NULL_PTR;
+    };
+    let entry = match table.get(feast_id, year) {
+        Ok(Some(entry)) => entry,
+        Ok(None) => return KAL_LITS_ABSENT,
+        Err(e) => return e.code(),
+    };
+
+    unsafe {
+        out_label_ptr.write(entry.label.as_ptr());
+        out_label_len.write(entry.label.len());
+        if annotation_out && let Some(annotation) = entry.annotation {
+            out_annotation_ptr.write(annotation.as_ptr());
+            out_annotation_len.write(annotation.len());
+        }
+    }
+    KAL_ENGINE_OK
+}
+
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -569,5 +705,208 @@ mod tests {
         let mut out = [0u16; 1];
         let rc = unsafe { kal_read_secondary(buf.as_ptr(), buf.len(), 0, 3, out.as_mut_ptr(), 1) };
         assert_eq!(rc, KAL_ERR_BUF_TOO_SMALL);
+    }
+
+    // ── kal_open_pair / kal_lits_get ─────────────────────────────────────────
+
+    use crate::header::tests::reseal as reseal_kald;
+
+    /// Couple valide : une entrée (feast_id 7, 2026) annotée.
+    fn make_pair() -> (Vec<u8>, Vec<u8>) {
+        let kald = make_valid_kald(1, 1);
+        let mut lits = vec![0u8; 88 + 14];
+        lits[0..4].copy_from_slice(b"LITS");
+        lits[4] = 2;
+        lits[6..8].copy_from_slice(b"la");
+        lits[12] = 1;
+        lits[16] = 11;
+        lits[24..56].copy_from_slice(&kald[64..96]);
+        lits[88] = 7;
+        lits[90..92].copy_from_slice(&2026u16.to_le_bytes());
+        lits[92..94].copy_from_slice(&2026u16.to_le_bytes());
+        lits[98] = 6; // annotation
+        lits.extend_from_slice(b"label\0note\0");
+        reseal_lits(&mut lits);
+        (kald, lits)
+    }
+
+    fn reseal_lits(buf: &mut [u8]) {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(&buf[..56]);
+        h.update(&buf[88..]);
+        buf[56..88].copy_from_slice(&h.finalize());
+    }
+
+    fn open(kald: &[u8], lits: &[u8], handle: &mut KalLitsHandle) -> i32 {
+        unsafe {
+            kal_open_pair(
+                kald.as_ptr(),
+                kald.len(),
+                lits.as_ptr(),
+                lits.len(),
+                core::ptr::null_mut(),
+                handle,
+            )
+        }
+    }
+
+    /// (code, label, annotation)
+    fn lits_get(handle: &KalLitsHandle, id: u16, year: u16) -> (i32, String, String) {
+        let stale = b"stale".as_ptr();
+        let (mut lp, mut ll, mut ap, mut al) = (stale, 5usize, stale, 5usize);
+        let rc = unsafe { kal_lits_get(handle, id, year, &mut lp, &mut ll, &mut ap, &mut al) };
+        let text = |p: *const u8, len: usize| {
+            if p.is_null() {
+                assert_eq!(len, 0);
+                return String::new();
+            }
+            let bytes = unsafe { core::slice::from_raw_parts(p, len) };
+            String::from_utf8(bytes.to_vec()).unwrap()
+        };
+        (rc, text(lp, ll), text(ap, al))
+    }
+
+    #[test]
+    fn open_pair_then_read_found_and_absent() {
+        let (kald, lits) = make_pair();
+        let mut handle = KalLitsHandle::CLOSED;
+        let mut header = unsafe { core::mem::zeroed::<Header>() };
+        let rc = unsafe {
+            kal_open_pair(
+                kald.as_ptr(),
+                kald.len(),
+                lits.as_ptr(),
+                lits.len(),
+                &mut header,
+                &mut handle,
+            )
+        };
+        assert_eq!(rc, KAL_ENGINE_OK);
+        assert_eq!(header.checksum, kald[64..96]);
+        assert_eq!(
+            lits_get(&handle, 7, 2026),
+            (KAL_ENGINE_OK, "label".into(), "note".into())
+        );
+        assert_eq!(
+            lits_get(&handle, 7, 2027),
+            (KAL_LITS_ABSENT, String::new(), String::new())
+        );
+        assert_eq!(lits_get(&handle, 8, 2026).0, KAL_LITS_ABSENT);
+    }
+
+    #[test]
+    fn open_pair_failures_close_the_handle() {
+        let (kald, lits) = make_pair();
+
+        let mut bad_kald = kald.clone();
+        bad_kald[96] ^= 1;
+        let mut bad_lits = lits.clone();
+        *bad_lits.last_mut().unwrap() ^= 1;
+        let mut bad_content = lits.clone();
+        bad_content[94] = 1; // offset au milieu d'une chaîne
+        reseal_lits(&mut bad_content);
+        let mut other_kald = kald.clone();
+        other_kald[32] ^= 1;
+        reseal_kald(&mut other_kald);
+
+        for (k, l, expected) in [
+            (&bad_kald, &lits, KAL_ERR_CHECKSUM),
+            (&kald, &bad_lits, KAL_ERR_LITS_CHECKSUM),
+            (&kald, &bad_content, KAL_ERR_LITS_CONTENT),
+            (&other_kald, &lits, KAL_ERR_COMPAT_MISMATCH),
+        ] {
+            let mut handle = KalLitsHandle::CLOSED;
+            assert_eq!(open(&kald, &lits, &mut handle), KAL_ENGINE_OK);
+            assert_eq!(open(k, l, &mut handle), expected);
+            assert_eq!(lits_get(&handle, 7, 2026).0, KAL_ERR_NULL_PTR, "{expected}");
+        }
+    }
+
+    #[test]
+    fn open_pair_and_get_reject_null_pointers() {
+        let (kald, lits) = make_pair();
+        let null = core::ptr::null_mut::<Header>();
+        let mut handle = KalLitsHandle::CLOSED;
+        let rc = unsafe {
+            kal_open_pair(
+                kald.as_ptr(),
+                kald.len(),
+                core::ptr::null(),
+                0,
+                null,
+                &mut handle,
+            )
+        };
+        assert_eq!(rc, KAL_ERR_NULL_PTR);
+        let rc = unsafe {
+            kal_open_pair(
+                kald.as_ptr(),
+                kald.len(),
+                lits.as_ptr(),
+                lits.len(),
+                null,
+                core::ptr::null_mut(),
+            )
+        };
+        assert_eq!(rc, KAL_ERR_NULL_PTR);
+
+        assert_eq!(open(&kald, &lits, &mut handle), KAL_ENGINE_OK);
+        let (mut p, mut n) = (core::ptr::null(), 0usize);
+        let none = core::ptr::null_mut();
+        let rc = unsafe {
+            kal_lits_get(
+                core::ptr::null(),
+                7,
+                2026,
+                &mut p,
+                &mut n,
+                none,
+                core::ptr::null_mut(),
+            )
+        };
+        assert_eq!(rc, KAL_ERR_NULL_PTR);
+        // Annotation non demandée.
+        let rc = unsafe {
+            kal_lits_get(
+                &handle,
+                7,
+                2026,
+                &mut p,
+                &mut n,
+                none,
+                core::ptr::null_mut(),
+            )
+        };
+        assert_eq!((rc, n), (KAL_ENGINE_OK, 5));
+    }
+
+    /// Preuve d'absence de revalidation : après l'ouverture, un octet de
+    /// l'empreinte puis d'un libellé sont modifiés (violation volontaire du
+    /// contrat d'immuabilité) sans que la lecture ne recalcule quoi que ce soit.
+    #[test]
+    fn reads_do_not_rehash() {
+        let (kald, mut lits) = make_pair();
+        let mut handle = KalLitsHandle::CLOSED;
+        let base = lits.as_mut_ptr();
+        let rc = unsafe {
+            kal_open_pair(
+                kald.as_ptr(),
+                kald.len(),
+                base,
+                lits.len(),
+                core::ptr::null_mut(),
+                &mut handle,
+            )
+        };
+        assert_eq!(rc, KAL_ENGINE_OK);
+        unsafe {
+            *base.add(56) ^= 1;
+            *base.add(88 + 14) = b'L';
+        }
+        assert_eq!(lits_get(&handle, 7, 2026).1, "Label");
+        // Une chaîne devenue non UTF-8 est une erreur, pas une absence.
+        unsafe { *base.add(88 + 14) = 0xFF };
+        assert_eq!(lits_get(&handle, 7, 2026).0, KAL_ERR_LITS_CONTENT);
     }
 }

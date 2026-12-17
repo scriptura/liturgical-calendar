@@ -248,6 +248,7 @@ fn lits_provider_get_easter_2025() {
 
     let label = provider
         .get(feast.feast_id, 2025)
+        .expect("lecture .lits")
         .expect("LitsProvider::get doit retourner un label pour Pâques 2025");
 
     assert_eq!(

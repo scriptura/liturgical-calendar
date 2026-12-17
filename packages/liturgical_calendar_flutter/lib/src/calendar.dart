@@ -44,10 +44,13 @@ class LiturgicalCalendar implements Finalizable {
   int            _kaldLen = 0;
   Pointer<Uint8> _litsPtr = nullptr;
   int            _litsLen = 0;
+  /// Poignée sur [_litsPtr] ; allouée et libérée avec lui.
+  Pointer<KalLitsHandle> _handle = nullptr;
   bool           _loaded  = false;
 
   static final _kaldFinalizer = NativeFinalizer(calloc.nativeFree);
   static final _litsFinalizer = NativeFinalizer(calloc.nativeFree);
+  static final _handleFinalizer = NativeFinalizer(calloc.nativeFree);
 
   final KalBindings _b;
 
@@ -61,10 +64,9 @@ class LiturgicalCalendar implements Finalizable {
 
   /// Charge les buffers `.kald` et `.lits` en mémoire native et les valide.
   ///
-  /// **Validation effectuée :**
-  /// 1. `kal_validate_header` : magic, version, schema, SHA-256 complet.
-  /// 2. `.lits` : structure et empreinte.
-  /// 3. Appariement : `lits[24..56]` (`compat_id`) égale `kald.checksum`.
+  /// Un seul appel à `kal_open_pair` : validation complète du `.kald`, puis du
+  /// `.lits`, puis appariement `compat_id`. Les lectures ne recalculent ensuite
+  /// aucune empreinte.
   ///
   /// Lève [KalValidationException] si l'un des deux fichiers est invalide.
   /// Lève [KalBuildIdMismatchException] si les deux fichiers ne correspondent pas.
@@ -88,22 +90,18 @@ class LiturgicalCalendar implements Finalizable {
       _litsFinalizer.attach(this, _litsPtr.cast<Void>(), detach: this);
       _litsPtr.asTypedList(_litsLen).setAll(0, litsData);
 
-      // ── Validation ──────────────────────────────────────────────────────────
+      // ── Validation et poignée ───────────────────────────────────────────────
+      _handle = calloc<KalLitsHandle>();
+      _handleFinalizer.attach(this, _handle.cast<Void>(), detach: this);
       using((arena) {
-        final headerPtr = arena<KalHeader>();
-
-        // Validation SHA-256 complète.
-        final rc = _b.kalValidateHeader(_kaldPtr, _kaldLen, headerPtr);
-        if (rc != kalEngineOk) throw KalValidationException(rc);
-
-        _checkLits(arena);
-
-        // Appariement : lits[24..56] doit égaler le checksum du .kald.
-        for (int i = 0; i < 32; i++) {
-          if (_litsPtr[24 + i] != headerPtr.ref.checksum[i]) {
-            throw KalBuildIdMismatchException();
-          }
+        final rc = _b.kalOpenPair(
+          _kaldPtr, _kaldLen, _litsPtr, _litsLen,
+          arena<KalHeader>(), _handle,
+        );
+        if (rc == kalErrBuildIdMismatch) {
+          throw const KalBuildIdMismatchException();
         }
+        if (rc != kalEngineOk) throw KalValidationException(rc);
       });
     } catch (_) {
       _freeAll();
@@ -111,19 +109,6 @@ class LiturgicalCalendar implements Finalizable {
     }
 
     _loaded = true;
-  }
-
-  /// Fait valider le `.lits` par l'Engine : une recherche qui ne peut aboutir
-  /// répond « absent » si le fichier est sain, un code d'erreur sinon.
-  void _checkLits(Arena arena) {
-    final rc = _b.kalLitsGetLabel(
-      _litsPtr, _litsLen, 0, 0,
-      arena<Pointer<Uint8>>(), arena<UintPtr>(),
-      nullptr, nullptr,
-    );
-    if (rc != kalEngineOk && rc != kalErrIndexOob) {
-      throw KalValidationException(rc);
-    }
   }
 
   /// Libère les buffers natifs et remet l'instance en état non-chargé.
@@ -134,6 +119,12 @@ class LiturgicalCalendar implements Finalizable {
   /// Remet ensemble l'état logique, les pointeurs et les longueurs.
   void _freeAll() {
     _loaded = false;
+    // La poignée tombe avant le buffer qu'elle désigne.
+    if (_handle != nullptr) {
+      _handleFinalizer.detach(this);
+      calloc.free(_handle);
+      _handle = nullptr;
+    }
     if (_kaldPtr != nullptr) {
       _kaldFinalizer.detach(this);
       calloc.free(_kaldPtr);
@@ -234,7 +225,8 @@ class LiturgicalCalendar implements Finalizable {
   /// natif — le buffer peut être libéré après cet appel sans invalider les
   /// chaînes retournées.
   ///
-  /// Retourne `null` si `(feastId, year)` est absent du corpus `.lits`.
+  /// Retourne `null` si, et seulement si, `(feastId, year)` est absent du
+  /// corpus `.lits`. Lève [KalException] si l'Engine signale une erreur.
   LitsEntryData? getLabel(int feastId, int year) {
     _assertLoaded();
     return using((arena) {
@@ -243,13 +235,14 @@ class LiturgicalCalendar implements Finalizable {
       final outAnnotPtr = arena<Pointer<Uint8>>();
       final outAnnotLen = arena<UintPtr>();
 
-      final rc = _b.kalLitsGetLabel(
-        _litsPtr, _litsLen, feastId, year,
+      final rc = _b.kalLitsGet(
+        _handle, feastId, year,
         outLabelPtr, outLabelLen,
         outAnnotPtr, outAnnotLen,
       );
 
-      if (rc != kalEngineOk) return null;
+      if (rc == kalLitsAbsent) return null;
+      if (rc != kalEngineOk) throw KalException(rc);
 
       // Copie en String Dart — les ptr pointent dans _litsPtr (zero-copy Rust,
       // copie Dart ici via toDartString).

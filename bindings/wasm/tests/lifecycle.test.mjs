@@ -17,7 +17,10 @@ const MODULE = await WebAssembly.compile(readFileSync(WASM_PATH));
 const OK = 0;
 const NOT_READY = -20;
 const MISMATCH = -22;
-const LITS_INVALID = -23;
+const LITS_TOO_SHORT = -30;
+const LITS_MAGIC = -31;
+const LITS_CHECKSUM = -34;
+const LITS_CONTENT = -35;
 const YEAR = 2026;
 
 // ── Fixtures KALD v7 / LITS v2 ───────────────────────────────────────────────
@@ -90,6 +93,14 @@ const corrupted = (buf, at) => {
 	c[at] ^= 0xff;
 	return c;
 };
+
+// Offset de libellé au milieu d'une chaîne, empreinte recalculée.
+function badOffset(lits) {
+	const b = Buffer.from(lits);
+	b.writeUInt32LE(1, 88 + 6);
+	sha256(b.subarray(0, 56), b.subarray(88)).copy(b, 56);
+	return b;
+}
 
 // ── Pilotage ─────────────────────────────────────────────────────────────────
 
@@ -180,9 +191,10 @@ test("après un échec, commit_kald sans nouvelle allocation ne revalide rien", 
 const litsInvalidations = {
 	"alloc_lits réussi": () => assert.notEqual(x.kal_wasm_alloc_lits(A.lits.length), 0),
 	"alloc_lits en échec": () => assert.equal(x.kal_wasm_alloc_lits(TOO_BIG), 0),
-	"commit_lits : .lits corrompu": () => assert.equal(commitLits(corrupted(A.lits, 0)), LITS_INVALID),
+	"commit_lits : .lits corrompu": () => assert.equal(commitLits(corrupted(A.lits, 0)), LITS_MAGIC),
+	"commit_lits : contenu invalide": () => assert.equal(commitLits(badOffset(A.lits)), LITS_CONTENT),
 	"commit_lits : .lits d'un autre .kald": () => assert.equal(commitLits(B.lits), MISMATCH),
-	"commit_lits : .lits tronqué": () => assert.equal(commitLits(A.lits.subarray(0, 8)), LITS_INVALID),
+	"commit_lits : .lits tronqué": () => assert.equal(commitLits(A.lits.subarray(0, 8)), LITS_TOO_SHORT),
 };
 
 for (const [name, invalidate] of Object.entries(litsInvalidations)) {
@@ -199,7 +211,7 @@ for (const [name, invalidate] of Object.entries(litsInvalidations)) {
 test("après un alloc_lits en échec, l'ancien .lits n'est pas réutilisable", () => {
 	loadAndRead(A);
 	assert.equal(x.kal_wasm_alloc_lits(TOO_BIG), 0);
-	assert.equal(x.kal_wasm_commit_lits(), LITS_INVALID);
+	assert.equal(x.kal_wasm_commit_lits(), LITS_TOO_SHORT);
 	assertNotReady();
 });
 
@@ -208,7 +220,9 @@ test("après un alloc_lits en échec, l'ancien .lits n'est pas réutilisable", (
 test("tout octet altéré du .lits est refusé", () => {
 	assert.equal(commitKald(A.kald), OK);
 	for (let at = 0; at < A.lits.length; at++) {
-		assert.equal(commitLits(corrupted(A.lits, at)), LITS_INVALID, `octet ${at}`);
+		const rc = commitLits(corrupted(A.lits, at));
+		assert.ok(rc <= LITS_TOO_SHORT, `octet ${at} : ${rc}`);
+		assertNoLabel();
 	}
 });
 
@@ -225,7 +239,7 @@ test("remplacement du couple : seules les données du nouveau sont lisibles", ()
 	assert.equal(commitKald(B.kald), OK);
 	assertNotReady();
 	assertKaldOutputsCleared();
-	assert.equal(x.kal_wasm_commit_lits(), LITS_INVALID, "le .lits de A est oublié");
+	assert.equal(x.kal_wasm_commit_lits(), LITS_TOO_SHORT, "le .lits de A est oublié");
 	assert.equal(commitLits(A.lits), MISMATCH);
 	assert.equal(commitLits(B.lits), OK);
 	assert.equal(x.kal_wasm_get_label_by_id(A.ids[0], YEAR), 0);
@@ -264,4 +278,18 @@ test("une recherche sans résultat ne laisse pas le libellé précédent", () =>
 	assert.equal(x.kal_wasm_get_label(YEAR, 0), 1);
 	assert.equal(x.kal_wasm_get_label_by_id(999, YEAR), 0);
 	assertNoLabel();
+});
+
+// L'empreinte n'est vérifiée qu'au commit : la modifier ensuite (violation
+// volontaire du contrat) ne change rien aux lectures.
+test("les lectures ne recalculent pas l'empreinte", () => {
+	assert.equal(commitKald(A.kald), OK);
+	const ptr = x.kal_wasm_alloc_lits(A.lits.length);
+	new Uint8Array(x.memory.buffer, ptr, A.lits.length).set(A.lits);
+	assert.equal(x.kal_wasm_commit_lits(), OK);
+	new Uint8Array(x.memory.buffer, ptr, A.lits.length)[56] ^= 0xff;
+	assert.equal(x.kal_wasm_get_label(YEAR, 0), 1);
+	assert.equal(label(), "A-label-11");
+	assert.equal(x.kal_wasm_commit_lits(), LITS_CHECKSUM);
+	assertNotReady();
 });

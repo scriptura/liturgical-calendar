@@ -1,8 +1,10 @@
+import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liturgical_calendar_flutter/liturgical_calendar_flutter.dart';
+import 'package:liturgical_calendar_flutter/src/ffi_structs.dart';
 
 // ══ Générateurs de fixtures ═══════════════════════════════════════════════════
 //
@@ -119,6 +121,20 @@ Uint8List _makeLits(List<int> compatId, [Map<int, String> labels = const {}]) {
   ); // content_sha256
   return buf;
 }
+
+/// Modifie l'offset de libellé de la première entrée et recalcule l'empreinte.
+Uint8List _withLabelOffset(Uint8List lits, int offset) {
+  final bad = Uint8List.fromList(lits);
+  _u32le(bad, 88 + 6, offset);
+  bad.setAll(
+    56,
+    sha256.convert([...bad.sublist(0, 56), ...bad.sublist(88)]).bytes,
+  );
+  return bad;
+}
+
+Matcher _throwsCode(int code) =>
+    throwsA(isA<KalException>().having((e) => e.code, 'code', code));
 
 // ══ Tests ══════════════════════════════════════════════════════════════════════
 
@@ -237,6 +253,51 @@ void main() {
       cal.dispose();
       expect(() => cal.load(validKald, validLits), returnsNormally);
       cal.dispose();
+    });
+  });
+
+  // ── Poignée et codes d'erreur ─────────────────────────────────────────────
+
+  group('LiturgicalCalendar poignée', () {
+    final kald = _makeKald(feastIds: [11]);
+    final lits = _makeLits(_compatId(kald), {11: 'Abc'});
+
+    test('tailles des structures C-ABI', () {
+      expect(sizeOf<KalHeader>(), 96);
+      expect(sizeOf<KalLitsHandle>(), 4 * sizeOf<IntPtr>());
+    });
+
+    test('intégrité .kald, intégrité .lits et appariement restent distincts', () {
+      final cal = LiturgicalCalendar();
+      final badKald = Uint8List.fromList(kald)..[96] ^= 0x01;
+      final badLits = Uint8List.fromList(lits)..[lits.length - 2] ^= 0x01;
+      expect(() => cal.load(badKald, lits), _throwsCode(kalErrChecksum));
+      expect(() => cal.load(kald, badLits), _throwsCode(kalErrLitsChecksum));
+      expect(
+        () => cal.load(kald, _makeLits(List.filled(32, 0xFF))),
+        _throwsCode(kalErrBuildIdMismatch),
+      );
+    });
+
+    test('refuse un offset au milieu d\'une chaîne ou hors pool', () {
+      final cal = LiturgicalCalendar();
+      for (final offset in [1, 4, 1000]) {
+        expect(
+          () => cal.load(kald, _withLabelOffset(lits, offset)),
+          _throwsCode(kalErrLitsContent),
+        );
+      }
+    });
+
+    test('lectures répétées : trouvé ou null, jamais d\'erreur masquée', () {
+      final cal = LiturgicalCalendar()..load(kald, lits);
+      for (var i = 0; i < 3; i++) {
+        expect(cal.getLabel(11, 2024)?.label, 'Abc');
+        expect(cal.getLabel(11, 2025), isNull);
+        expect(cal.getLabel(12, 2024), isNull);
+      }
+      cal.dispose();
+      expect(() => cal.getLabel(11, 2024), throwsStateError);
     });
   });
 

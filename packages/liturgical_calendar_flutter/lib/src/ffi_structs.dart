@@ -61,9 +61,8 @@ final class KalFeastEntry extends Struct {
 
 /// Header `.kald` v7 C-ABI — 96 octets.
 ///
-/// Passé en sortie à `kal_validate_header`. Seuls `epoch`, `range`,
-/// `entryCount` et `checksum` sont lus côté Dart ; les autres
-/// champs sont réservés à l'Engine Rust.
+/// Passé en sortie à `kal_open_pair`. Aucun champ n'est interprété côté Dart :
+/// l'appariement `.kald` / `.lits` relève de l'Engine.
 final class KalHeader extends Struct {
   /// `b"KALD"`
   @Array(4)
@@ -124,4 +123,24 @@ final class KalHeader extends Struct {
   /// SHA-256 du fichier hors ce champ ; `compat_id` des `.lits` associés.
   @Array(32)
   external Array<Uint8> checksum;
+}
+
+/// Poignée sur un `.lits` validé — 4 mots machine, contenu opaque pour Dart.
+///
+/// Écrite par `kal_open_pair`, lue par `kal_lits_get`. Elle désigne le buffer
+/// `.lits` natif et meurt avec lui.
+final class KalLitsHandle extends Struct {
+  // ignore: unused_field
+  external Pointer<Uint8> _entries;
+
+  @UintPtr()
+  // ignore: unused_field
+  external int _entryCount;
+
+  // ignore: unused_field
+  external Pointer<Uint8> _pool;
+
+  @UintPtr()
+  // ignore: unused_field
+  external int _poolLen;
 }

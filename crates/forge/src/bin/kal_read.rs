@@ -398,15 +398,22 @@ fn select<'a>(source: &'a Source, view: View) -> Result<Selection<'a>, Failure> 
 struct Loaded {
     kald: Vec<u8>,
     header: Header,
-    lits: Option<Vec<u8>>,
+    lits: Option<LitsFile>,
+}
+
+/// `.lits` lu, pas encore validé : voir [`Loaded::provider`].
+struct LitsFile {
+    path: PathBuf,
+    bytes: Vec<u8>,
+    /// Langue demandée par convention de nommage.
+    lang: Option<String>,
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, Failure> {
     std::fs::read(path).map_err(|e| Failure::Runtime(format!("lecture {} : {e}", path.display())))
 }
 
-/// Charge et contrôle les artefacts : SHA-256 du `.kald`, structure et
-/// empreinte et `compat_id` du `.lits`, avant toute lecture d'emplacement.
+/// Lit les artefacts et valide le `.kald`, SHA-256 compris.
 fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
     let (kald_path, lits_path, expected_lang) = match selection {
         Selection::Explicit { kald, lits } => {
@@ -455,27 +462,11 @@ fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
 
     let lits = match lits_path {
         None => None,
-        Some(path) => {
-            let bytes = read(&path)?;
-            let fail = |msg: String| Failure::Runtime(format!("{} : {msg}", path.display()));
-            let found = artifacts::validate_lits(&bytes).map_err(fail)?;
-            let expected = artifacts::compat_id_of(&header);
-            if found != expected {
-                return Err(fail(format!(
-                    "compat_id mismatch — .kald={} .lits={}",
-                    artifacts::format_compat_id(expected),
-                    artifacts::format_compat_id(found)
-                )));
-            }
-            if let Some(lang) = expected_lang
-                && artifacts::lits_header_locale(&bytes) != Some(lang)
-            {
-                return Err(fail(format!(
-                    "la langue déclarée par le fichier n'est pas « {lang} »"
-                )));
-            }
-            Some(bytes)
-        }
+        Some(path) => Some(LitsFile {
+            bytes: read(&path)?,
+            path,
+            lang: expected_lang.map(str::to_owned),
+        }),
     };
 
     Ok(Loaded { kald, header, lits })
@@ -495,12 +486,32 @@ impl Loaded {
         }
     }
 
+    /// Valide entièrement le `.lits`, puis son `compat_id` et sa langue. À
+    /// appeler une fois, avant toute lecture d'emplacement.
     fn provider(&self) -> Result<Option<LitsProvider<'_>>, Failure> {
-        self.lits
-            .as_deref()
-            .map(LitsProvider::new)
-            .transpose()
-            .map_err(|e| Failure::Runtime(format!("fichier .lits invalide ({e:?})")))
+        let Some(file) = &self.lits else {
+            return Ok(None);
+        };
+        let fail = |msg: String| Failure::Runtime(format!("{} : {msg}", file.path.display()));
+        let provider = LitsProvider::new(&file.bytes)
+            .map_err(|e| fail(format!("fichier .lits invalide ({e:?})")))?;
+        if !provider.matches(&self.header) {
+            let mut found = [0u8; 32];
+            found.copy_from_slice(provider.compat_id());
+            return Err(fail(format!(
+                "compat_id mismatch — .kald={} .lits={}",
+                artifacts::format_compat_id(artifacts::compat_id_of(&self.header)),
+                artifacts::format_compat_id(found)
+            )));
+        }
+        if let Some(lang) = &file.lang
+            && artifacts::lits_header_locale(&file.bytes) != Some(lang.as_str())
+        {
+            return Err(fail(format!(
+                "la langue déclarée par le fichier n'est pas « {lang} »"
+            )));
+        }
+        Ok(Some(provider))
     }
 }
 
@@ -598,8 +609,13 @@ fn label<'a>(
     provider: Option<&LitsProvider<'a>>,
     celebration: &Celebration,
     year: u16,
-) -> Option<LitsEntry<'a>> {
-    provider?.get(celebration.feast.feast_id, year)
+) -> Result<Option<LitsEntry<'a>>, Failure> {
+    let Some(provider) = provider else {
+        return Ok(None);
+    };
+    provider
+        .get(celebration.feast.feast_id, year)
+        .map_err(|e| Failure::Runtime(format!("lecture du .lits ({e:?})")))
 }
 
 /// Libellé exigé par les formats destinés aux scripts.
@@ -608,7 +624,7 @@ fn required_label<'a>(
     celebration: &Celebration,
     year: u16,
 ) -> Result<Option<LitsEntry<'a>>, Failure> {
-    let entry = label(provider, celebration, year);
+    let entry = label(provider, celebration, year)?;
     if provider.is_some() && entry.is_none() {
         return Err(Failure::Runtime(format!(
             "libellé absent du .lits pour {:#06x} en {year}",
@@ -685,8 +701,8 @@ fn run_day(args: &DayArgs) -> Result<String, Failure> {
     };
     let selection = select(&args.source, args.view)?;
     let loaded = load(&selection)?;
-    loaded.check_year(year)?;
     let provider = loaded.provider()?;
+    loaded.check_year(year)?;
 
     let mut celebrations = Vec::new();
     let entry = read_slot(&loaded.kald, year, doy, &mut celebrations)?;
@@ -737,7 +753,7 @@ fn run_day(args: &DayArgs) -> Result<String, Failure> {
         };
         let _ = writeln!(out, "\n{role}");
         if provider.is_some() {
-            match label(provider.as_ref(), c, year) {
+            match label(provider.as_ref(), c, year)? {
                 Some(text) => {
                     let _ = writeln!(out, "  libellé    : {}", text.label);
                     if let Some(annotation) = text.annotation {
@@ -819,10 +835,10 @@ fn run_list(args: &ListArgs) -> Result<String, Failure> {
     }
     let selection = select(&args.source, args.view)?;
     let loaded = load(&selection)?;
+    let provider = loaded.provider()?;
     // Les deux bornes sont contrôlées avant toute sortie : aucune troncature.
     loaded.check_year(from.year)?;
     loaded.check_year(to.year)?;
-    let provider = loaded.provider()?;
 
     let mut out = String::new();
     if args.view.format == Format::Tsv {
@@ -850,7 +866,7 @@ fn run_list(args: &ListArgs) -> Result<String, Failure> {
                 continue;
             }
             for c in celebrations.iter().filter(|c| keep(args.view.role, c)) {
-                let text = match (&provider, label(provider.as_ref(), c, year)) {
+                let text = match (&provider, label(provider.as_ref(), c, year)?) {
                     (_, Some(text)) => text.label.to_owned(),
                     (Some(_), None) => "(libellé absent)".to_owned(),
                     (None, None) => format!("[{:#06x}]", c.feast.feast_id),

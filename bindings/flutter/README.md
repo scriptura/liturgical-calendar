@@ -2,17 +2,14 @@
 
 Flutter FFI bindings for the [liturgical-calendar-core] engine.
 
-Exposes a single additional C-ABI function — `kal_lits_get_label` — for
-resolving a `(feast_id, year)` pair to a label and optional annotation from
-a `.lits` buffer. All six Core functions (`kal_validate_header`,
+The crate adds no function of its own: the shared library exports the Core
+C-ABI (`kal_open_pair`, `kal_lits_get`, `kal_validate_header`,
 `kal_validate_header_fast`, `kal_read_entry`, `kal_read_feast`,
-`kal_read_secondary`, `kal_scan_flags`) are re-exported from the compiled
-shared library at no overhead, as they carry `#[no_mangle]` in the statically
-linked `rlib`.
+`kal_read_secondary`, `kal_scan_flags`), whose symbols carry `#[no_mangle]` in
+the statically linked `rlib`.
 
-**`no_std` / `no_alloc`** — the crate performs zero heap allocation.
-All output pointers point directly into caller-owned buffers (zero-copy on
-the Rust side).
+**Zero-copy** — the Core performs no heap allocation; label pointers point
+directly into the caller-owned `.lits` buffer.
 
 ## Architecture
 
@@ -26,38 +23,34 @@ liturgical-calendar-core  (no_std, no_alloc)
                         └── Dart FFI  (packages/liturgical_calendar_flutter)
 ```
 
-The Dart layer owns all buffers. Rust holds no state between calls.
+The Dart layer owns all buffers and the handle. Rust holds no global state.
 
 ## C-ABI surface
 
-### Added by this crate
-
 ```c
-// Resolves (feast_id, year) → (label, annotation) from a .lits buffer.
-//
-// Output pointers point into lits_bytes — zero-copy.
-// out_annotation_ptr / out_annotation_len may be NULL (ignored if so).
-// If non-NULL and annotation is absent: *out_annotation_ptr = NULL, *out_annotation_len = 0.
-//
-// Return codes:
-//   0   KAL_ENGINE_OK
-//  -1   KAL_ERR_NULL_PTR      lits_bytes, out_label_ptr or out_label_len is NULL
-//  -2   KAL_ERR_BUF_TOO_SMALL buffer < 32 bytes
-//  -3   KAL_ERR_MAGIC         magic != b"LITS"
-//  -4   KAL_ERR_VERSION       version != 1
-//  -6   KAL_ERR_FILE_SIZE     incoherent .lits layout
-//  -7   KAL_ERR_INDEX_OOB     (feast_id, year) absent from corpus
-int32_t kal_lits_get_label(
-    const uint8_t *lits_bytes, size_t lits_len,
-    uint16_t feast_id, uint16_t year,
+// Fully validates both buffers and their pairing (compat_id), then opens a
+// handle on the .lits. out_header may be NULL. On error the handle is closed.
+int32_t kal_open_pair(
+    const uint8_t *kald, size_t kald_len,
+    const uint8_t *lits, size_t lits_len,
+    KalHeader *out_header, KalLitsHandle *out_handle   // 4 machine words
+);
+
+// 0 found, 1 absent, < 0 error. No hashing. Output pointers point into the
+// .lits buffer; out_annotation_* may be NULL.
+int32_t kal_lits_get(
+    const KalLitsHandle *handle, uint16_t feast_id, uint16_t year,
     const uint8_t **out_label_ptr, size_t *out_label_len,
     const uint8_t **out_annotation_ptr, size_t *out_annotation_len
 );
 ```
 
-### Re-exported from Core
+The `.lits` buffer must stay alive and unmodified as long as the handle is
+read; the handle dies with it.
 
-See [liturgical-calendar-core] for full documentation.
+Error codes: `-1` to `-11` concern the call or the `.kald`, `-22` a `compat_id`
+mismatch, `-30` to `-35` the `.lits` (size, magic, version, layout, checksum,
+content).
 
 ```c
 int32_t kal_validate_header(const uint8_t*, size_t, KalHeader*);
@@ -122,9 +115,7 @@ cal.dispose();
 
 ## Format compatibility
 
-Requires `.kald` v6 and `.lits` v1, produced by [liturgical-calendar-forge].
-The `build_id` coherence check (first 8 bytes of the SHA-256 checksum vs.
-`lits[12..20]`) is enforced by the Dart layer at load time.
+Requires `.kald` v7 and `.lits` v2, produced by [liturgical-calendar-forge].
 
 ## License
 

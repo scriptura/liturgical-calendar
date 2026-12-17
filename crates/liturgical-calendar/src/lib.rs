@@ -70,7 +70,8 @@
 //!     let mut feast = FeastEntry::zeroed();
 //!     unsafe { kal_read_feast(kald.as_ptr(), kald.len(), entry.primary_index, &mut feast) };
 //!
-//!     if let Some(lits_entry) = provider.get(feast.feast_id, 2025) {
+//!     // Ok(None) : absence réelle ; Err : anomalie de lecture.
+//!     if let Some(lits_entry) = provider.get(feast.feast_id, 2025).unwrap() {
 //!         println!("{}", lits_entry.label);
 //!     }
 //! }

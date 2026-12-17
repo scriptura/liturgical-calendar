@@ -5,17 +5,6 @@ import 'ffi_structs.dart';
 
 // ── Signatures natives (NativeType) ──────────────────────────────────────────
 
-typedef _ValidateHeaderNative = Int32 Function(
-  Pointer<Uint8> buf,
-  UintPtr len,
-  Pointer<KalHeader> outHeader,
-);
-typedef _ValidateHeaderDart = int Function(
-  Pointer<Uint8> buf,
-  int len,
-  Pointer<KalHeader> outHeader,
-);
-
 typedef _ReadEntryNative = Int32 Function(
   Pointer<Uint8> buf,
   UintPtr len,
@@ -84,9 +73,25 @@ typedef _ScanFlagsDart = int Function(
   Pointer<Uint32> outCount,
 );
 
-typedef _LitsGetLabelNative = Int32 Function(
-  Pointer<Uint8> litsBytes,
+typedef _OpenPairNative = Int32 Function(
+  Pointer<Uint8> kald,
+  UintPtr kaldLen,
+  Pointer<Uint8> lits,
   UintPtr litsLen,
+  Pointer<KalHeader> outHeader,
+  Pointer<KalLitsHandle> outHandle,
+);
+typedef _OpenPairDart = int Function(
+  Pointer<Uint8> kald,
+  int kaldLen,
+  Pointer<Uint8> lits,
+  int litsLen,
+  Pointer<KalHeader> outHeader,
+  Pointer<KalLitsHandle> outHandle,
+);
+
+typedef _LitsGetNative = Int32 Function(
+  Pointer<KalLitsHandle> handle,
   Uint16 feastId,
   Uint16 year,
   Pointer<Pointer<Uint8>> outLabelPtr,
@@ -94,9 +99,8 @@ typedef _LitsGetLabelNative = Int32 Function(
   Pointer<Pointer<Uint8>> outAnnotationPtr,
   Pointer<UintPtr> outAnnotationLen,
 );
-typedef _LitsGetLabelDart = int Function(
-  Pointer<Uint8> litsBytes,
-  int litsLen,
+typedef _LitsGetDart = int Function(
+  Pointer<KalLitsHandle> handle,
   int feastId,
   int year,
   Pointer<Pointer<Uint8>> outLabelPtr,
@@ -134,11 +138,7 @@ DynamicLibrary _openLib() {
 /// une [DynamicLibrary] préchargée depuis le système de fichiers de test.
 class KalBindings {
   KalBindings._init(DynamicLibrary lib)
-      : kalValidateHeader = lib.lookupFunction<
-            _ValidateHeaderNative, _ValidateHeaderDart>(
-          'kal_validate_header',
-        ),
-        kalReadEntry = lib.lookupFunction<_ReadEntryNative, _ReadEntryDart>(
+      : kalReadEntry = lib.lookupFunction<_ReadEntryNative, _ReadEntryDart>(
           'kal_read_entry',
         ),
         kalReadFeast = lib.lookupFunction<_ReadFeastNative, _ReadFeastDart>(
@@ -152,9 +152,11 @@ class KalBindings {
             lib.lookupFunction<_ScanFlagsNative, _ScanFlagsDart>(
           'kal_scan_flags',
         ),
-        kalLitsGetLabel =
-            lib.lookupFunction<_LitsGetLabelNative, _LitsGetLabelDart>(
-          'kal_lits_get_label',
+        kalOpenPair = lib.lookupFunction<_OpenPairNative, _OpenPairDart>(
+          'kal_open_pair',
+        ),
+        kalLitsGet = lib.lookupFunction<_LitsGetNative, _LitsGetDart>(
+          'kal_lits_get',
         );
 
   /// Instance singleton — bibliothèque résolue depuis le chemin système.
@@ -163,10 +165,10 @@ class KalBindings {
   /// Constructeur pour les tests : inject une [DynamicLibrary] arbitraire.
   factory KalBindings.fromLib(DynamicLibrary lib) => KalBindings._init(lib);
 
-  final _ValidateHeaderDart  kalValidateHeader;
   final _ReadEntryDart       kalReadEntry;
   final _ReadFeastDart       kalReadFeast;
   final _ReadSecondaryDart   kalReadSecondary;
   final _ScanFlagsDart       kalScanFlags;
-  final _LitsGetLabelDart    kalLitsGetLabel;
+  final _OpenPairDart        kalOpenPair;
+  final _LitsGetDart         kalLitsGet;
 }

@@ -3,9 +3,12 @@
 use core::ptr::{addr_of, addr_of_mut};
 
 use liturgical_calendar_core::{
-    ffi::{KAL_ENGINE_OK, kal_read_entry, kal_read_feast, kal_read_secondary, kal_validate_header},
+    ffi::{
+        KAL_ENGINE_OK, KAL_ERR_COMPAT_MISMATCH, KAL_LITS_ABSENT, kal_lits_get, kal_read_entry,
+        kal_read_feast, kal_read_secondary, kal_validate_header,
+    },
     header::{CHECKSUM_OFFSET, HEADER_LEN},
-    lits_provider::LitsProvider,
+    lits_provider::{KalLitsHandle, LitsProvider},
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -34,6 +37,8 @@ static mut SECONDARY_BUF: [u16; SECONDARY_CAP] = [0u16; SECONDARY_CAP];
 static mut KALD_LEN: u32 = 0;
 static mut LITS_LEN: u32 = 0;
 static mut BRIDGE_STATE: u8 = 0; // 0=Uninit 1=KaldLoaded 2=Ready
+/// Ouverte si et seulement si l'état est `Ready`.
+static mut LITS_HANDLE: KalLitsHandle = KalLitsHandle::CLOSED;
 
 // ── Out-statics label + annotation ────────────────────────────────────────────
 
@@ -46,8 +51,7 @@ static mut ANNOTATION_LEN: u32 = 0;
 
 pub const KAL_ERR_NOT_READY: i32 = -20;
 pub const KAL_ERR_BUF_OVERFLOW: i32 = -21;
-pub const KAL_ERR_BUILD_ID_MISMATCH: i32 = -22;
-pub const KAL_ERR_LITS_INVALID: i32 = -23;
+// -22 et -30..-35 : codes `.lits` et appariement du Core.
 
 // ── Cycle de vie ──────────────────────────────────────────────────────────────
 //
@@ -67,6 +71,7 @@ unsafe fn reset_label() {
 /// Abandonne le `.lits` : l'état devient au plus `KaldLoaded`.
 unsafe fn invalidate_lits() {
     unsafe {
+        *addr_of_mut!(LITS_HANDLE) = KalLitsHandle::CLOSED;
         if *addr_of!(BRIDGE_STATE) == 2 {
             *addr_of_mut!(BRIDGE_STATE) = 1;
         }
@@ -78,6 +83,7 @@ unsafe fn invalidate_lits() {
 unsafe fn invalidate_all() {
     unsafe {
         *addr_of_mut!(BRIDGE_STATE) = 0;
+        *addr_of_mut!(LITS_HANDLE) = KalLitsHandle::CLOSED;
         reset_label();
         *addr_of_mut!(ENTRY_BUF) = [0; 8];
         *addr_of_mut!(FEAST_BUF) = [0; 4];
@@ -87,37 +93,32 @@ unsafe fn invalidate_all() {
 
 // ── Helper interne ────────────────────────────────────────────────────────────
 
+/// Lecture par la poignée : aucune revalidation du `.lits`.
 unsafe fn resolve_by_id(feast_id: u16, year: u16) -> i32 {
-    let lits_slice: &'static [u8] = unsafe {
-        core::slice::from_raw_parts(
-            addr_of!(LITS_BUF) as *const u8,
-            *addr_of!(LITS_LEN) as usize,
-        )
-    };
-    let provider = match LitsProvider::new(lits_slice) {
-        Ok(p) => p,
-        Err(_) => return KAL_ERR_LITS_INVALID,
-    };
+    let mut label: *const u8 = core::ptr::null();
+    let mut label_len = 0usize;
+    let mut annotation: *const u8 = core::ptr::null();
+    let mut annotation_len = 0usize;
     unsafe {
-        match provider.get(feast_id, year) {
-            Some(entry) => {
-                let lb = entry.label.as_bytes();
-                *addr_of_mut!(LABEL_PTR) = lb.as_ptr() as u32;
-                *addr_of_mut!(LABEL_LEN) = lb.len() as u32;
-                match entry.annotation {
-                    Some(ann) => {
-                        let ab = ann.as_bytes();
-                        *addr_of_mut!(ANNOTATION_PTR) = ab.as_ptr() as u32;
-                        *addr_of_mut!(ANNOTATION_LEN) = ab.len() as u32;
-                    }
-                    None => {
-                        *addr_of_mut!(ANNOTATION_PTR) = 0;
-                        *addr_of_mut!(ANNOTATION_LEN) = 0;
-                    }
-                }
+        // La poignée désigne `LITS_BUF`, immuable tant que l'état est `Ready`.
+        match kal_lits_get(
+            addr_of!(LITS_HANDLE),
+            feast_id,
+            year,
+            &mut label,
+            &mut label_len,
+            &mut annotation,
+            &mut annotation_len,
+        ) {
+            KAL_ENGINE_OK => {
+                *addr_of_mut!(LABEL_PTR) = label as u32;
+                *addr_of_mut!(LABEL_LEN) = label_len as u32;
+                *addr_of_mut!(ANNOTATION_PTR) = annotation as u32;
+                *addr_of_mut!(ANNOTATION_LEN) = annotation_len as u32;
                 1
             }
-            None => 0,
+            KAL_LITS_ABSENT => 0,
+            error => error,
         }
     }
 }
@@ -185,7 +186,7 @@ pub extern "C" fn kal_wasm_commit_kald() -> i32 {
     }
 }
 
-/// Valide le `.lits` (empreinte comprise) et son appariement avec le `.kald`.
+/// Valide entièrement le `.lits` et son appariement avec le `.kald`.
 /// Passe l'état à `Ready` si OK. En cas d'échec, seul un `.kald` déjà validé
 /// est conservé.
 #[unsafe(no_mangle)]
@@ -202,7 +203,8 @@ pub extern "C" fn kal_wasm_commit_lits() -> i32 {
     }
 }
 
-/// Contrôles du tampon `.lits` contre le `.kald` validé. Ne modifie pas l'état.
+/// Contrôles du tampon `.lits` contre le `.kald` validé. N'ouvre la poignée
+/// qu'en cas de succès.
 unsafe fn check_lits() -> i32 {
     unsafe {
         if *addr_of!(BRIDGE_STATE) < 1 {
@@ -214,7 +216,7 @@ unsafe fn check_lits() -> i32 {
         );
         let provider = match LitsProvider::new(lits_slice) {
             Ok(p) => p,
-            Err(_) => return KAL_ERR_LITS_INVALID,
+            Err(e) => return e.code(),
         };
 
         // Le `.kald` est déjà validé : comparer son checksum, sans le rehacher.
@@ -223,8 +225,9 @@ unsafe fn check_lits() -> i32 {
             HEADER_LEN - CHECKSUM_OFFSET,
         );
         if provider.compat_id() != kald_checksum {
-            return KAL_ERR_BUILD_ID_MISMATCH;
+            return KAL_ERR_COMPAT_MISMATCH;
         }
+        *addr_of_mut!(LITS_HANDLE) = provider.handle();
         KAL_ENGINE_OK
     }
 }

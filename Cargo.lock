@@ -288,7 +288,6 @@ name = "liturgical-calendar-flutter"
 version = "0.5.2"
 dependencies = [
  "liturgical-calendar-core",
- "sha2",
 ]
 
 [[package]]

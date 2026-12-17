@@ -189,8 +189,9 @@ uint32_t kal_wasm_alloc_lits(uint32_t len);
 // Retourne 0 (OK) ou un code d'erreur Core négatif.
 int32_t kal_wasm_commit_kald(void);
 
-// Valide le .lits v2 (empreinte comprise), puis vérifie que son compat_id
-// égale le checksum du .kald.
+// Valide entièrement le .lits v2, puis vérifie que son compat_id égale le
+// checksum du .kald. Les lectures de libellés ne revalident rien ensuite :
+// ne pas écrire dans le buffer sans repasser par kal_wasm_alloc_lits.
 // Retourne 0 (OK) ou un code d'erreur négatif.
 int32_t kal_wasm_commit_lits(void);
 ```
@@ -351,8 +352,13 @@ uint32_t kal_wasm_annotation_len(void);
 |  -10 | `KAL_ERR_SCHEMA`            | Core    | Discriminant de layout incompatible (dérive de schéma) |
 |  -20 | `KAL_ERR_NOT_READY`         | Bridge  | Bridge non dans l'état requis                          |
 |  -21 | `KAL_ERR_BUF_OVERFLOW`      | Bridge  | Taille demandée > capacité statique                    |
-|  -22 | `KAL_ERR_BUILD_ID_MISMATCH` | Bridge  | `.kald` et `.lits` incompatibles (`compat_id`)         |
-|  -23 | `KAL_ERR_LITS_INVALID`      | Bridge  | Fichier `.lits` invalide ou corrompu                   |
+|  -22 | `KAL_ERR_COMPAT_MISMATCH`   | Core    | `.kald` et `.lits` incompatibles (`compat_id`)         |
+|  -30 | `KAL_ERR_LITS_BUF_TOO_SMALL` | Core    | `.lits` trop court                                     |
+|  -31 | `KAL_ERR_LITS_MAGIC`        | Core    | Magic `.lits` invalide                                 |
+|  -32 | `KAL_ERR_LITS_VERSION`      | Core    | Version `.lits` non supportée                          |
+|  -33 | `KAL_ERR_LITS_LAYOUT`       | Core    | Longueur, octets réservés ou locale incohérents        |
+|  -34 | `KAL_ERR_LITS_CHECKSUM`     | Core    | `content_sha256` incorrect                             |
+|  -35 | `KAL_ERR_LITS_CONTENT`      | Core    | Entry Table ou String Pool invalide                    |
 
 ---
 
