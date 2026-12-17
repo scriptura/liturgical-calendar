@@ -1,4 +1,4 @@
-<img src=".github/assets/banner.svg" alt="Le Livre de Kells, folio 291v" width="1500" height="700" style="width: 100%">
+<img src="./.github/assets/banner.svg" alt="Le Livre de Kells, folio 291v" width="1500" height="700" style="width: 100%">
 
 # Liturgical Calendar
 
@@ -153,10 +153,10 @@ rc = kal_read_feast(kald_data, kald_len, entry.primary_index, &feast);
 
 ## Documentation
 
-- [`docs/guides/getting-started.md`](docs/guides/getting-started.md) — prise en main de la ligne de commande.
-- [`docs/contracts/liturgical-scheme.md`](docs/contracts/liturgical-scheme.md) — contrat de données YAML de la Forge (composition, célébrations, i18n).
-- [`docs/architecture`](docs/architecture/README.md) — index architectural et décisions en vigueur (ADR).
-- [`docs/specifications`](docs/specifications) — spécifications et notes de conception.
+- [`docs/guides/getting-started.md`](./docs/guides/getting-started.md) — prise en main de la ligne de commande.
+- [`docs/contracts/liturgical-scheme.md`](./docs/contracts/liturgical-scheme.md) — contrat de données YAML de la Forge (composition, célébrations, i18n).
+- [`docs/architecture`](./docs/architecture/README.md) — index architectural et décisions en vigueur (ADR).
+- [`docs/specifications`](./docs/specifications) — spécifications et notes de conception.
 
 Pour la syntaxe exacte de la ligne de commande, `kal-forge --help` et `kal-read --help` font foi.
 
