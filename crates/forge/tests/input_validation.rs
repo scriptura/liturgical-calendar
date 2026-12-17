@@ -71,6 +71,7 @@ fn compile(base: &Path) -> (Result<(), String>, BTreeMap<String, Vec<u8>>) {
     // tout de même appelée pour prouver qu'elle n'écrit rien.
     let result = compile_effective_with_i18n(
         &rite,
+        "romanus",
         &target,
         &ids.unwrap_or_default(),
         &out.join("t.kald"),

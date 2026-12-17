@@ -70,7 +70,7 @@ fn build(name: &str) -> (Vec<u8>, std::collections::BTreeMap<String, u16>) {
     let ids = table.ids_for(&registry).expect("FeastID de generale");
 
     let kald_path = work.join("generale.kald");
-    compile_effective_with_i18n(&rite_root, &target, &ids, &kald_path, 0, &work)
+    compile_effective_with_i18n(&rite_root, "romanus", &target, &ids, &kald_path, 0, &work)
         .expect("compilation effective de generale");
     (fs::read(&kald_path).unwrap(), ids)
 }
@@ -148,14 +148,14 @@ fn full_range_padding_entries_correct() {
 // 3. Déterminisme SHA-256 — deux builds doivent produire un hash identique
 // ---------------------------------------------------------------------------
 
-/// En v5, le checksum SHA-256 est aux octets [36..68] du header.
+/// En v7, le checksum SHA-256 est aux octets [64..96] du header.
 #[test]
 fn full_range_deterministic() {
     let (kald1, kald2) = kalds();
     assert_eq!(
-        &kald1[36..68],
-        &kald2[36..68],
-        "SHA-256 (octets 36–67) doit être identique entre deux builds successifs"
+        &kald1[64..96],
+        &kald2[64..96],
+        "SHA-256 (octets 64–95) doit être identique entre deux builds successifs"
     );
 }
 

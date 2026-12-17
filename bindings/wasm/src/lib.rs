@@ -4,6 +4,7 @@ use core::ptr::{addr_of, addr_of_mut};
 
 use liturgical_calendar_core::{
     ffi::{KAL_ENGINE_OK, kal_read_entry, kal_read_feast, kal_read_secondary, kal_validate_header},
+    header::{CHECKSUM_OFFSET, HEADER_LEN},
     lits_provider::LitsProvider,
 };
 
@@ -14,7 +15,7 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 }
 
 // ── Capacités ─────────────────────────────────────────────────────────────────
-// .kald v6 : 80 octets header + Registry + Timeline + Pool.
+// .kald v7 : 96 octets header + Registry + Timeline + Pool.
 // 431 ans × 366 slots × 8 octets ≈ 1.26 MB Timeline.
 // Registry : ~4000 fêtes × 4 octets ≈ 16 KB.
 
@@ -162,7 +163,7 @@ pub extern "C" fn kal_wasm_alloc_lits(len: u32) -> u32 {
 // Phase 2 — commit
 // ═════════════════════════════════════════════════════════════════════════════
 
-/// Valide le header `.kald` v6 (magic, version, taille, discriminant, SHA-256).
+/// Valide le header `.kald` v7 (magic, version, taille, discriminant, SHA-256).
 /// Passe l'état à `KaldLoaded` si OK : le `.lits` doit être (re)commité.
 /// En cas d'échec, tout l'état est invalidé.
 #[unsafe(no_mangle)]
@@ -184,7 +185,7 @@ pub extern "C" fn kal_wasm_commit_kald() -> i32 {
     }
 }
 
-/// Vérifie le `build_id` et valide le header `.lits`.
+/// Valide le `.lits` (empreinte comprise) et son appariement avec le `.kald`.
 /// Passe l'état à `Ready` si OK. En cas d'échec, seul un `.kald` déjà validé
 /// est conservé.
 #[unsafe(no_mangle)]
@@ -207,26 +208,24 @@ unsafe fn check_lits() -> i32 {
         if *addr_of!(BRIDGE_STATE) < 1 {
             return KAL_ERR_NOT_READY;
         }
-        if *addr_of!(LITS_LEN) < 20 {
-            return KAL_ERR_LITS_INVALID;
-        }
-
-        let kald_cs_ptr = (addr_of!(KALD_BUF) as *const u8).add(36);
-        let lits_bi_ptr = (addr_of!(LITS_BUF) as *const u8).add(12);
-        if core::slice::from_raw_parts(kald_cs_ptr, 8)
-            != core::slice::from_raw_parts(lits_bi_ptr, 8)
-        {
-            return KAL_ERR_BUILD_ID_MISMATCH;
-        }
-
         let lits_slice = core::slice::from_raw_parts(
             addr_of!(LITS_BUF) as *const u8,
             *addr_of!(LITS_LEN) as usize,
         );
-        match LitsProvider::new(lits_slice) {
-            Ok(_) => KAL_ENGINE_OK,
-            Err(_) => KAL_ERR_LITS_INVALID,
+        let provider = match LitsProvider::new(lits_slice) {
+            Ok(p) => p,
+            Err(_) => return KAL_ERR_LITS_INVALID,
+        };
+
+        // Le `.kald` est déjà validé : comparer son checksum, sans le rehacher.
+        let kald_checksum = core::slice::from_raw_parts(
+            (addr_of!(KALD_BUF) as *const u8).add(CHECKSUM_OFFSET),
+            HEADER_LEN - CHECKSUM_OFFSET,
+        );
+        if provider.compat_id() != kald_checksum {
+            return KAL_ERR_BUILD_ID_MISMATCH;
         }
+        KAL_ENGINE_OK
     }
 }
 

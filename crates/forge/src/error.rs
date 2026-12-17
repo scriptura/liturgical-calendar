@@ -311,12 +311,12 @@ pub enum ForgeError {
 
     // ── Variants artefacts ─────────────────────────────────────────────────
     /// Le `.lits` existant a été produit depuis un `.kald` différent.
-    ArtifactBuildIdMismatch {
+    ArtifactCompatIdMismatch {
         lits_path: std::path::PathBuf,
-        lits_build_id: [u8; 8],
-        kald_build_id: [u8; 8],
+        lits_compat_id: [u8; 32],
+        kald_compat_id: [u8; 32],
     },
-    /// Le `.kald` sur disque n'a pas pu être relu pour vérification du build ID.
+    /// Un artefact écrit n'a pas pu être relu ou revalidé.
     ArtifactVerificationFailed {
         kald_path: std::path::PathBuf,
         reason: String,
@@ -366,6 +366,14 @@ pub enum ForgeError {
         year: u16,
         doy: u16,
         field: &'static str,
+    },
+    /// Nom de rite hors grammaire ou de plus de 16 octets : jamais tronqué.
+    InvalidRite {
+        rite: String,
+    },
+    /// Une section dépasse la capacité d'un champ de taille du format.
+    ArtifactTooLarge {
+        section: &'static str,
     },
     /// Validation post-écriture `kal_validate_header` échouée.
     KaldValidationFailed {

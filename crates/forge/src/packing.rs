@@ -1,4 +1,4 @@
-//! Étape 6 — Binary Packing : sérialisation `.kald` v6.
+//! Étape 6 — Binary Packing : sérialisation `.kald` v7.
 //!
 //! `build_kald` et `write_kald` prennent les données PRÉ-CALCULÉES par `forge/lib.rs` :
 //!   - `all_entries`    : 431 × [TimelineEntry; 366] — après vespers_lookahead_pass
@@ -9,8 +9,8 @@
 //!
 //! Invariants :
 //!   - Endianness LE canonique.
-//!   - SHA-256 sur [Registry ∥ Timeline ∥ Pool] — header exclu.
-//!   - `registry_offset = 80`, `pool_offset = 80 + registry_count×4 + entry_count×8`.
+//!   - SHA-256 sur [header[0..64] ∥ Registry ∥ Timeline ∥ Pool].
+//!   - `registry_offset = 96`, `pool_offset = 96 + registry_count×4 + entry_count×8`.
 //!   - Validation post-écriture via `kal_validate_header`.
 
 use std::{
@@ -20,6 +20,7 @@ use std::{
 
 use liturgical_calendar_core::{
     entry::{KALD_FORMAT_VERSION, LAYOUT_DISCRIMINANT, TimelineEntry},
+    header::{CHECKSUM_OFFSET, HEADER_LEN, RITE_LEN},
     kal_validate_header,
 };
 use sha2::{Digest, Sha256};
@@ -38,7 +39,7 @@ const ENTRY_COUNT: u32 = YEAR_COUNT * SLOTS_PER_YEAR; // 157 746
 
 // ─── build_kald ───────────────────────────────────────────────────────────────
 
-/// Sérialise le corpus en buffer binaire `.kald` v6 — sans I/O.
+/// Sérialise le corpus en buffer binaire `.kald` v7 — sans I/O.
 ///
 /// Paramètres pré-calculés par `forge/lib.rs` :
 /// - `all_entries`    : 431 tableaux `[TimelineEntry; 366]`, index 0 = année 1969.
@@ -47,13 +48,14 @@ const ENTRY_COUNT: u32 = YEAR_COUNT * SLOTS_PER_YEAR; // 157 746
 /// - `pool`           : PoolBuilder rempli par `generate_year`.
 ///
 /// Retourne `(checksum, full_bytes)` :
-///   `checksum`   : SHA-256([Registry ∥ Timeline ∥ Pool]).
+///   `checksum`   : SHA-256(header[0..64] ∥ [Registry ∥ Timeline ∥ Pool]).
 ///   `full_bytes` : [Header ∥ Registry ∥ Timeline ∥ Pool].
 pub(crate) fn build_kald(
     all_entries: Vec<[TimelineEntry; 366]>,
     feast_registry: &FeastRegistryBuilder,
     pool: PoolBuilder,
     variant_id: u16,
+    rite: &str,
 ) -> Result<([u8; 32], Vec<u8>), ForgeError> {
     assert_eq!(
         all_entries.len() as u32,
@@ -94,23 +96,12 @@ pub(crate) fn build_kald(
     // ── Sérialisation du Secondary Pool ──────────────────────────────────────
 
     let pool_bytes: Vec<u8> = pool.data.iter().flat_map(|i| i.to_le_bytes()).collect();
-    let pool_size: u32 = pool_bytes.len() as u32;
-    let pool_offset: u32 = 80u32 + registry_count * 4 + ENTRY_COUNT * 8;
+    let pool_size = u32::try_from(pool_bytes.len()).map_err(|_| ForgeError::ArtifactTooLarge {
+        section: "Secondary Pool",
+    })?;
+    let pool_offset: u32 = HEADER_LEN as u32 + registry_count * 4 + ENTRY_COUNT * 8;
 
-    // ── SHA-256(Registry ∥ Timeline ∥ Pool) ──────────────────────────────────
-
-    let checksum: [u8; 32] = {
-        let mut h = Sha256::new();
-        h.update(&registry_bytes);
-        h.update(&timeline_bytes);
-        h.update(&pool_bytes);
-        let c = h.finalize();
-        let mut arr = [0u8; 32];
-        arr.copy_from_slice(&c);
-        arr
-    };
-
-    // ── Header (80 octets) ───────────────────────────────────────────────────
+    // ── Header (96 octets) ───────────────────────────────────────────────────
 
     // feast_id_base : min feast_id du corpus, métadonnée diagnostique.
     let feast_id_base: u16 = feast_registry
@@ -120,7 +111,7 @@ pub(crate) fn build_kald(
         .min()
         .unwrap_or(0);
 
-    let mut header = [0u8; 80];
+    let mut header = [0u8; HEADER_LEN];
     header[0..4].copy_from_slice(b"KALD");
     header[4..6].copy_from_slice(&KALD_FORMAT_VERSION.to_le_bytes());
     header[6..8].copy_from_slice(&variant_id.to_le_bytes());
@@ -129,17 +120,31 @@ pub(crate) fn build_kald(
     header[12..16].copy_from_slice(&ENTRY_COUNT.to_le_bytes());
     header[16..20].copy_from_slice(&pool_offset.to_le_bytes());
     header[20..24].copy_from_slice(&pool_size.to_le_bytes());
-    header[24..28].copy_from_slice(&80u32.to_le_bytes()); // registry_offset = 80
+    header[24..28].copy_from_slice(&(HEADER_LEN as u32).to_le_bytes()); // registry_offset
     header[28..32].copy_from_slice(&registry_count.to_le_bytes());
     header[32..34].copy_from_slice(&feast_id_base.to_le_bytes());
     // [34..36] _reserved = 0x0000
-    header[36..68].copy_from_slice(&checksum);
-    header[68..76].copy_from_slice(&LAYOUT_DISCRIMINANT.to_le_bytes());
-    // [76..80] _reserved2 = 0x00000000
+    // Rite validé par l'appelant (`artifacts::is_valid_rite`) : jamais tronqué.
+    debug_assert!(rite.len() <= RITE_LEN);
+    header[36..36 + rite.len()].copy_from_slice(rite.as_bytes());
+    header[52..60].copy_from_slice(&LAYOUT_DISCRIMINANT.to_le_bytes());
+    // [60..64] _reserved2 = 0x00000000
+
+    // ── SHA-256(header[0..64] ∥ Registry ∥ Timeline ∥ Pool) ──────────────────
+
+    let checksum: [u8; 32] = {
+        let mut h = Sha256::new();
+        h.update(&header[..CHECKSUM_OFFSET]);
+        h.update(&registry_bytes);
+        h.update(&timeline_bytes);
+        h.update(&pool_bytes);
+        h.finalize().into()
+    };
+    header[CHECKSUM_OFFSET..HEADER_LEN].copy_from_slice(&checksum);
 
     // ── Assemblage ───────────────────────────────────────────────────────────
 
-    let total = 80 + registry_bytes.len() + timeline_bytes.len() + pool_bytes.len();
+    let total = HEADER_LEN + registry_bytes.len() + timeline_bytes.len() + pool_bytes.len();
     let mut full: Vec<u8> = Vec::with_capacity(total);
     full.extend_from_slice(&header);
     full.extend_from_slice(&registry_bytes);
@@ -159,7 +164,7 @@ pub(crate) fn build_kald(
 
 // ─── write_kald ───────────────────────────────────────────────────────────────
 
-/// Produit le fichier `.kald` v6 sur disque et retourne le SHA-256.
+/// Produit le fichier `.kald` v7 sur disque et retourne le SHA-256.
 ///
 /// Même pré-conditions que `build_kald` : vespers_lookahead_pass déjà appliquée.
 pub(crate) fn write_kald(
@@ -168,8 +173,9 @@ pub(crate) fn write_kald(
     feast_registry: &FeastRegistryBuilder,
     pool: PoolBuilder,
     variant_id: u16,
+    rite: &str,
 ) -> Result<[u8; 32], ForgeError> {
-    let (checksum, full) = build_kald(all_entries, feast_registry, pool, variant_id)?;
+    let (checksum, full) = build_kald(all_entries, feast_registry, pool, variant_id, rite)?;
 
     let file = std::fs::File::create(path).map_err(ForgeError::Io)?;
     let mut w = BufWriter::new(file);

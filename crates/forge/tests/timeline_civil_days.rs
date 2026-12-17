@@ -71,7 +71,7 @@ fn compile_generale(rite: &Path, work: &Path) -> Vec<u8> {
         .ids_for(&build_effective_registry(rite, &target).unwrap())
         .unwrap();
     let kald = work.join("generale.kald");
-    compile_effective_with_i18n(rite, &target, &ids, &kald, 0, work).unwrap();
+    compile_effective_with_i18n(rite, "romanus", &target, &ids, &kald, 0, work).unwrap();
     fs::read(kald).unwrap()
 }
 

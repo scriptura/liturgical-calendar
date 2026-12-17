@@ -21,7 +21,7 @@ class KalValidationException extends KalException {
   String toString() => 'KalValidationException(code: $code)';
 }
 
-/// Incohérence entre le `.kald` et le `.lits` : `build_id` ne correspond pas.
+/// Incohérence entre le `.kald` et le `.lits` : `compat_id` ne correspond pas.
 ///
 /// Indique que les deux fichiers ne sont pas issus de la même compilation Forge.
 class KalBuildIdMismatchException extends KalException {
@@ -30,7 +30,7 @@ class KalBuildIdMismatchException extends KalException {
   @override
   String toString() =>
       'KalBuildIdMismatchException: '
-      'lits.build_id != kald.checksum[0..8] — paire de fichiers incohérente';
+      'lits.compat_id != kald.checksum — paire de fichiers incohérente';
 }
 
 // ── Énumérations ─────────────────────────────────────────────────────────────

@@ -63,9 +63,10 @@ class LiturgicalCalendar implements Finalizable {
   ///
   /// **Validation effectuée :**
   /// 1. `kal_validate_header` : magic, version, schema, SHA-256 complet.
-  /// 2. Cohérence `build_id` : `lits[12..20] == kald.checksum[0..8]`.
+  /// 2. `.lits` : structure et empreinte.
+  /// 3. Appariement : `lits[24..56]` (`compat_id`) égale `kald.checksum`.
   ///
-  /// Lève [KalValidationException] si le `.kald` est invalide.
+  /// Lève [KalValidationException] si l'un des deux fichiers est invalide.
   /// Lève [KalBuildIdMismatchException] si les deux fichiers ne correspondent pas.
   ///
   /// Tout appel commence par libérer le chargement précédent. En cas
@@ -95,10 +96,11 @@ class LiturgicalCalendar implements Finalizable {
         final rc = _b.kalValidateHeader(_kaldPtr, _kaldLen, headerPtr);
         if (rc != kalEngineOk) throw KalValidationException(rc);
 
-        // Cohérence build_id : lits[12..20] doit égaler kald.checksum[0..8].
-        if (_litsLen < 20) throw KalBuildIdMismatchException();
-        for (int i = 0; i < 8; i++) {
-          if (_litsPtr[12 + i] != headerPtr.ref.checksum[i]) {
+        _checkLits(arena);
+
+        // Appariement : lits[24..56] doit égaler le checksum du .kald.
+        for (int i = 0; i < 32; i++) {
+          if (_litsPtr[24 + i] != headerPtr.ref.checksum[i]) {
             throw KalBuildIdMismatchException();
           }
         }
@@ -109,6 +111,19 @@ class LiturgicalCalendar implements Finalizable {
     }
 
     _loaded = true;
+  }
+
+  /// Fait valider le `.lits` par l'Engine : une recherche qui ne peut aboutir
+  /// répond « absent » si le fichier est sain, un code d'erreur sinon.
+  void _checkLits(Arena arena) {
+    final rc = _b.kalLitsGetLabel(
+      _litsPtr, _litsLen, 0, 0,
+      arena<Pointer<Uint8>>(), arena<UintPtr>(),
+      nullptr, nullptr,
+    );
+    if (rc != kalEngineOk && rc != kalErrIndexOob) {
+      throw KalValidationException(rc);
+    }
   }
 
   /// Libère les buffers natifs et remet l'instance en état non-chargé.

@@ -38,6 +38,9 @@ const int kalErrReserved = -9;
 /// Discriminant de layout incompatible (structure interne modifiée).
 const int kalErrSchema = -10;
 
-/// Incohérence `build_id` entre `.kald` et `.lits` — détecté côté Dart.
+/// Champ `rite` de l'en-tête `.kald` mal formé.
+const int kalErrRite = -11;
+
+/// Incohérence `compat_id` entre `.kald` et `.lits` — détecté côté Dart.
 /// Valeur hors plage ABI Rust, propre au wrapper Flutter.
 const int kalErrBuildIdMismatch = -22;

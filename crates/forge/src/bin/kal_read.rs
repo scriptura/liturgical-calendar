@@ -406,7 +406,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Failure> {
 }
 
 /// Charge et contrôle les artefacts : SHA-256 du `.kald`, structure et
-/// `build_id` du `.lits`, avant toute lecture d'emplacement.
+/// empreinte et `compat_id` du `.lits`, avant toute lecture d'emplacement.
 fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
     let (kald_path, lits_path, expected_lang) = match selection {
         Selection::Explicit { kald, lits } => {
@@ -459,12 +459,12 @@ fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
             let bytes = read(&path)?;
             let fail = |msg: String| Failure::Runtime(format!("{} : {msg}", path.display()));
             let found = artifacts::validate_lits(&bytes).map_err(fail)?;
-            let expected = artifacts::build_id_of(&header);
+            let expected = artifacts::compat_id_of(&header);
             if found != expected {
                 return Err(fail(format!(
-                    "build_id mismatch — .kald={} .lits={}",
-                    artifacts::format_build_id(expected),
-                    artifacts::format_build_id(found)
+                    "compat_id mismatch — .kald={} .lits={}",
+                    artifacts::format_compat_id(expected),
+                    artifacts::format_compat_id(found)
                 )));
             }
             if let Some(lang) = expected_lang
@@ -771,9 +771,9 @@ fn run_day(args: &DayArgs) -> Result<String, Failure> {
     if args.raw {
         let _ = writeln!(
             out,
-            "\nbrut\n  build_id={}\n  year={year} doy={doy}\n  primary_index={} \
+            "\nbrut\n  compat_id={}\n  year={year} doy={doy}\n  primary_index={} \
              secondary_offset={} secondary_count={} occurrence_flags={:#04x} liturgical_week={}",
-            artifacts::format_build_id(artifacts::build_id_of(&loaded.header)),
+            artifacts::format_compat_id(artifacts::compat_id_of(&loaded.header)),
             entry.primary_index,
             entry.secondary_offset,
             entry.secondary_count,

@@ -104,7 +104,8 @@ impl Rite {
         let lits_dir = out.join(format!("{name}_lits"));
         fs::create_dir_all(&lits_dir).unwrap();
         let target = SourceId::parse(target).unwrap();
-        compile_effective_with_i18n(&self.root, &target, ids, &path, 0, &lits_dir).unwrap();
+        compile_effective_with_i18n(&self.root, "romanus", &target, ids, &path, 0, &lits_dir)
+            .unwrap();
         fs::read(path).unwrap()
     }
 }

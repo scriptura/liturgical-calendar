@@ -15,7 +15,7 @@ use crate::header::{Header, validate_header, validate_header_fast};
 pub const KAL_ENGINE_OK: i32 = 0;
 /// Pointeur null passé à une fonction FFI.
 pub const KAL_ERR_NULL_PTR: i32 = -1;
-/// Buffer trop court (< 80 octets pour un header valide).
+/// Buffer trop court (< 96 octets pour un header valide).
 pub const KAL_ERR_BUF_TOO_SMALL: i32 = -2;
 /// Signature `b"KALD"` absente.
 pub const KAL_ERR_MAGIC: i32 = -3;
@@ -30,17 +30,19 @@ pub const KAL_ERR_FILE_SIZE: i32 = -6;
 pub const KAL_ERR_INDEX_OOB: i32 = -7;
 /// Offset ou count hors des bornes du Secondary Pool.
 pub const KAL_ERR_POOL_OOB: i32 = -8;
-/// Octet réservé de l'en-tête non nul : `header[34..36]` ou `header[76..80]`
+/// Octet réservé de l'en-tête non nul : `header[34..36]` ou `header[60..64]`
 /// doivent valoir zéro en v6. Émis par `kal_validate_header_fast`,
 /// `kal_validate_header` et par les lectures (`kal_read_*`, `kal_scan_flags`)
 /// qui refont le contrôle structurel de l'en-tête.
 pub const KAL_ERR_RESERVED: i32 = -9;
 /// Discriminant de layout incompatible — dérive de schéma Forge / Engine.
 pub const KAL_ERR_SCHEMA: i32 = -10;
+/// Champ `rite` de l'en-tête mal formé.
+pub const KAL_ERR_RITE: i32 = -11;
 
 // ── kal_validate_header ───────────────────────────────────────────────────────
 
-/// Valide le header d'un buffer `.kald` v6.
+/// Valide le header d'un buffer `.kald` v7.
 ///
 /// `out_header` : si non-NULL, reçoit le `Header` parsé en cas de succès.
 ///
@@ -78,7 +80,7 @@ pub unsafe extern "C" fn kal_validate_header(
 
 /// Valide les invariants structurels du header sans vérifier le SHA-256.
 ///
-/// Les octets réservés `header[34..36]` et `header[76..80]` doivent être nuls,
+/// Les octets réservés `header[34..36]` et `header[60..64]` doivent être nuls,
 /// sinon `KAL_ERR_RESERVED`.
 ///
 /// # Safety
@@ -441,10 +443,10 @@ mod tests {
 
     reserved_ffi_test!(ffi_reserved_byte_34_returns_err_reserved, 34);
     reserved_ffi_test!(ffi_reserved_byte_35_returns_err_reserved, 35);
-    reserved_ffi_test!(ffi_reserved_byte_76_returns_err_reserved, 76);
-    reserved_ffi_test!(ffi_reserved_byte_77_returns_err_reserved, 77);
-    reserved_ffi_test!(ffi_reserved_byte_78_returns_err_reserved, 78);
-    reserved_ffi_test!(ffi_reserved_byte_79_returns_err_reserved, 79);
+    reserved_ffi_test!(ffi_reserved_byte_60_returns_err_reserved, 60);
+    reserved_ffi_test!(ffi_reserved_byte_61_returns_err_reserved, 61);
+    reserved_ffi_test!(ffi_reserved_byte_62_returns_err_reserved, 62);
+    reserved_ffi_test!(ffi_reserved_byte_63_returns_err_reserved, 63);
 
     #[test]
     fn read_entry_padding_slot() {
@@ -505,10 +507,10 @@ mod tests {
     /// Les `secondary_offset` des slots 0 et 3 valent 1 : ils occupent la place
     /// où les index 4 et 10 liraient des `flags` au-delà du registre.
     fn scan_fixture() -> Vec<u8> {
-        const TIMELINE: usize = 80 + 3 * 4;
+        const TIMELINE: usize = 96 + 3 * 4;
         let mut buf = make_valid_kald(3, 1);
         for (i, flags) in [1u16, 2, 1].into_iter().enumerate() {
-            buf[82 + i * 4..84 + i * 4].copy_from_slice(&flags.to_le_bytes());
+            buf[98 + i * 4..100 + i * 4].copy_from_slice(&flags.to_le_bytes());
         }
         for (slot, index) in [0u16, 1, 2, 3, 4, 10, u16::MAX].into_iter().enumerate() {
             let at = TIMELINE + slot * 8;

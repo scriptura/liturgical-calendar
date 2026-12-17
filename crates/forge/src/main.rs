@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use clap::{Parser, ValueEnum};
 use liturgical_calendar_forge::{
     FeastIdTable, ForgeError,
-    artifacts::{self, BuildId},
+    artifacts::{self, CompatId},
     build_effective_registry, compile_effective_with_i18n,
     composition::{CompositionError, SourceId},
     identity::list_rite_sources,
@@ -258,7 +258,10 @@ fn select_targets(args: &Args) -> Result<Vec<SourceId>, CliError> {
 
     let rite_ok = artifacts::is_valid_rite(&args.rite);
     if !rite_ok {
-        errors.push(format!("nom de rite invalide : « {} »", args.rite));
+        errors.push(format!(
+            "nom de rite invalide : « {} » ([a-z][a-z0-9_]*, 16 octets maximum)",
+            args.rite
+        ));
     }
 
     for raw in &args.targets {
@@ -369,23 +372,22 @@ fn compile_target(
     let staging = Staging::create(ctx.out, &stem).map_err(ForgeError::Io)?;
     let staged_kald = staging.path.join("target.kald");
 
-    let checksum = compile_effective_with_i18n(
+    let compat_id: CompatId = compile_effective_with_i18n(
         ctx.rite_root,
+        ctx.rite,
         target,
         &feast_ids,
         &staged_kald,
         variant_id,
         &staging.path,
     )?;
-    let mut build_id: BuildId = [0; 8];
-    build_id.copy_from_slice(&checksum[..8]);
     eprintln!(
-        "[kal-forge]    build_id = {}",
-        artifacts::format_build_id(build_id)
+        "[kal-forge]    compat_id = {}",
+        artifacts::format_compat_id(compat_id)
     );
 
     let locales = staged_locales(&staging.path)?;
-    check_coherence(ctx, &stem, build_id, &locales)?;
+    check_coherence(ctx, &stem, compat_id, &locales)?;
     publish(&staging.path, ctx.out, &stem, &locales, ctx.emit)?;
     Ok(())
 }
@@ -441,11 +443,11 @@ fn staged_locales(staging: &Path) -> Result<Vec<String>, ForgeError> {
 }
 
 /// Vérifie, avant tout déplacement, que la publication ne laissera dans `out`
-/// aucun couple `.kald` / `.lits` de `build_id` différents pour cette cible.
+/// aucun couple `.kald` / `.lits` de `compat_id` différents pour cette cible.
 fn check_coherence(
     ctx: &Shared<'_>,
     stem: &str,
-    build_id: BuildId,
+    compat_id: CompatId,
     locales: &[String],
 ) -> Result<(), TargetError> {
     let kald = ctx.out.join(artifacts::kald_file_name(stem));
@@ -472,8 +474,8 @@ fn check_coherence(
             Ok(bytes) => match artifacts::validate_kald(&bytes) {
                 Ok(header) => mismatch(
                     &kald,
-                    artifacts::build_id_of(&header),
-                    build_id,
+                    artifacts::compat_id_of(&header),
+                    compat_id,
                     &mut reasons,
                 ),
                 Err(e) => reasons.push(format!("{} : {e}", kald.display())),
@@ -487,19 +489,18 @@ fn check_coherence(
         // Les `.lits` des locales produites restent en place : ils doivent convenir.
         Emit::Kald => {
             for path in &lits {
-                check_kept_lits(path, build_id, &mut reasons);
+                check_kept_lits(path, compat_id, &mut reasons);
             }
         }
         Emit::All => {}
     }
 
-    // Locales qui ne sont plus produites : leurs fichiers restent à côté du nouveau `.kald`.
-    if ctx.emit != Emit::Lits {
-        let companions = artifacts::companion_lits(ctx.out, stem).map_err(ForgeError::Io)?;
-        for (locale, path) in &companions {
-            if !locales.contains(locale) {
-                check_kept_lits(path, build_id, &mut reasons);
-            }
+    // Locales qui ne sont plus produites : leurs fichiers restent à côté du
+    // `.kald` publié ou conservé, quel que soit le mode.
+    let companions = artifacts::companion_lits(ctx.out, stem).map_err(ForgeError::Io)?;
+    for (locale, path) in &companions {
+        if !locales.contains(locale) {
+            check_kept_lits(path, compat_id, &mut reasons);
         }
     }
 
@@ -511,10 +512,10 @@ fn check_coherence(
 }
 
 /// Contrôle d'un `.lits` conservé ; un fichier absent ne pose aucun problème.
-fn check_kept_lits(path: &Path, build_id: BuildId, reasons: &mut Vec<String>) {
+fn check_kept_lits(path: &Path, compat_id: CompatId, reasons: &mut Vec<String>) {
     match std::fs::read(path) {
         Ok(bytes) => match artifacts::validate_lits(&bytes) {
-            Ok(found) => mismatch(path, found, build_id, reasons),
+            Ok(found) => mismatch(path, found, compat_id, reasons),
             Err(e) => reasons.push(format!("{} : {e}", path.display())),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -522,13 +523,13 @@ fn check_kept_lits(path: &Path, build_id: BuildId, reasons: &mut Vec<String>) {
     }
 }
 
-fn mismatch(path: &Path, found: BuildId, compiled: BuildId, reasons: &mut Vec<String>) {
+fn mismatch(path: &Path, found: CompatId, compiled: CompatId, reasons: &mut Vec<String>) {
     if found != compiled {
         reasons.push(format!(
-            "{} : build_id {}, compilation {}",
+            "{} : compat_id {}, compilation {}",
             path.display(),
-            artifacts::format_build_id(found),
-            artifacts::format_build_id(compiled)
+            artifacts::format_compat_id(found),
+            artifacts::format_compat_id(compiled)
         ));
     }
 }

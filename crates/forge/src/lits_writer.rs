@@ -1,17 +1,21 @@
-//! Étape 6 — Binary Packing : sérialisation `.lits` v1.
+//! Étape 6 — Binary Packing : sérialisation `.lits` v2.
 //!
 //! Invariants garantis ici :
 //!   - Endianness Little-Endian canonique (to_le_bytes) — cross-platform.
 //!   - Entry Table triée par (feast_id ASC, from ASC) — BTreeMap garantit l'ordre.
 //!   - String Pool UTF-8, chaînes null-terminées (0x00), offsets depuis le début du pool.
-//!   - pool_offset = 32 + entry_count × 14 (pas de padding inter-sections).
-//!   - kald_build_id = kald_checksum[..8] (§9.4 spec).
+//!   - Pool à 88 + entry_count × 14 (pas de padding inter-sections).
+//!   - compat_id = checksum complet du `.kald` compagnon.
+//!   - content_sha256 = SHA-256(header[0..56] ∥ table ∥ pool).
 //!   - annotation_offset = 0xFFFF_FFFF si aucune annotation (sentinelle O(1) côté Engine).
 
 use std::{
     io::{BufWriter, Write},
     path::Path,
 };
+
+use liturgical_calendar_core::lits_provider::LITS_HEADER_LEN;
+use sha2::{Digest, Sha256};
 
 use crate::{
     error::{ForgeError, ParseError},
@@ -45,27 +49,28 @@ const ANNOTATION_ABSENT: u32 = u32::MAX;
 /// * `path`          — chemin de destination.
 /// * `table`         — `LabelTable` complète (toutes langues) ; filtrée ici par `lang`.
 /// * `lang`          — langue compilée (BCP 47), ex: `"la"`, `"fr"`.
-/// * `kald_checksum` — SHA-256 du `.kald` compagnon ; `kald_build_id = checksum[..8]`.
+/// * `compat_id`     — checksum du `.kald` compagnon.
 ///
 /// # Layout binaire
 ///
 /// ```text
-/// Header     :  32 octets
+/// Header     :  88 octets
 /// Entry Table:  entry_count × 14 octets
 /// String Pool:  pool_size octets (UTF-8 null-terminé)
 /// ```
 ///
-/// ## Header (32 octets)
+/// ## Header (88 octets)
 ///
-/// | Offset | Champ         | Type    | Valeur                        |
-/// |--------|---------------|---------|-------------------------------|
-/// |  0.. 4 | magic         | [u8; 4] | b"LITS"                       |
-/// |  4.. 6 | version       | u16 LE  | 1                             |
-/// |  6..12 | lang          | [u8; 6] | BCP 47, zero-padded           |
-/// | 12..20 | kald_build_id | [u8; 8] | kald_checksum[..8]            |
-/// | 20..24 | entry_count   | u32 LE  |                               |
-/// | 24..28 | pool_offset   | u32 LE  | 32 + entry_count × 14        |
-/// | 28..32 | pool_size     | u32 LE  |                               |
+/// | Offset | Champ          | Type     | Valeur                            |
+/// |--------|----------------|----------|-----------------------------------|
+/// |  0.. 4 | magic          | [u8; 4]  | b"LITS"                           |
+/// |  4.. 6 | version        | u16 LE   | 2                                 |
+/// |  6..12 | lang           | [u8; 6]  | BCP 47, zero-padded               |
+/// | 12..16 | entry_count    | u32 LE   |                                   |
+/// | 16..20 | pool_size      | u32 LE   |                                   |
+/// | 20..24 | réservé        |          | nul                               |
+/// | 24..56 | compat_id      | [u8; 32] |                                   |
+/// | 56..88 | content_sha256 | [u8; 32] | SHA-256(data[0..56] ∥ data[88..]) |
 ///
 /// ## Entry Table (14 octets / entrée)
 ///
@@ -80,7 +85,7 @@ pub(crate) fn write_lits(
     path: &Path,
     table: &LabelTable,
     lang: &str,
-    kald_checksum: &[u8; 32],
+    compat_id: &[u8; 32],
 ) -> Result<(), ForgeError> {
     // Défense en profondeur : le contrôle principal a lieu à la découverte des
     // locales (`i18n::load_epoch_dicts`). Rien n'est créé en cas d'échec.
@@ -95,7 +100,8 @@ pub(crate) fn write_lits(
         .map(|((feast_id, from, to, _), resolved)| (*feast_id, *from, *to, resolved))
         .collect();
 
-    let entry_count: u32 = entries.len() as u32;
+    let too_large = |section| ForgeError::ArtifactTooLarge { section };
+    let entry_count = u32::try_from(entries.len()).map_err(|_| too_large("Entry Table .lits"))?;
 
     // ── Construction du String Pool ───────────────────────────────────────────
     // Labels et annotations interleaved, null-terminés.
@@ -107,14 +113,19 @@ pub(crate) fn write_lits(
 
     for (_, _, _, resolved) in &entries {
         // label — toujours présent
-        label_offsets.push(pool.len() as u32);
+        label_offsets.push(u32::try_from(pool.len()).map_err(|_| too_large("String Pool"))?);
         pool.extend_from_slice(resolved.label.as_bytes());
         pool.push(0x00);
 
         // annotation — sentinelle si absente
         match &resolved.annotation {
             Some(ann) => {
-                annotation_offsets.push(pool.len() as u32);
+                let offset = u32::try_from(pool.len()).map_err(|_| too_large("String Pool"))?;
+                // La sentinelle d'absence n'est pas un offset.
+                if offset == ANNOTATION_ABSENT {
+                    return Err(too_large("String Pool"));
+                }
+                annotation_offsets.push(offset);
                 pool.extend_from_slice(ann.as_bytes());
                 pool.push(0x00);
             }
@@ -122,26 +133,11 @@ pub(crate) fn write_lits(
         }
     }
 
-    let pool_size: u32 = pool.len() as u32;
-    let pool_offset: u32 = 32 + entry_count * 14;
-
-    // ── Header (32 octets) ────────────────────────────────────────────────────
-
-    let mut header = [0u8; 32];
-
-    header[0..4].copy_from_slice(b"LITS");
-    header[4..6].copy_from_slice(&1u16.to_le_bytes());
-
-    header[6..6 + lang.len()].copy_from_slice(lang.as_bytes());
-
-    header[12..20].copy_from_slice(&kald_checksum[..8]);
-    header[20..24].copy_from_slice(&entry_count.to_le_bytes());
-    header[24..28].copy_from_slice(&pool_offset.to_le_bytes());
-    header[28..32].copy_from_slice(&pool_size.to_le_bytes());
+    let pool_size = u32::try_from(pool.len()).map_err(|_| too_large("String Pool"))?;
 
     // ── Entry Table (14 octets / entrée) ─────────────────────────────────────
 
-    let mut entry_table: Vec<u8> = Vec::with_capacity((entry_count * 14) as usize);
+    let mut entry_table: Vec<u8> = Vec::with_capacity(entries.len() * 14);
 
     for ((feast_id, from, to, _), (label_off, ann_off)) in entries
         .iter()
@@ -156,9 +152,25 @@ pub(crate) fn write_lits(
 
     debug_assert_eq!(
         entry_table.len(),
-        (entry_count * 14) as usize,
+        entries.len() * 14,
         "Entry Table : taille calculée incohérente"
     );
+
+    // ── Header (88 octets) ────────────────────────────────────────────────────
+
+    let mut header = [0u8; LITS_HEADER_LEN];
+    header[0..4].copy_from_slice(b"LITS");
+    header[4..6].copy_from_slice(&2u16.to_le_bytes());
+    header[6..6 + lang.len()].copy_from_slice(lang.as_bytes());
+    header[12..16].copy_from_slice(&entry_count.to_le_bytes());
+    header[16..20].copy_from_slice(&pool_size.to_le_bytes());
+    header[24..56].copy_from_slice(compat_id);
+
+    let mut hasher = Sha256::new();
+    hasher.update(&header[..56]);
+    hasher.update(&entry_table);
+    hasher.update(&pool);
+    header[56..88].copy_from_slice(&hasher.finalize());
 
     // ── Assemblage et écriture ────────────────────────────────────────────────
 

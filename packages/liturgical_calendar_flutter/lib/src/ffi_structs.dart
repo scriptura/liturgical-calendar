@@ -59,17 +59,17 @@ final class KalFeastEntry extends Struct {
   external int flags;
 }
 
-/// Header `.kald` v6 C-ABI — 80 octets.
+/// Header `.kald` v7 C-ABI — 96 octets.
 ///
 /// Passé en sortie à `kal_validate_header`. Seuls `epoch`, `range`,
-/// `entryCount` et `checksum[0..8]` sont lus côté Dart ; les autres
+/// `entryCount` et `checksum` sont lus côté Dart ; les autres
 /// champs sont réservés à l'Engine Rust.
 final class KalHeader extends Struct {
   /// `b"KALD"`
   @Array(4)
   external Array<Uint8> magic;
 
-  /// Version du format (6 pour v6).
+  /// Version du format (7 pour v7).
   @Uint16()
   external int version;
 
@@ -110,15 +110,18 @@ final class KalHeader extends Struct {
   @Uint16()
   external int headerReserved;
 
-  /// SHA-256 du payload (Registry + Timeline + Pool).
-  /// `checksum[0..8]` doit correspondre au `build_id` du `.lits` associé.
-  @Array(32)
-  external Array<Uint8> checksum;
+  /// Nom ASCII du rite, complété par des zéros.
+  @Array(16)
+  external Array<Uint8> rite;
 
-  /// Discriminant de layout v6 — empreinte des offsets de `TimelineEntry`.
+  /// Discriminant de layout — empreinte des offsets de `TimelineEntry`.
   @Array(8)
   external Array<Uint8> layoutDiscriminant;
 
   @Array(4)
   external Array<Uint8> reserved2;
+
+  /// SHA-256 du fichier hors ce champ ; `compat_id` des `.lits` associés.
+  @Array(32)
+  external Array<Uint8> checksum;
 }

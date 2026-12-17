@@ -1,22 +1,22 @@
 //! Artefacts publiés : convention de nommage et contrôles de lecture partagés
 //! par `kal-forge` (publication) et `kal-read` (consultation).
 //!
-//! Le `build_id` d'un `.lits` garantit sa compatibilité avec un `.kald`. Il ne
-//! dit rien de la fraîcheur de ses libellés par rapport au corpus : le `.lits`
-//! n'a pas d'empreinte propre.
+//! Trois propriétés distinctes : compatibilité (`compat_id` = checksum du
+//! `.kald`), intégrité (`content_sha256` du `.lits`) et fraîcheur des libellés
+//! par rapport au corpus, qui n'est pas garantie.
 
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use liturgical_calendar_core::{
-    Header, KAL_ENGINE_OK, kal_validate_header, lits_provider::LitsProvider,
+    Header, KAL_ENGINE_OK, header::RITE_LEN, kal_validate_header, lits_provider::LitsProvider,
 };
 
 use crate::composition::SourceId;
 
-/// 8 premiers octets du SHA-256 du `.kald`.
-pub type BuildId = [u8; 8];
+/// Checksum complet du `.kald`, porté par ses `.lits`.
+pub type CompatId = [u8; 32];
 
 /// Radical des artefacts d'une cible : `<rite>_<cible aplatie>`.
 pub fn artifact_stem(rite: &str, target: &SourceId) -> String {
@@ -31,9 +31,10 @@ pub fn lits_file_name(stem: &str, locale: &str) -> String {
     format!("{stem}_{locale}.lits")
 }
 
-/// Un nom de rite est un segment de chemin : mêmes règles qu'un slug.
+/// Un nom de rite est un segment de chemin (mêmes règles qu'un slug) et tient
+/// en entier dans l'en-tête `.kald`.
 pub fn is_valid_rite(rite: &str) -> bool {
-    crate::parsing::validate_slug(rite).is_ok()
+    crate::parsing::validate_slug(rite).is_ok() && rite.len() <= RITE_LEN
 }
 
 /// Nom de locale acceptable : tient dans l'en-tête `.lits`, sans séparateur de chemin.
@@ -45,15 +46,14 @@ pub fn is_valid_locale(locale: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// Représentation unique d'un `build_id` (celle du journal de la Forge).
-pub fn format_build_id(id: BuildId) -> String {
-    format!("{:#018x}", u64::from_le_bytes(id))
+/// Représentation unique d'un `compat_id` : 64 chiffres hexadécimaux, dans
+/// l'ordre des octets du fichier.
+pub fn format_compat_id(id: CompatId) -> String {
+    id.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub fn build_id_of(header: &Header) -> BuildId {
-    let mut id = [0u8; 8];
-    id.copy_from_slice(&header.checksum[..8]);
-    id
+pub fn compat_id_of(header: &Header) -> CompatId {
+    header.checksum
 }
 
 /// Validation complète d'un `.kald`, SHA-256 compris.
@@ -81,16 +81,17 @@ pub fn kal_error_text(code: i32) -> &'static str {
         -8 => "pool secondaire hors limites",
         -9 => "octets réservés non nuls",
         -10 => "schéma binaire incompatible",
+        -11 => "champ rite mal formé",
         _ => "erreur inconnue",
     }
 }
 
-/// Contrôle de structure d'un `.lits` ; retourne son `build_id`.
-pub fn validate_lits(bytes: &[u8]) -> Result<BuildId, String> {
+/// Validation d'un `.lits`, empreinte comprise ; retourne son `compat_id`.
+pub fn validate_lits(bytes: &[u8]) -> Result<CompatId, String> {
     let provider =
         LitsProvider::new(bytes).map_err(|e| format!("fichier .lits invalide ({e:?})"))?;
-    let mut id = [0u8; 8];
-    id.copy_from_slice(provider.build_id());
+    let mut id = [0u8; 32];
+    id.copy_from_slice(provider.compat_id());
     Ok(id)
 }
 

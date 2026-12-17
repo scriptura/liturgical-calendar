@@ -20,46 +20,52 @@ const MISMATCH = -22;
 const LITS_INVALID = -23;
 const YEAR = 2026;
 
-// ── Fixtures KALD v6 / LITS v1 ───────────────────────────────────────────────
+// ── Fixtures KALD v7 / LITS v2 ───────────────────────────────────────────────
 
 // Une année ; 1er janvier : une principale (ids[0]) et une secondaire (ids[1]).
 function makeKald(ids) {
-	const poolOffset = 80 + 2 * 4 + 366 * 8;
+	const poolOffset = 96 + 2 * 4 + 366 * 8;
 	const b = Buffer.alloc(poolOffset + 2);
 	b.write("KALD", 0);
-	b.writeUInt16LE(6, 4); // version
+	b.writeUInt16LE(7, 4); // version
 	b.writeUInt16LE(YEAR, 8); // epoch
 	b.writeUInt16LE(1, 10); // range
 	b.writeUInt32LE(366, 12);
 	b.writeUInt32LE(poolOffset, 16);
 	b.writeUInt32LE(2, 20); // pool_size
-	b.writeUInt32LE(80, 24);
+	b.writeUInt32LE(96, 24);
 	b.writeUInt32LE(2, 28); // registry_count
-	b.writeBigUInt64LE(0x0006070605040208n, 68); // layout_discriminant
-	b.writeUInt16LE(ids[0], 80);
-	b.writeUInt16LE(ids[1], 84);
-	b.writeUInt16LE(1, 88); // jour 0 : primary_index
-	b.writeUInt8(1, 93); // secondary_count
+	b.write("romanus", 36);
+	b.writeBigUInt64LE(0x0007070605040208n, 52); // layout_discriminant
+	b.writeUInt16LE(ids[0], 96);
+	b.writeUInt16LE(ids[1], 100);
+	b.writeUInt16LE(1, 104); // jour 0 : primary_index
+	b.writeUInt8(1, 109); // secondary_count
 	b.writeUInt16LE(2, poolOffset);
-	createHash("sha256").update(b.subarray(80)).digest().copy(b, 36);
+	sha256(b.subarray(0, 64), b.subarray(96)).copy(b, 64);
 	return b;
+}
+
+function sha256(...parts) {
+	const hash = createHash("sha256");
+	for (const p of parts) hash.update(p);
+	return hash.digest();
 }
 
 function makeLits(kald, ids, tag) {
 	const strings = ids.flatMap((id) => [`${tag}-label-${id}`, `${tag}-note-${id}`]);
 	const pool = Buffer.from(strings.map((s) => `${s}\0`).join(""));
 	const offset = (i) => Buffer.byteLength(strings.slice(0, i).map((s) => `${s}\0`).join(""));
-	const poolOffset = 32 + ids.length * 14;
+	const poolOffset = 88 + ids.length * 14;
 	const b = Buffer.alloc(poolOffset + pool.length);
 	b.write("LITS", 0);
-	b.writeUInt16LE(1, 4);
+	b.writeUInt16LE(2, 4);
 	b.write("la", 6);
-	kald.copy(b, 12, 36, 44); // build_id
-	b.writeUInt32LE(ids.length, 20);
-	b.writeUInt32LE(poolOffset, 24);
-	b.writeUInt32LE(pool.length, 28);
+	b.writeUInt32LE(ids.length, 12);
+	b.writeUInt32LE(pool.length, 16);
+	kald.copy(b, 24, 64, 96); // compat_id
 	ids.forEach((id, i) => {
-		const e = 32 + i * 14;
+		const e = 88 + i * 14;
 		b.writeUInt16LE(id, e);
 		b.writeUInt16LE(YEAR, e + 2);
 		b.writeUInt16LE(YEAR, e + 4);
@@ -67,6 +73,7 @@ function makeLits(kald, ids, tag) {
 		b.writeUInt32LE(offset(2 * i + 1), e + 10);
 	});
 	pool.copy(b, poolOffset);
+	sha256(b.subarray(0, 56), b.subarray(88)).copy(b, 56);
 	return b;
 }
 
@@ -146,7 +153,7 @@ function assertKaldOutputsCleared() {
 const kaldInvalidations = {
 	"alloc_kald réussi": () => assert.notEqual(x.kal_wasm_alloc_kald(B.kald.length), 0),
 	"alloc_kald en échec": () => assert.equal(x.kal_wasm_alloc_kald(TOO_BIG), 0),
-	"commit_kald en échec": () => assert.notEqual(commitKald(corrupted(B.kald, 90)), OK),
+	"commit_kald en échec": () => assert.notEqual(commitKald(corrupted(B.kald, 110)), OK),
 };
 
 for (const [name, invalidate] of Object.entries(kaldInvalidations)) {
@@ -194,6 +201,21 @@ test("après un alloc_lits en échec, l'ancien .lits n'est pas réutilisable", (
 	assert.equal(x.kal_wasm_alloc_lits(TOO_BIG), 0);
 	assert.equal(x.kal_wasm_commit_lits(), LITS_INVALID);
 	assertNotReady();
+});
+
+// ── Intégrité et appariement ─────────────────────────────────────────────────
+
+test("tout octet altéré du .lits est refusé", () => {
+	assert.equal(commitKald(A.kald), OK);
+	for (let at = 0; at < A.lits.length; at++) {
+		assert.equal(commitLits(corrupted(A.lits, at)), LITS_INVALID, `octet ${at}`);
+	}
+});
+
+test("un .kald à l'en-tête altéré est refusé sans .lits", () => {
+	for (const at of [6, 8, 32, 36]) {
+		assert.notEqual(commitKald(corrupted(A.kald, at)), OK, `octet ${at}`);
+	}
 });
 
 // ── Remplacement et succès ───────────────────────────────────────────────────

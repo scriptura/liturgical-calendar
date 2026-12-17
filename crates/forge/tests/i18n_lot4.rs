@@ -9,7 +9,7 @@
 //! `.kald` jour par jour via l'API FFI du Core.
 //!
 //! Couvre : `.kald ⊆ .lits` (primaires et secondaires, 1969–2399, toutes
-//! locales), `build_id`, association slug ↔ FeastID globale (et indépendance à
+//! locales), `compat_id`, association slug ↔ FeastID globale (et indépendance à
 //! la table), déterminisme octet pour octet, repli latin par enregistrement,
 //! chemin effectif sans lecture hors composition.
 
@@ -80,6 +80,7 @@ impl Rite {
         let kald = dir.join("t.kald");
         let checksum = compile_effective_with_i18n(
             &self.root,
+            "romanus",
             &SourceId::parse(target).unwrap(),
             ids,
             &kald,
@@ -175,10 +176,10 @@ fn rite(name: &str) -> Rite {
     r
 }
 
-// ── Lecture `.lits` v1 ───────────────────────────────────────────────────────
+// ── Lecture `.lits` v2 ───────────────────────────────────────────────────────
 
 struct Lits {
-    build_id: [u8; 8],
+    compat_id: [u8; 32],
     /// (feast_id, from, to, label, annotation)
     entries: Vec<(u16, u16, u16, String, Option<String>)>,
 }
@@ -192,8 +193,10 @@ fn u32le(b: &[u8], o: usize) -> u32 {
 
 fn parse_lits(b: &[u8]) -> Lits {
     assert_eq!(&b[0..4], b"LITS");
-    let count = u32le(b, 20) as usize;
-    let pool = u32le(b, 24) as usize;
+    assert_eq!(u16le(b, 4), 2);
+    let count = u32le(b, 12) as usize;
+    let pool = 88 + 14 * count;
+    assert_eq!(b.len(), pool + u32le(b, 16) as usize);
     let string_at = |off: u32| -> String {
         let start = pool + off as usize;
         let end = start + b[start..].iter().position(|&c| c == 0).unwrap();
@@ -201,7 +204,7 @@ fn parse_lits(b: &[u8]) -> Lits {
     };
     let entries = (0..count)
         .map(|i| {
-            let o = 32 + i * 14;
+            let o = 88 + i * 14;
             let ann = u32le(b, o + 10);
             (
                 u16le(b, o),
@@ -213,7 +216,7 @@ fn parse_lits(b: &[u8]) -> Lits {
         })
         .collect();
     Lits {
-        build_id: b[12..20].try_into().unwrap(),
+        compat_id: b[24..56].try_into().unwrap(),
         entries,
     }
 }
@@ -305,7 +308,7 @@ fn invert(ids: &BTreeMap<String, u16>) -> BTreeMap<u16, String> {
 // ── Tests synthétiques ───────────────────────────────────────────────────────
 
 #[test]
-fn kald_is_covered_by_lits_and_build_ids_match() {
+fn kald_is_covered_by_lits_and_compat_ids_match() {
     let r = rite("coverage");
     for target in ["generale", "conferentiarum/c", "dioecesana/d"] {
         let ids = r.ids(target);
@@ -314,9 +317,9 @@ fn kald_is_covered_by_lits_and_build_ids_match() {
         assert!(!out.lits.is_empty());
         for (lang, bytes) in &out.lits {
             assert_eq!(
-                parse_lits(bytes).build_id,
-                out.checksum[..8],
-                "{target}/{lang} : build_id"
+                parse_lits(bytes).compat_id,
+                out.checksum,
+                "{target}/{lang} : compat_id"
             );
         }
     }
@@ -413,6 +416,7 @@ fn missing_latin_label_fails_compilation() {
     fs::create_dir_all(&dir).unwrap();
     let err = compile_effective_with_i18n(
         &r.root,
+        "romanus",
         &SourceId::generale(),
         &ids,
         &dir.join("t.kald"),
@@ -515,7 +519,7 @@ fn real_corpus_kald_and_lits_share_the_composition() {
         );
         assert_kald_covered_by_lits(&out, &invert(&ids));
         for bytes in out.lits.values() {
-            assert_eq!(parse_lits(bytes).build_id, out.checksum[..8], "{target}");
+            assert_eq!(parse_lits(bytes).compat_id, out.checksum, "{target}");
         }
     }
 }

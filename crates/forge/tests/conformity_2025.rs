@@ -9,7 +9,7 @@
 //!      `kal_read_feast` retourne nature == Sollemnitas.
 //!   5. `occurrence_flags` corrects : doy du Samedi Saint a le bit HAS_VESPERAE_I.
 //!   6. `LitsProvider::get(feast_id, 2025)` retourne le label latin de Pâques.
-//!   7. `kald_build_id` cohérent entre `.kald` et `.lits`.
+//!   7. `compat_id` cohérent entre `.kald` et `.lits`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -91,8 +91,9 @@ fn fixture() -> &'static Fixture {
         let registry = build_effective_registry(&rite, &target).expect("registre effectif");
         let ids = table.ids_for(&registry).expect("FeastID de generale");
 
-        let kald_checksum = compile_effective_with_i18n(&rite, &target, &ids, &kald, 0, &lits_dir)
-            .expect("compilation effective");
+        let kald_checksum =
+            compile_effective_with_i18n(&rite, "romanus", &target, &ids, &kald, 0, &lits_dir)
+                .expect("compilation effective");
 
         let kald_bytes = fs::read(&kald).expect("lecture .kald");
         let lits_bytes = fs::read(lits_dir.join("la.lits")).expect("lecture la.lits");
@@ -256,25 +257,13 @@ fn lits_provider_get_easter_2025() {
     );
 }
 
-// ─── 7. kald_build_id : cohérence .kald ↔ .lits ─────────────────────────────
+// ─── 7. compat_id : cohérence .kald ↔ .lits ─────────────────────────────────
 
 #[test]
-fn kald_build_id_coherent_with_lits() {
+fn compat_id_coherent_with_lits() {
     let f = fixture();
-
-    let expected_build_id = &f.kald_checksum[..8];
-
-    assert!(
-        f.lits_bytes.len() >= 20,
-        ".lits trop court pour contenir un header valide"
-    );
-    let lits_build_id = &f.lits_bytes[12..20];
-
-    assert_eq!(
-        lits_build_id, expected_build_id,
-        "kald_build_id incohérent : .kald={:?}, .lits={:?}",
-        expected_build_id, lits_build_id
-    );
+    assert_eq!(&f.lits_bytes[24..56], &f.kald_checksum);
+    assert_eq!(&f.kald_bytes[64..96], &f.kald_checksum);
 }
 
 // ─── Bonus : header .lits ────────────────────────────────────────────────────
@@ -285,5 +274,5 @@ fn lits_header_magic_and_version() {
     assert!(f.lits_bytes.len() >= 6);
     assert_eq!(&f.lits_bytes[0..4], b"LITS", "magic .lits invalide");
     let version = u16::from_le_bytes([f.lits_bytes[4], f.lits_bytes[5]]);
-    assert_eq!(version, 1u16, "version .lits doit être 1");
+    assert_eq!(version, 2u16, "version .lits doit être 2");
 }

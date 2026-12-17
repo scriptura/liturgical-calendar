@@ -58,15 +58,24 @@ use std::path::Path;
 /// - latin obligatoire pour toute période structurelle (sinon erreur) ;
 /// - warnings (repli latin, annotation ignorée, entrée inactive) émis sur
 ///   `stderr` avant la compilation, dans un ordre déterministe ;
-/// - `build_id` des `.lits` = celui du `.kald` (vérifié après écriture).
+/// - `rite` : inscrit dans l'en-tête `.kald`, validé avant tout calcul ; il
+///   n'est jamais déduit de `rite_root` ;
+/// - `compat_id` des `.lits` = checksum du `.kald` ; chaque couple est revalidé
+///   par le Core après écriture.
 pub fn compile_effective_with_i18n(
     rite_root: &Path,
+    rite: &str,
     target: &composition::SourceId,
     feast_ids: &std::collections::BTreeMap<String, u16>,
     output: &Path,
     variant_id: u16,
     lits_dir: &Path,
 ) -> Result<[u8; 32], ForgeError> {
+    if !artifacts::is_valid_rite(rite) {
+        return Err(ForgeError::InvalidRite {
+            rite: rite.to_owned(),
+        });
+    }
     let (epochs, registry) = effective::build_effective_registry_with_epochs(rite_root, target)?;
     check_classes(&registry)?;
 
@@ -82,7 +91,7 @@ pub fn compile_effective_with_i18n(
         langs,
         lits_dir,
     };
-    compile_core(registry, feast_ids, output, variant_id, lits)
+    compile_core(registry, feast_ids, output, rite, variant_id, lits)
 }
 
 /// Projection `.lits` déjà résolue : tout ce dont l'empaquetage a besoin.
@@ -112,6 +121,7 @@ fn compile_core(
     registry: FeastRegistry,
     feast_ids: &std::collections::BTreeMap<String, u16>,
     output: &Path,
+    rite: &str,
     variant_id: u16,
     plan: LitsPlan<'_>,
 ) -> Result<[u8; 32], ForgeError> {
@@ -164,7 +174,7 @@ fn compile_core(
     }
 
     // ── Étape 6 — Binary Packing `.kald` ─────────────────────────────────────
-    let kald_checksum = write_kald(output, all_entries, &feast_registry, pool, variant_id)?;
+    let kald_checksum = write_kald(output, all_entries, &feast_registry, pool, variant_id, rite)?;
 
     // ── Étape 6 — Binary Packing `.lits` (une par langue) ────────────────────
     for lang in &plan.langs {
@@ -172,29 +182,21 @@ fn compile_core(
         crate::lits_writer::write_lits(&lits_path, &plan.table, lang, &kald_checksum)?;
     }
 
-    // ── Vérification de cohérence build ID ───────────────────────────────────
-    let expected_build_id = &kald_checksum[..8];
+    // ── Revalidation de chaque couple par le Core ────────────────────────────
     for lang in &plan.langs {
         let lits_path = plan.lits_dir.join(format!("{}.lits", lang));
-        let header =
-            std::fs::read(&lits_path).map_err(|e| ForgeError::ArtifactVerificationFailed {
+        let lits_compat_id = std::fs::read(&lits_path)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| artifacts::validate_lits(&bytes))
+            .map_err(|reason| ForgeError::ArtifactVerificationFailed {
                 kald_path: lits_path.clone(),
-                reason: e.to_string(),
+                reason,
             })?;
-        if header.len() < 20 {
-            return Err(ForgeError::ArtifactVerificationFailed {
-                kald_path: lits_path.clone(),
-                reason: format!("header tronqué ({} octets)", header.len()),
-            });
-        }
-        let lits_build_id: [u8; 8] = header[12..20].try_into().unwrap();
-        if lits_build_id != expected_build_id {
-            let mut kald_id = [0u8; 8];
-            kald_id.copy_from_slice(expected_build_id);
-            return Err(ForgeError::ArtifactBuildIdMismatch {
+        if lits_compat_id != kald_checksum {
+            return Err(ForgeError::ArtifactCompatIdMismatch {
                 lits_path,
-                lits_build_id,
-                kald_build_id: kald_id,
+                lits_compat_id,
+                kald_compat_id: kald_checksum,
             });
         }
     }

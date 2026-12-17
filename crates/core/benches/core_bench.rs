@@ -38,7 +38,7 @@ fn encode_entry(e: &TimelineEntry) -> [u8; 8] {
     b
 }
 
-/// Construit un buffer `.kald` v5 valide.
+/// Construit un buffer `.kald` v7 valide.
 ///
 /// `range`    : années couvertes — la Timeline compte `range × 366` slots.
 ///
@@ -55,34 +55,29 @@ fn build_kald(
     let registry_count = registry.len() as u32;
     let registry_size = registry_count as usize * 4;
     let timeline_size = entry_count as usize * 8;
-    let pool_offset = 80u32 + registry_count * 4 + entry_count * 8;
-    let total = 80 + registry_size + timeline_size + pool.len();
+    let pool_offset = 96u32 + registry_count * 4 + entry_count * 8;
+    let total = 96 + registry_size + timeline_size + pool.len();
     let mut buf = vec![0u8; total];
 
     // Feast Registry
     for (i, fe) in registry.iter().enumerate() {
-        let off = 80 + i * 4;
+        let off = 96 + i * 4;
         buf[off..off + 4].copy_from_slice(&encode_feast(fe));
     }
 
     // Timeline Body
     for &(idx, ref entry) in slots {
-        let off = 80 + registry_size + idx as usize * 8;
+        let off = 96 + registry_size + idx as usize * 8;
         buf[off..off + 8].copy_from_slice(&encode_entry(entry));
     }
 
     // Secondary Pool
     if !pool.is_empty() {
-        let pool_start = 80 + registry_size + timeline_size;
+        let pool_start = 96 + registry_size + timeline_size;
         buf[pool_start..pool_start + pool.len()].copy_from_slice(pool);
     }
 
-    // SHA-256(Registry ∥ Timeline ∥ Pool)
-    let mut hasher = Sha256::new();
-    hasher.update(&buf[80..]);
-    let checksum = hasher.finalize();
-
-    // Header (80 octets)
+    // Header (96 octets)
     buf[0..4].copy_from_slice(b"KALD");
     buf[4..6].copy_from_slice(&KALD_FORMAT_VERSION.to_le_bytes());
     buf[6..8].copy_from_slice(&0u16.to_le_bytes()); // variant_id
@@ -91,12 +86,19 @@ fn build_kald(
     buf[12..16].copy_from_slice(&entry_count.to_le_bytes()); // entry_count
     buf[16..20].copy_from_slice(&pool_offset.to_le_bytes()); // pool_offset
     buf[20..24].copy_from_slice(&(pool.len() as u32).to_le_bytes()); // pool_size
-    buf[24..28].copy_from_slice(&80u32.to_le_bytes()); // registry_offset
+    buf[24..28].copy_from_slice(&96u32.to_le_bytes()); // registry_offset
     buf[28..32].copy_from_slice(&registry_count.to_le_bytes()); // registry_count
     // [32..36] feast_id_base + _reserved = 0x00
-    buf[36..68].copy_from_slice(checksum.as_slice()); // SHA-256
-    buf[68..76].copy_from_slice(&LAYOUT_DISCRIMINANT.to_le_bytes()); // discriminant
-    // [76..80] _reserved2 = 0x00
+    buf[36..43].copy_from_slice(b"romanus"); // rite
+    buf[52..60].copy_from_slice(&LAYOUT_DISCRIMINANT.to_le_bytes()); // discriminant
+    // [60..64] _reserved2 = 0x00
+
+    // SHA-256(header[0..64] ∥ Registry ∥ Timeline ∥ Pool)
+    let mut hasher = Sha256::new();
+    hasher.update(&buf[..64]);
+    hasher.update(&buf[96..]);
+    let checksum = hasher.finalize();
+    buf[64..96].copy_from_slice(checksum.as_slice());
 
     // Validation post-construction — panique si le buffer est invalide.
     let rc = unsafe { kal_validate_header(buf.as_ptr(), buf.len(), core::ptr::null_mut()) };

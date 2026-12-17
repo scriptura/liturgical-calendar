@@ -46,7 +46,10 @@ fn compile(target: &str, run: &str) -> Compiled {
     let registry = build_effective_registry(&rite_root, &source).unwrap();
     let ids = table.ids_for(&registry).unwrap();
     let kald_path = work.join("target.kald");
-    compile_effective_with_i18n(&rite_root, &source, &ids, &kald_path, 0, &lits_dir).unwrap();
+    compile_effective_with_i18n(
+        &rite_root, "romanus", &source, &ids, &kald_path, 0, &lits_dir,
+    )
+    .unwrap();
 
     let lits = fs::read_dir(&lits_dir)
         .unwrap()

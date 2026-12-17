@@ -94,7 +94,8 @@ fn artifacts() -> &'static Path {
         let table = sync_feast_registry_lock(&rite, &base.join("feast_registry.lock")).unwrap();
         let registry = build_effective_registry(&rite, &target).unwrap();
         let ids = table.ids_for(&registry).unwrap();
-        compile_effective_with_i18n(&rite, &target, &ids, &out.join(KALD), 0, &lits).unwrap();
+        compile_effective_with_i18n(&rite, "romanus", &target, &ids, &out.join(KALD), 0, &lits)
+            .unwrap();
         fs::rename(lits.join("la.lits"), out.join(LA)).unwrap();
         fs::rename(lits.join("fr_FR.lits"), out.join(FR)).unwrap();
         out
@@ -175,7 +176,7 @@ fn raw_adds_the_binary_fields() {
     let raw = ok(&["day", "2025-04-20", "--raw"]);
     assert!(!plain.contains("feast_id"));
     assert!(raw.starts_with(&plain), "{raw}");
-    for field in ["build_id=", "doy=110", "primary_index=", "feast_id=0x"] {
+    for field in ["compat_id=", "doy=110", "primary_index=", "feast_id=0x"] {
         assert!(raw.contains(field), "{field}\n{raw}");
     }
 }
@@ -213,6 +214,14 @@ fn slot_59_of_a_common_year_is_padding_without_date() {
     assert!(leap.starts_with("2024-02-29 · "), "{leap}");
 }
 
+/// Recalcule l'empreinte logée en `[at..end]`, qui couvre tout le reste.
+fn reseal(bytes: &mut [u8], at: usize, end: usize) {
+    let mut hasher = Sha256::new();
+    hasher.update(&bytes[..at]);
+    hasher.update(&bytes[end..]);
+    bytes[at..end].copy_from_slice(&hasher.finalize());
+}
+
 #[test]
 fn padding_slot_holding_data_is_reported() {
     let dir = scratch("anomaly");
@@ -222,8 +231,7 @@ fn padding_slot_holding_data_is_reported() {
     let slot = (2025 - 1969) * 366 + 59;
     let at = (registry_offset + registry_count * 4) as usize + slot * 8;
     bytes[at..at + 2].copy_from_slice(&1u16.to_le_bytes());
-    let digest = Sha256::digest(&bytes[80..]);
-    bytes[36..68].copy_from_slice(&digest);
+    reseal(&mut bytes, 64, 96);
     let kald = dir.join("anomalie.kald");
     fs::write(&kald, bytes).unwrap();
 
@@ -386,10 +394,11 @@ fn corrupt_kald_is_rejected() {
 }
 
 #[test]
-fn build_id_mismatch_is_rejected_even_on_an_empty_slot() {
+fn compat_id_mismatch_is_rejected_even_on_an_empty_slot() {
     let dir = scratch("mismatch");
     let mut bytes = fs::read(artifacts().join(LA)).unwrap();
-    bytes[12] ^= 0xFF;
+    bytes[24] ^= 0xFF; // compat_id, fichier par ailleurs intègre
+    reseal(&mut bytes, 56, 88);
     let lits = dir.join("autre.lits");
     fs::write(&lits, bytes).unwrap();
     let kald = artifacts().join(KALD);
@@ -402,7 +411,7 @@ fn build_id_mismatch_is_rejected_even_on_an_empty_slot() {
         fails(
             &[&["day"][..], &when, &tail].concat(),
             1,
-            "build_id mismatch",
+            "compat_id mismatch",
         );
     }
 }

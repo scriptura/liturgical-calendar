@@ -203,12 +203,12 @@ fn emit_lits_republishes_labels_next_to_a_matching_kald() {
     let sb = Sandbox::new("lits_matching");
     sb.ok(&[]);
     let (kald, la) = (sb.file(KALD), sb.file(LA));
-    // Un libellé modifié ne change pas le `build_id` : le `.kald` reste compatible.
+    // Un libellé modifié ne change pas le `compat_id` : le `.kald` reste compatible.
     sb.label("generale", "la", "sanctus_g", "Sanctus G, correctus");
     sb.ok(&["--emit", "lits"]);
     assert_eq!(sb.file(KALD), kald);
     assert_ne!(sb.file(LA), la);
-    assert_eq!(sb.file(LA)[12..20], kald[36..44]);
+    assert_eq!(sb.file(LA)[24..56], kald[64..96]);
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn emit_lits_refuses_an_incompatible_or_corrupt_kald() {
     let sb = Sandbox::new("lits_mismatch");
     sb.ok(&[]);
     sb.feast("generale", "sanctus_g", 12);
-    sb.refused(&["--emit", "lits"], "build_id");
+    sb.refused(&["--emit", "lits"], "compat_id");
 
     let mut bytes = sb.file(KALD);
     *bytes.last_mut().unwrap() ^= 0xFF;
@@ -238,7 +238,7 @@ fn emit_kald_refuses_incompatible_or_corrupt_lits() {
 
     // La publication complète remplace le couple.
     sb.ok(&[]);
-    assert_eq!(sb.file(LA)[12..20], sb.file(KALD)[36..44]);
+    assert_eq!(sb.file(LA)[24..56], sb.file(KALD)[64..96]);
 }
 
 #[test]
@@ -258,17 +258,74 @@ fn orphan_locale_blocks_a_new_incompatible_kald() {
 }
 
 #[test]
-fn emit_lits_leaves_an_orphan_locale_untouched() {
+fn emit_lits_refuses_an_incompatible_orphan_locale() {
     let sb = Sandbox::new("orphan_lits");
     sb.ok(&[]);
     let old_fr = sb.file(FR);
     fs::remove_dir_all(sb.corpus.join("romanus/generale/i18n/fr_FR")).unwrap();
+
+    // Même `.kald` : l'orphelin reste compatible et intact.
+    sb.ok(&["--emit", "lits"]);
+    assert_eq!(sb.file(FR), old_fr);
+
     sb.feast("generale", "sanctus_g", 12);
     fs::remove_dir_all(&sb.out).unwrap();
     sb.ok(&["--emit", "kald"]);
     fs::write(sb.out.join(FR), &old_fr).unwrap();
-    sb.ok(&["--emit", "lits"]);
-    assert_eq!(sb.file(FR), old_fr);
+    sb.refused(&["--emit", "lits"], FR);
+}
+
+/// `.lits` v1 minimal (32 octets, aucune entrée).
+fn lits_v1(locale: &str) -> Vec<u8> {
+    let mut b = vec![0u8; 32];
+    b[0..4].copy_from_slice(b"LITS");
+    b[4] = 1;
+    b[6..6 + locale.len()].copy_from_slice(locale.as_bytes());
+    b[24] = 32;
+    b
+}
+
+/// En-tête `.kald` d'une version antérieure : la version suffit au refus.
+fn as_kald_v6(mut kald: Vec<u8>) -> Vec<u8> {
+    kald[4] = 6;
+    kald
+}
+
+#[test]
+fn a_previous_format_companion_blocks_partial_emissions() {
+    let sb = Sandbox::new("previous_format");
+    sb.ok(&[]);
+    let (kald, la) = (sb.file(KALD), sb.file(LA));
+
+    fs::write(sb.out.join(LA), lits_v1("la")).unwrap();
+    sb.refused(&["--emit", "kald"], "UnsupportedVersion(1)");
+
+    fs::write(sb.out.join(LA), &la).unwrap();
+    fs::write(sb.out.join(KALD), as_kald_v6(kald.clone())).unwrap();
+    sb.refused(&["--emit", "lits"], "version de format non supportée");
+
+    // La publication complète remplace les deux.
+    sb.ok(&[]);
+    assert_eq!((sb.file(KALD), sb.file(LA)), (kald, la));
+}
+
+#[test]
+fn a_previous_format_orphan_locale_blocks_every_mode() {
+    let sb = Sandbox::new("previous_orphan");
+    sb.ok(&[]);
+    fs::write(sb.out.join("romanus_generale_en_EN.lits"), lits_v1("en_EN")).unwrap();
+    for args in [&[][..], &["--emit", "kald"], &["--emit", "lits"]] {
+        sb.refused(args, "romanus_generale_en_EN.lits");
+    }
+}
+
+#[test]
+fn a_rite_longer_than_16_bytes_is_refused_without_side_effect() {
+    let sb = Sandbox::new("long_rite");
+    let output = sb.run_raw(&["--rite", "abcdefghijklmnopq", "--reserve-variants"]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("16 octets"), "{}", stderr(&output));
+    assert!(!sb.out.exists());
 }
 
 #[test]

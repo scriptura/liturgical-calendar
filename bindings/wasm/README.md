@@ -42,7 +42,7 @@ Le bridge nécessite deux fichiers produits par `liturgical-calendar-forge` :
 | Fichier         | Rôle                                                  |
 | --------------- | ----------------------------------------------------- |
 | `calendar.kald` | Table calendaire compilée (entrées + pool secondaire) |
-| `calendar.lits` | Labels i18n UTF-8 (liés au `.kald` par `build_id`)    |
+| `calendar.lits` | Labels i18n UTF-8 (liés au `.kald` par `compat_id`)    |
 
 Ces fichiers doivent être placés dans `www/` avant de lancer le serveur.
 
@@ -185,12 +185,12 @@ uint32_t kal_wasm_alloc_lits(uint32_t len);
 ### Commit (phase 2)
 
 ```c
-// Valide le header .kald v6 (magic, version, discriminant de layout, SHA-256).
+// Valide le header .kald v7 (magic, version, discriminant de layout, rite, SHA-256).
 // Retourne 0 (OK) ou un code d'erreur Core négatif.
 int32_t kal_wasm_commit_kald(void);
 
-// Vérifie build_id (kald_checksum[..8] == lits_header[12..20])
-// et valide le header .lits.
+// Valide le .lits v2 (empreinte comprise), puis vérifie que son compat_id
+// égale le checksum du .kald.
 // Retourne 0 (OK) ou un code d'erreur négatif.
 int32_t kal_wasm_commit_lits(void);
 ```
@@ -351,8 +351,8 @@ uint32_t kal_wasm_annotation_len(void);
 |  -10 | `KAL_ERR_SCHEMA`            | Core    | Discriminant de layout incompatible (dérive de schéma) |
 |  -20 | `KAL_ERR_NOT_READY`         | Bridge  | Bridge non dans l'état requis                          |
 |  -21 | `KAL_ERR_BUF_OVERFLOW`      | Bridge  | Taille demandée > capacité statique                    |
-|  -22 | `KAL_ERR_BUILD_ID_MISMATCH` | Bridge  | `.kald` et `.lits` issus de builds différents          |
-|  -23 | `KAL_ERR_LITS_INVALID`      | Bridge  | Header `.lits` invalide                                |
+|  -22 | `KAL_ERR_BUILD_ID_MISMATCH` | Bridge  | `.kald` et `.lits` incompatibles (`compat_id`)         |
+|  -23 | `KAL_ERR_LITS_INVALID`      | Bridge  | Fichier `.lits` invalide ou corrompu                   |
 
 ---
 

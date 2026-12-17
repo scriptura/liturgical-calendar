@@ -109,7 +109,7 @@ fn three_real_targets_compile_with_coherent_artifacts() {
         let mut locales = 0;
         for lang in ["en_EN", "fr_FR", "la"] {
             let lits = &files[&format!("{flat}_{lang}.lits")];
-            assert_eq!(lits[12..20], kald[36..44], "{flat}_{lang} : build_id");
+            assert_eq!(lits[24..56], kald[64..96], "{flat}_{lang} : compat_id");
             locales += 1;
         }
         assert_eq!(locales, 3);

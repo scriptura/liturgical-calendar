@@ -1,4 +1,4 @@
-//! Engine de lecture du format binaire `.kald` v6 — `no_std`, `no_alloc`.
+//! Engine de lecture du format binaire `.kald` v7 — `no_std`, `no_alloc`.
 //!
 //! Surface FFI : [`kal_validate_header`], [`kal_validate_header_fast`],
 //! [`kal_read_entry`], [`kal_read_feast`], [`kal_read_secondary`],
@@ -16,7 +16,7 @@
 pub mod entry;
 /// Interface C-ABI : fonctions FFI et codes de retour.
 pub mod ffi;
-/// Structure `Header` v6 et validation du fichier `.kald`.
+/// Structure `Header` v7 et validation du fichier `.kald`.
 pub mod header;
 /// Projecteur zero-copy sur un buffer `.lits`.
 pub mod lits_provider;
@@ -40,6 +40,6 @@ pub use ffi::{
 
 pub use ffi::{
     KAL_ENGINE_OK, KAL_ERR_BUF_TOO_SMALL, KAL_ERR_CHECKSUM, KAL_ERR_FILE_SIZE, KAL_ERR_INDEX_OOB,
-    KAL_ERR_MAGIC, KAL_ERR_NULL_PTR, KAL_ERR_POOL_OOB, KAL_ERR_RESERVED, KAL_ERR_SCHEMA,
-    KAL_ERR_VERSION,
+    KAL_ERR_MAGIC, KAL_ERR_NULL_PTR, KAL_ERR_POOL_OOB, KAL_ERR_RESERVED, KAL_ERR_RITE,
+    KAL_ERR_SCHEMA, KAL_ERR_VERSION,
 };

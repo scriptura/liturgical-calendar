@@ -588,7 +588,8 @@ fn compiles_deterministically_with_global_ids() {
             let out = r.root.join(name);
             fs::create_dir_all(&out).unwrap();
             let kald = out.join("generale.kald");
-            compile_effective_with_i18n(&r.root, &sid("generale"), &ids, &kald, 0, &out).unwrap();
+            compile_effective_with_i18n(&r.root, "romanus", &sid("generale"), &ids, &kald, 0, &out)
+                .unwrap();
             fs::read(kald).unwrap()
         })
         .collect();

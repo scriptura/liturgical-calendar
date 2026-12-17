@@ -1,4 +1,4 @@
-//! Wrapper Flutter — `liturgical-calendar-core` v6.
+//! Wrapper Flutter — `liturgical-calendar-core` v7.
 //!
 //! Ce crate expose **une seule** nouvelle fonction C-ABI : [`kal_lits_get_label`].
 //!
@@ -22,8 +22,8 @@
 
 use liturgical_calendar_core::{
     ffi::{
-        KAL_ENGINE_OK, KAL_ERR_BUF_TOO_SMALL, KAL_ERR_FILE_SIZE, KAL_ERR_INDEX_OOB, KAL_ERR_MAGIC,
-        KAL_ERR_NULL_PTR, KAL_ERR_VERSION,
+        KAL_ENGINE_OK, KAL_ERR_BUF_TOO_SMALL, KAL_ERR_CHECKSUM, KAL_ERR_FILE_SIZE,
+        KAL_ERR_INDEX_OOB, KAL_ERR_MAGIC, KAL_ERR_NULL_PTR, KAL_ERR_VERSION,
     },
     lits_provider::{LitsError, LitsProvider},
 };
@@ -44,9 +44,10 @@ use liturgical_calendar_core::{
 /// |------|------------------------|--------------------------------------------|
 /// | 0    | `KAL_ENGINE_OK`        | Succès                                     |
 /// | -1   | `KAL_ERR_NULL_PTR`     | `lits_bytes`, `out_label_ptr` ou `out_label_len` est null |
-/// | -2   | `KAL_ERR_BUF_TOO_SMALL`| Buffer < 32 octets                         |
+/// | -2   | `KAL_ERR_BUF_TOO_SMALL`| Buffer < 88 octets                         |
 /// | -3   | `KAL_ERR_MAGIC`        | Magic != `b"LITS"`                         |
-/// | -4   | `KAL_ERR_VERSION`      | Version != 1                               |
+/// | -4   | `KAL_ERR_VERSION`      | Version != 2                               |
+/// | -5   | `KAL_ERR_CHECKSUM`     | `content_sha256` incorrect                 |
 /// | -6   | `KAL_ERR_FILE_SIZE`    | Layout `.lits` incohérent                  |
 /// | -7   | `KAL_ERR_INDEX_OOB`    | `(feast_id, year)` absent du corpus        |
 ///
@@ -81,6 +82,7 @@ pub unsafe extern "C" fn kal_lits_get_label(
                 LitsError::InvalidMagic => KAL_ERR_MAGIC,
                 LitsError::UnsupportedVersion(_) => KAL_ERR_VERSION,
                 LitsError::CorruptLayout => KAL_ERR_FILE_SIZE,
+                LitsError::Checksum => KAL_ERR_CHECKSUM,
             };
         }
     };
@@ -116,12 +118,17 @@ pub unsafe extern "C" fn kal_lits_get_label(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
 
+    /// `.lits` v2 sans entrée, locale `la`.
     fn make_minimal_lits() -> Vec<u8> {
-        let mut buf = vec![0u8; 32];
+        let mut buf = vec![0u8; 88];
         buf[0..4].copy_from_slice(b"LITS");
-        buf[4..6].copy_from_slice(&1u16.to_le_bytes());
-        buf[24..28].copy_from_slice(&32u32.to_le_bytes());
+        buf[4..6].copy_from_slice(&2u16.to_le_bytes());
+        buf[6..8].copy_from_slice(b"la");
+        // SHA-256(data[0..56]) : empreinte d'un fichier sans table ni pool.
+        let digest = Sha256::digest(&buf[..56]);
+        buf[56..88].copy_from_slice(&digest);
         buf
     }
 

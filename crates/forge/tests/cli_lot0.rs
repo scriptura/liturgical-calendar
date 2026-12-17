@@ -493,12 +493,12 @@ fn lits_are_qualified_by_target_without_cross_contamination() {
         ]
     );
 
-    // Chaque `.lits` porte le build_id du `.kald` de sa cible.
+    // Chaque `.lits` porte le compat_id du `.kald` de sa cible.
     for target in ["romanus_generale", "romanus_conferentiarum_aa"] {
         let kald = fs::read(sb.out.join(format!("{target}.kald"))).unwrap();
         for lang in ["la", "fr_FR"] {
             let lits = fs::read(sb.out.join(format!("{target}_{lang}.lits"))).unwrap();
-            assert_eq!(lits[12..20], kald[36..44], "{target}_{lang}");
+            assert_eq!(lits[24..56], kald[64..96], "{target}_{lang}");
         }
     }
 }
@@ -515,7 +515,7 @@ fn stale_artifacts_of_the_same_target_are_replaced_not_reused() {
     let out = snapshot(&sb.out);
     let kald = fs::read(sb.out.join("romanus_generale.kald")).unwrap();
     let la = fs::read(sb.out.join("romanus_generale_la.lits")).unwrap();
-    assert_eq!(la[12..20], kald[36..44], "ancien .lits repris");
+    assert_eq!(la[24..56], kald[64..96], "ancien .lits repris");
     // Seules les locales de la composition sont publiées ; l'ancien fichier étranger reste.
     assert_eq!(
         out["romanus_generale_de.lits"].as_deref(),

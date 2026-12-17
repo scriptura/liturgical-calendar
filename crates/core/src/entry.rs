@@ -4,7 +4,7 @@ use crate::types::{Color, DomainError, LiturgicalPeriod, Nature, Precedence};
 
 /// Version du format `.kald` — v6 : `LiturgicalPeriod` et `liturgical_week`
 /// déplacés dans `TimelineEntry`; `FeastEntry.flags[10:8]` libérés.
-pub const KALD_FORMAT_VERSION: u16 = 6;
+pub const KALD_FORMAT_VERSION: u16 = 7;
 
 // ── FeastEntry ────────────────────────────────────────────────────────────────
 
@@ -324,7 +324,7 @@ mod tests {
     fn layout_discriminant_nonzero_and_encodes_version() {
         assert_ne!(LAYOUT_DISCRIMINANT, 0);
         let version_bits = (LAYOUT_DISCRIMINANT >> 48) & 0xFF;
-        assert_eq!(version_bits, KALD_FORMAT_VERSION as u64); // 6
+        assert_eq!(version_bits, KALD_FORMAT_VERSION as u64);
     }
 
     #[test]

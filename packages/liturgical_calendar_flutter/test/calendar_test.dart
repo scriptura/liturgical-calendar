@@ -29,13 +29,13 @@ void _u64le(Uint8List b, int o, int v) {
   }
 }
 
-/// Discriminant de layout de [KalTimelineEntry] v6 :
+/// Discriminant de layout de [KalTimelineEntry] v7 :
 /// `size(8) ^ (off_secondary_offset(2)<<8) ^ (off_occ_flags(4)<<16)
 ///  ^ (off_secondary_count(5)<<24) ^ (off_liturgical_week(6)<<32)
-///  ^ (off_reserved(7)<<40) ^ (version(6)<<48)`
-const int _kLayoutDiscriminant = 0x0006070605040208;
+///  ^ (off_reserved(7)<<40) ^ (version(7)<<48)`
+const int _kLayoutDiscriminant = 0x0007070605040208;
 
-/// Génère un buffer `.kald` v6 avec SHA-256 correct.
+/// Génère un buffer `.kald` v7 avec SHA-256 correct.
 ///
 /// Sans [feastIds], tous les slots sont des Padding Entries. Sinon le registre
 /// les contient et le 1er janvier porte la première comme fête principale.
@@ -46,43 +46,46 @@ Uint8List _makeKald({
   int range          = 1,
 }) {
   final registrySize   = feastIds.length * 4;
-  final timelineOffset = 80 + registrySize;
+  final timelineOffset = 96 + registrySize;
   final poolOffset     = timelineOffset + entryCount * 8;
   final buf = Uint8List(poolOffset);
 
   // Registry et Timeline.
   for (var i = 0; i < feastIds.length; i++) {
-    _u16le(buf, 80 + i * 4, feastIds[i]);
+    _u16le(buf, 96 + i * 4, feastIds[i]);
   }
   if (feastIds.isNotEmpty) _u16le(buf, timelineOffset, 1); // primary_index
 
-  // Header (80 octets).
+  // Header (96 octets).
   buf[0] = 0x4B; buf[1] = 0x41; buf[2] = 0x4C; buf[3] = 0x44; // KALD
-  _u16le(buf,  4, 6);               // version = 6
+  _u16le(buf,  4, 7);               // version = 7
   _u16le(buf,  8, epoch);           // epoch
   _u16le(buf, 10, range);           // range
   _u32le(buf, 12, entryCount);      // entry_count
   _u32le(buf, 16, poolOffset);      // pool_offset
   // pool_size = 0 (déjà 0)
-  _u32le(buf, 24, 80);              // registry_offset
+  _u32le(buf, 24, 96);              // registry_offset
   _u32le(buf, 28, feastIds.length); // registry_count
   // feastIdBase, reserved = 0
-  buf.setAll(36, sha256.convert(buf.sublist(80)).bytes); // checksum
-  _u64le(buf, 68, _kLayoutDiscriminant);                 // layout_discriminant
+  buf.setAll(36, 'romanus'.codeUnits);   // rite
+  _u64le(buf, 52, _kLayoutDiscriminant); // layout_discriminant
   // reserved2 = 0
+  buf.setAll(
+    64,
+    sha256.convert([...buf.sublist(0, 64), ...buf.sublist(96)]).bytes,
+  ); // checksum
   return buf;
 }
 
-/// Retourne les 8 premiers octets du checksum embarqué dans un buffer `.kald`.
-List<int> _kaldBuildId(Uint8List kald) => kald.sublist(36, 44);
+/// `compat_id` : le checksum complet du `.kald`.
+List<int> _compatId(Uint8List kald) => kald.sublist(64, 96);
 
-/// Génère un buffer `.lits` v1 : une entrée par élément de [labels], valide
+/// Génère un buffer `.lits` v2 : une entrée par élément de [labels], valide
 /// sur la seule année 2024, sans annotation.
 ///
-/// [buildId] : 8 octets correspondant à `kald.checksum[0..8]`.
 /// Les clés de [labels] doivent être croissantes.
-Uint8List _makeLits(List<int> buildId, [Map<int, String> labels = const {}]) {
-  assert(buildId.length == 8);
+Uint8List _makeLits(List<int> compatId, [Map<int, String> labels = const {}]) {
+  assert(compatId.length == 32);
   final pool = <int>[];
   final offsets = <int>[];
   for (final label in labels.values) {
@@ -91,17 +94,17 @@ Uint8List _makeLits(List<int> buildId, [Map<int, String> labels = const {}]) {
       ..addAll(label.codeUnits) // ASCII
       ..add(0);
   }
-  final poolOffset = 32 + labels.length * 14;
+  final poolOffset = 88 + labels.length * 14;
   final buf = Uint8List(poolOffset + pool.length);
   buf[0] = 0x4C; buf[1] = 0x49; buf[2] = 0x54; buf[3] = 0x53; // LITS
-  _u16le(buf,  4, 1);  // version = 1
-  for (var i = 0; i < 8; i++) buf[12 + i] = buildId[i];  // build_id
-  _u32le(buf, 20, labels.length);
-  _u32le(buf, 24, poolOffset);
-  _u32le(buf, 28, pool.length);
+  _u16le(buf,  4, 2);  // version = 2
+  buf.setAll(6, 'la'.codeUnits);
+  _u32le(buf, 12, labels.length);
+  _u32le(buf, 16, pool.length);
+  buf.setAll(24, compatId);
   var i = 0;
   for (final id in labels.keys) {
-    final e = 32 + i * 14;
+    final e = 88 + i * 14;
     _u16le(buf, e, id);
     _u16le(buf, e + 2, 2024);
     _u16le(buf, e + 4, 2024);
@@ -110,6 +113,10 @@ Uint8List _makeLits(List<int> buildId, [Map<int, String> labels = const {}]) {
     i++;
   }
   buf.setAll(poolOffset, pool);
+  buf.setAll(
+    56,
+    sha256.convert([...buf.sublist(0, 56), ...buf.sublist(88)]).bytes,
+  ); // content_sha256
   return buf;
 }
 
@@ -122,7 +129,7 @@ void main() {
 
   setUpAll(() {
     validKald = _makeKald(epoch: 2024, range: 1, entryCount: 366);
-    validLits = _makeLits(_kaldBuildId(validKald));
+    validLits = _makeLits(_compatId(validKald));
   });
 
   // ── toDoy ─────────────────────────────────────────────────────────────────
@@ -163,7 +170,7 @@ void main() {
 
     test('lève KalValidationException sur SHA-256 corrompu', () {
       final bad = Uint8List.fromList(validKald);
-      bad[36] ^= 0xFF; // corruption dans checksum
+      bad[64] ^= 0xFF; // corruption dans checksum
       final cal = LiturgicalCalendar();
       expect(
         () => cal.load(bad, validLits),
@@ -181,13 +188,34 @@ void main() {
       );
     });
 
-    test('lève KalBuildIdMismatchException si build_id incohérent', () {
-      final wrongLits = _makeLits(List.filled(8, 0xFF));
+    test('lève KalBuildIdMismatchException si compat_id incohérent', () {
+      final wrongLits = _makeLits(List.filled(32, 0xFF));
       final cal = LiturgicalCalendar();
       expect(
         () => cal.load(validKald, wrongLits),
         throwsA(isA<KalBuildIdMismatchException>()),
       );
+    });
+
+    test('refuse un .lits dont un octet quelconque est altéré', () {
+      final kald = _makeKald(feastIds: [11]);
+      final lits = _makeLits(_compatId(kald), {11: 'A'});
+      final cal = LiturgicalCalendar();
+      for (var at = 0; at < lits.length; at++) {
+        final bad = Uint8List.fromList(lits)..[at] ^= 0x01;
+        expect(() => cal.load(kald, bad), throwsA(isA<KalException>()));
+      }
+    });
+
+    test('refuse un .kald à l\'en-tête altéré', () {
+      for (final at in [6, 8, 32, 36]) {
+        final bad = Uint8List.fromList(validKald)..[at] ^= 0x01;
+        final cal = LiturgicalCalendar();
+        expect(
+          () => cal.load(bad, validLits),
+          throwsA(isA<KalValidationException>()),
+        );
+      }
     });
 
     test('dispose sans erreur après load', () {
@@ -216,9 +244,9 @@ void main() {
 
   group('LiturgicalCalendar cycle de vie', () {
     final kaldA = _makeKald(feastIds: [11]);
-    final litsA = _makeLits(_kaldBuildId(kaldA), {11: 'A'});
+    final litsA = _makeLits(_compatId(kaldA), {11: 'A'});
     final kaldB = _makeKald(feastIds: [21, 22]);
-    final litsB = _makeLits(_kaldBuildId(kaldB), {21: 'B'});
+    final litsB = _makeLits(_compatId(kaldB), {21: 'B'});
 
     late LiturgicalCalendar cal;
     setUp(() {
@@ -264,7 +292,7 @@ void main() {
 
     final failures = <String, List<Uint8List>>{
       '.kald au magic invalide': [Uint8List.fromList(kaldB)..[0] = 0, litsB],
-      '.kald au checksum corrompu': [Uint8List.fromList(kaldB)..[36] ^= 0xFF, litsB],
+      '.kald au checksum corrompu': [Uint8List.fromList(kaldB)..[64] ^= 0xFF, litsB],
       '.kald vide': [Uint8List(0), litsB],
       '.lits d\'un autre .kald': [kaldB, litsA],
       '.lits tronqué': [kaldB, litsB.sublist(0, 8)],
