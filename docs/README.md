@@ -1,4 +1,4 @@
-<img src="./.github/assets/banner.svg" alt="Le Livre de Kells, folio 291v" width="1500" height="700" style="width: 100%">
+<img src="/.github/assets/banner.svg" alt="Le Livre de Kells, folio 291v" width="1500" height="700" style="width: 100%">
 
 # Liturgical Calendar
 
@@ -39,12 +39,12 @@ corpus YAML ──► Forge (compilation AOT) ──► .kald + .lits ──► 
 
 | Chemin | Rôle |
 |---|---|
-| [`crates/core`](crates/core) — `liturgical-calendar-core` | Runtime : lecture `.kald` / `.lits`, API FFI C. |
-| [`crates/forge`](crates/forge) — `liturgical-calendar-forge` | Compilateur corpus → artefacts. Binaires `kal-forge` (compilation) et `kal-read` (consultation). |
-| [`crates/liturgical-calendar`](crates/liturgical-calendar) — `liturgical-calendar` | Façade Rust : réexporte la surface du Core pour les intégrateurs. |
-| [`bindings/wasm`](bindings/wasm), [`bindings/flutter`](bindings/flutter) | Ponts WebAssembly et Flutter/Dart au-dessus du Core. |
-| [`corpus/`](corpus) | Source de vérité liturgique (YAML), par rite. |
-| [`docs/`](docs) | Contrats, ADR, spécifications, notes. |
+| [`crates/core`](/crates/core) — `liturgical-calendar-core` | Runtime : lecture `.kald` / `.lits`, API FFI C. |
+| [`crates/forge`](/crates/forge) — `liturgical-calendar-forge` | Compilateur corpus → artefacts. Binaires `kal-forge` (compilation) et `kal-read` (consultation). |
+| [`crates/liturgical-calendar`](/crates/liturgical-calendar) — `liturgical-calendar` | Façade Rust : réexporte la surface du Core pour les intégrateurs. |
+| [`bindings/wasm`](/bindings/wasm), [`bindings/flutter`](/bindings/flutter) | Ponts WebAssembly et Flutter/Dart au-dessus du Core. |
+| [`corpus/`](/corpus) | Source de vérité liturgique (YAML), par rite. |
+| [`docs/`](/) | Contrats, ADR, spécifications, notes. |
 
 ## Le corpus
 
@@ -132,7 +132,7 @@ principale
 
 ### Intégrer le runtime
 
-Depuis Rust, voir la façade [`crates/liturgical-calendar`](crates/liturgical-calendar). Depuis un langage tiers, l'API C du Core ; `kald_data` et `kald_len` désignent le contenu du `.kald`, préalablement chargé en mémoire :
+Depuis Rust, voir la façade [`crates/liturgical-calendar`](.crates/liturgical-calendar). Depuis un langage tiers, l'API C du Core ; `kald_data` et `kald_len` désignent le contenu du `.kald`, préalablement chargé en mémoire :
 
 ```c
 #include "kal_engine.h"
@@ -149,14 +149,14 @@ struct FeastEntry feast;
 rc = kal_read_feast(kald_data, kald_len, entry.primary_index, &feast);
 ```
 
-`kal_engine.h` n'est pas versionné dans le dépôt : il doit être généré manuellement avec `cbindgen`. La procédure et les détails de l'API sont dans [`crates/core`](crates/core).
+`kal_engine.h` n'est pas versionné dans le dépôt : il doit être généré manuellement avec `cbindgen`. La procédure et les détails de l'API sont dans [`crates/core`](/crates/core).
 
 ## Documentation
 
-- [`docs/guides/getting-started.md`](./docs/guides/getting-started.md) — prise en main de la ligne de commande.
-- [`docs/contracts/liturgical-scheme.md`](./docs/contracts/liturgical-scheme.md) — contrat de données YAML de la Forge (composition, célébrations, i18n).
-- [`docs/architecture`](./docs/architecture/README.md) — index architectural et décisions en vigueur (ADR).
-- [`docs/specifications`](./docs/specifications) — spécifications et notes de conception.
+- [`docs/guides/getting-started.md`](/docs/guides/getting-started.md) — prise en main de la ligne de commande.
+- [`docs/contracts/liturgical-scheme.md`](/docs/contracts/liturgical-scheme.md) — contrat de données YAML de la Forge (composition, célébrations, i18n).
+- [`docs/architecture`](/docs/architecture/README.md) — index architectural et décisions en vigueur (ADR).
+- [`docs/specifications`](/docs/specifications) — spécifications et notes de conception.
 
 Pour la syntaxe exacte de la ligne de commande, `kal-forge --help` et `kal-read --help` font foi.
 
