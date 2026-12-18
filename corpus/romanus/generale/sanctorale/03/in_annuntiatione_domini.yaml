@@ -17,7 +17,7 @@ history:
       # Le dispatch vers Pascha + 8 (Lundi de la IIe semaine) est statique.
       # NOTE SUR L'OPTIMISATION DU PIPELINE :
       # Les collisions avec les dimanches de Carême (Prec 2) ne sont pas listées.
-      # L'Engine applique la règle par défaut : Prec 2 > Prec 4.
+      # L'Engine applique la règle par défaut : Prec 2 > Prec 3.
       # Sans règle 'mobile' explicite, la TransferQueue alloue automatiquement DOY + 1.
       - collides:
           - dominica_in_palmis_de_passione_domini
