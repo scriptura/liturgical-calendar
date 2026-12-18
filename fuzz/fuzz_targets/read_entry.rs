@@ -1,42 +1,38 @@
 #![no_main]
-//! Cible fuzz : `kal_read_entry` — kald v5.
+//! Cible fuzz : `kal_read_entry` et `kal_read_feast` (KALD v7).
 //!
-//! Layout du corpus d'entrée (minimum 4 octets) :
-//!   [0..2]  → year  (u16 little-endian)
-//!   [2..4]  → doy   (u16 little-endian, day-of-year 0–365)
-//!   [4..]   → buf   (données `.kald` v5 arbitraires, potentiellement malformées)
-//!
-//! Invariant : aucun panic pour toute combinaison (year, doy, buf).
-//! Les cas hors-plage (doy=400, buf vide, buf tronqué, header corrompu) doivent
-//! retourner un code d'erreur, pas un UB.
+//! Invariants : aucun panic ni accès hors bornes, y compris sur un tampon
+//! jamais validé ; sur un en-tête accepté, tout slot couvert est lisible, tout
+//! autre est refusé, et le registre est borné par `registry_count`.
+
+mod common;
 
 use libfuzzer_sys::fuzz_target;
 use liturgical_calendar_core::{
-    entry::TimelineEntry,
-    ffi::{kal_read_entry, kal_read_feast},
+    entry::{FeastEntry, TimelineEntry},
+    ffi::{KAL_ERR_INDEX_OOB, kal_read_entry, kal_read_feast, kal_validate_header},
 };
+use std::mem::MaybeUninit;
 
 fuzz_target!(|data: &[u8]| {
-    if data.len() < 4 {
+    let mut input = common::Input(data);
+    let (year, doy, index) = (input.u16(), input.u16(), input.u16());
+    let buf = common::kald(&mut input);
+
+    let mut entry = TimelineEntry::zeroed();
+    let mut feast = FeastEntry::zeroed();
+    let rc = unsafe { kal_read_entry(buf.as_ptr(), buf.len(), year, doy, &mut entry) };
+    let rc_feast = unsafe { kal_read_feast(buf.as_ptr(), buf.len(), index, &mut feast) };
+
+    let mut header = MaybeUninit::uninit();
+    if unsafe { kal_validate_header(buf.as_ptr(), buf.len(), header.as_mut_ptr()) } != 0 {
         return;
     }
+    let h = unsafe { header.assume_init() };
 
-    let year = u16::from_le_bytes([data[0], data[1]]);
-    let doy  = u16::from_le_bytes([data[2], data[3]]);
-    let buf  = &data[4..];
+    let covered = doy <= 365 && year >= h.epoch && year < h.epoch.saturating_add(h.range);
+    assert_eq!(rc, if covered { 0 } else { KAL_ERR_INDEX_OOB });
 
-    // `TimelineEntry::zeroed()` garantit un état de départ déterministe.
-    let mut entry = TimelineEntry::zeroed();
-
-    let rc = unsafe { kal_read_entry(buf.as_ptr(), buf.len(), year, doy, &mut entry) };
-
-    // Si kal_read_entry réussit et retourne un primary_index non-nul,
-    // exercer kal_read_feast sur le même buffer — ne doit pas paniquer.
-    if rc == 0 && entry.primary_index != 0 {
-        use liturgical_calendar_core::entry::FeastEntry;
-        let mut feast = FeastEntry::zeroed();
-        let _ = unsafe {
-            kal_read_feast(buf.as_ptr(), buf.len(), entry.primary_index, &mut feast)
-        };
-    }
+    let known = index != 0 && u32::from(index) <= h.registry_count;
+    assert_eq!(rc_feast, if known { 0 } else { KAL_ERR_INDEX_OOB });
 });

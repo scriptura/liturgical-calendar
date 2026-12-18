@@ -1,0 +1,783 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 84411b2..e0e14aa 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -51,7 +51,7 @@ jobs:
+         with:
+           toolchain: 1.100.0
+           targets: ${{ matrix.target }}
+-          components: clippy
++          components: clippy, rustfmt
+ 
+       # ── Cache registry Cargo + artefacts compilés (clé par target) ──────
+       - name: Rust Cache
+@@ -66,10 +66,6 @@ jobs:
+         with:
+           tool: cross
+ 
+-      - name: Install wasm-pack (wasm)
+-        if: matrix.wasm
+-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+-
+       # ── Build liturgical-calendar-core ──────────────────────────────────
+       - name: Build Core (natif)
+         if: "!matrix.cross && !matrix.wasm"
+@@ -83,6 +79,19 @@ jobs:
+         if: matrix.wasm
+         run: cargo build -p liturgical-calendar-core --target ${{ matrix.target }}
+ 
++      # ── Pont WASM : lint sur la cible réelle, puis exécution sous Node ───
++      # wasm32 est une architecture 32 bits : ce test exécute les calculs de
++      # tailles du Core avec `usize` = 32 bits.
++      - name: Clippy + build bindings WASM
++        if: matrix.wasm
++        run: |
++          cargo clippy -p liturgical-calendar-wasm --target ${{ matrix.target }} -- -D warnings
++          cargo build-wasm
++
++      - name: Test cycle de vie WASM (Node)
++        if: matrix.wasm
++        run: node --test bindings/wasm/tests/lifecycle.test.mjs
++
+       # ── Tests unitaires + intégration ───────────────────────────────────
+       # Les tests Forge sont exécutés uniquement en natif (pas de cross, pas de wasm).
+       - name: Test Core (natif)
+@@ -101,6 +110,10 @@ jobs:
+         if: "!matrix.cross && !matrix.wasm"
+         run: cargo test -p liturgical-calendar-forge --target ${{ matrix.target }}
+ 
++      - name: Format
++        if: "!matrix.cross && !matrix.wasm"
++        run: cargo fmt --all --check
++
+       # ── Clippy — zéro warning requis (RUSTFLAGS="-D warnings" est hérité) ──
+       - name: Clippy Core + Forge
+         if: "!matrix.cross && !matrix.wasm"
+@@ -108,6 +121,50 @@ jobs:
+           cargo clippy -p liturgical-calendar-core -- -D warnings
+           cargo clippy -p liturgical-calendar-forge -- -D warnings
+ 
++  # ── Job 32 bits : tests EXÉCUTÉS (binaires i686 sur noyau x86_64) ────────
++  test-32bit:
++    name: Test — i686 (exécution 32 bits)
++    runs-on: ubuntu-latest
++
++    steps:
++      - uses: actions/checkout@v6
++
++      - name: Install Rust 1.100
++        uses: dtolnay/rust-toolchain@master
++        with:
++          toolchain: 1.100.0
++          targets: i686-unknown-linux-gnu
++
++      - name: Rust Cache
++        uses: Swatinem/rust-cache@v2
++        with:
++          key: i686
++
++      - name: Install multilib
++        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
++
++      - name: Test Core + Forge (i686)
++        run: |
++          cargo test -p liturgical-calendar-core --target i686-unknown-linux-gnu
++          cargo test -p liturgical-calendar-forge --target i686-unknown-linux-gnu
++
++  # ── Job no_std : COMPILATION SEULE, aucun test exécuté ───────────────────
++  build-no-std:
++    name: Build seul — Core no_std (thumbv7em)
++    runs-on: ubuntu-latest
++
++    steps:
++      - uses: actions/checkout@v6
++
++      - name: Install Rust 1.100
++        uses: dtolnay/rust-toolchain@master
++        with:
++          toolchain: 1.100.0
++          targets: thumbv7em-none-eabihf
++
++      - name: Build Core (sans std)
++        run: cargo build -p liturgical-calendar-core --target thumbv7em-none-eabihf
++
+   # ── Job séparé : déterminisme SHA-256 cross-platform ────────────────────
+   # Dépend de la réussite du job `test` sur toutes les cibles.
+   sha256-cross-platform:
+@@ -184,3 +241,12 @@ jobs:
+ 
+       - name: Fuzz read_secondary
+         run: cargo fuzz run read_secondary --target x86_64-unknown-linux-gnu -- -runs=1000000
++
++      - name: Fuzz scan_flags
++        run: cargo fuzz run scan_flags --target x86_64-unknown-linux-gnu -- -runs=1000000
++
++      - name: Fuzz lits_open
++        run: cargo fuzz run lits_open --target x86_64-unknown-linux-gnu -- -runs=1000000
++
++      - name: Fuzz open_pair
++        run: cargo fuzz run open_pair --target x86_64-unknown-linux-gnu -- -runs=1000000
+diff --git a/fuzz/Cargo.lock b/fuzz/Cargo.lock
+index 749c8f9..4d5e5be 100644
+--- a/fuzz/Cargo.lock
++++ b/fuzz/Cargo.lock
+@@ -120,7 +120,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "liturgical-calendar-core"
+-version = "0.5.0"
++version = "0.5.2"
+ dependencies = [
+  "sha2",
+ ]
+@@ -131,6 +131,7 @@ version = "0.1.0"
+ dependencies = [
+  "libfuzzer-sys",
+  "liturgical-calendar-core",
++ "sha2",
+ ]
+ 
+ [[package]]
+diff --git a/fuzz/Cargo.toml b/fuzz/Cargo.toml
+index 26efc88..998d7b0 100644
+--- a/fuzz/Cargo.toml
++++ b/fuzz/Cargo.toml
+@@ -12,10 +12,12 @@ cargo-fuzz = true
+ [dependencies]
+ libfuzzer-sys = "0.4"
+ liturgical-calendar-core = { path = "../crates/core" }
++# Rescellement des empreintes par le harnais — même version que le Core.
++sha2 = { version = "0.10", default-features = false }
+ 
+ # Chaque cible fuzz est déclarée ici.
+ # `cargo fuzz init` génère ce bloc automatiquement ; on le fournit
+-# explicitement pour garantir la cohérence avec les trois fichiers sources.
++# explicitement pour garantir la cohérence avec les fichiers sources.
+ 
+ [[bin]]
+ name = "validate_header"
+@@ -35,5 +37,23 @@ path = "fuzz_targets/read_secondary.rs"
+ test = false
+ doc = false
+ 
++[[bin]]
++name = "scan_flags"
++path = "fuzz_targets/scan_flags.rs"
++test = false
++doc = false
++
++[[bin]]
++name = "lits_open"
++path = "fuzz_targets/lits_open.rs"
++test = false
++doc = false
++
++[[bin]]
++name = "open_pair"
++path = "fuzz_targets/open_pair.rs"
++test = false
++doc = false
++
+ [workspace]
+ # Ce bloc vide indique à Cargo que ce package est sa propre racine de workspace.
+diff --git a/fuzz/fuzz_targets/common/mod.rs b/fuzz/fuzz_targets/common/mod.rs
+new file mode 100644
+index 0000000..a8987df
+--- /dev/null
++++ b/fuzz/fuzz_targets/common/mod.rs
+@@ -0,0 +1,216 @@
++//! Construction des entrées de fuzzing KALD v7 / LITS v2.
++//!
++//! Le premier octet choisit le mode :
++//! - **brut** : les octets du fuzzer sont le tampon, sans aucune réparation ;
++//! - **structuré** : un fichier bien formé est construit puis altéré
++//!   (octets XOR, troncature ou extension), rescellé ou non.
++//!
++//! Sans le mode structuré, magic et SHA-256 arrêtent presque toute entrée avant
++//! les calculs d'offsets. Aucune cible ne suppose le tampon valide : seul le
++//! validateur du Core décide.
++
++#![allow(dead_code)]
++
++use liturgical_calendar_core::entry::LAYOUT_DISCRIMINANT;
++use sha2::{Digest, Sha256};
++
++pub const KALD_HEADER: usize = 96;
++pub const LITS_HEADER: usize = 88;
++pub const LITS_STRIDE: usize = 14;
++pub const ABSENT: u32 = u32::MAX;
++
++/// Lecture des paramètres ; les octets manquants valent zéro.
++pub struct Input<'a>(pub &'a [u8]);
++
++impl<'a> Input<'a> {
++    pub fn u8(&mut self) -> u8 {
++        match self.0.split_first() {
++            Some((&b, rest)) => {
++                self.0 = rest;
++                b
++            }
++            None => 0,
++        }
++    }
++
++    pub fn u16(&mut self) -> u16 {
++        u16::from_le_bytes([self.u8(), self.u8()])
++    }
++
++    pub fn take(&mut self, n: usize) -> &'a [u8] {
++        let (head, rest) = self.0.split_at(n.min(self.0.len()));
++        self.0 = rest;
++        head
++    }
++}
++
++fn put(buf: &mut [u8], at: usize, bytes: &[u8]) {
++    buf[at..at + bytes.len()].copy_from_slice(bytes);
++}
++
++fn seal(buf: &mut [u8], field: usize, end: usize) {
++    if buf.len() >= end {
++        let mut h = Sha256::new();
++        h.update(&buf[..field]);
++        h.update(&buf[end..]);
++        put(buf, field, &h.finalize());
++    }
++}
++
++pub fn seal_kald(buf: &mut [u8]) {
++    seal(buf, 64, KALD_HEADER);
++}
++
++pub fn seal_lits(buf: &mut [u8]) {
++    seal(buf, 56, LITS_HEADER);
++}
++
++/// Altérations communes : longueur, octets, puis rescellement facultatif.
++fn mutate(input: &mut Input, buf: &mut Vec<u8>, header: usize, reseal: fn(&mut [u8])) {
++    let flags = input.u8();
++    if flags & 1 != 0 {
++        let delta = usize::from(input.u8());
++        if flags & 2 != 0 {
++            buf.truncate(buf.len().saturating_sub(delta));
++        } else {
++            buf.resize(buf.len() + delta, 0);
++        }
++    }
++    for _ in 0..(flags >> 4) {
++        // Une altération sur deux vise l'en-tête : champs de taille et d'offset.
++        let (target, at, xor) = (input.u8(), usize::from(input.u16()), input.u8());
++        let span = if target & 1 == 0 {
++            header.min(buf.len())
++        } else {
++            buf.len()
++        };
++        if span != 0 {
++            buf[at % span] ^= xor;
++        }
++    }
++    if flags & 4 == 0 {
++        reseal(buf);
++    }
++}
++
++pub fn kald(input: &mut Input) -> Vec<u8> {
++    if input.u8() & 1 == 0 {
++        let n = usize::from(input.u16());
++        return input.take(n).to_vec();
++    }
++    let epoch = input.u16();
++    let range = u16::from(input.u8() % 3);
++    let registry = usize::from(input.u8() % 33);
++    let pool = usize::from(input.u8() % 65);
++    let entries = usize::from(range) * 366;
++    let timeline = KALD_HEADER + registry * 4;
++    let pool_at = timeline + entries * 8;
++    let mut buf = vec![0u8; pool_at + pool];
++
++    put(&mut buf, 0, b"KALD");
++    put(&mut buf, 4, &7u16.to_le_bytes());
++    put(&mut buf, 8, &epoch.to_le_bytes());
++    put(&mut buf, 10, &range.to_le_bytes());
++    put(&mut buf, 12, &(entries as u32).to_le_bytes());
++    put(&mut buf, 16, &(pool_at as u32).to_le_bytes());
++    put(&mut buf, 20, &(pool as u32).to_le_bytes());
++    put(&mut buf, 24, &(KALD_HEADER as u32).to_le_bytes());
++    put(&mut buf, 28, &(registry as u32).to_le_bytes());
++    put(&mut buf, 36, b"romanus");
++    put(&mut buf, 52, &LAYOUT_DISCRIMINANT.to_le_bytes());
++
++    let bytes = input.take(registry * 4);
++    put(&mut buf, KALD_HEADER, bytes);
++    let bytes = input.take(pool);
++    put(&mut buf, pool_at, bytes);
++    // Slots épars : index de registre, offsets de pool et compteurs arbitraires.
++    for _ in 0..input.u8() % 8 {
++        let slot = usize::from(input.u16());
++        let bytes = input.take(8);
++        if entries != 0 {
++            put(&mut buf, timeline + (slot % entries) * 8, bytes);
++        }
++    }
++
++    mutate(input, &mut buf, KALD_HEADER, seal_kald);
++    buf
++}
++
++pub fn lits(input: &mut Input, compat: Option<&[u8]>) -> Vec<u8> {
++    if input.u8() & 1 == 0 {
++        let n = usize::from(input.u16());
++        return input.take(n).to_vec();
++    }
++    // String Pool : chaînes terminées, octets arbitraires (UTF-8 non garanti).
++    let mut pool = Vec::new();
++    let mut starts = Vec::new();
++    for _ in 0..1 + input.u8() % 8 {
++        starts.push(pool.len() as u32);
++        let n = usize::from(input.u8() % 12);
++        let ascii = input.u8() & 3 != 0;
++        pool.extend(input.take(n).iter().map(|&b| {
++            let b = if ascii { b & 0x7F } else { b };
++            b.max(1)
++        }));
++        pool.push(0);
++    }
++    let count = usize::from(input.u8() % 16);
++    let mut buf = vec![0u8; LITS_HEADER + count * LITS_STRIDE + pool.len()];
++    put(&mut buf, 0, b"LITS");
++    put(&mut buf, 4, &2u16.to_le_bytes());
++    put(&mut buf, 6, b"la");
++    put(&mut buf, 12, &(count as u32).to_le_bytes());
++    put(&mut buf, 16, &(pool.len() as u32).to_le_bytes());
++    if let Some(compat) = compat {
++        put(&mut buf, 24, compat);
++    }
++    // Entrées ordonnées et disjointes par construction ; `mutate` casse l'ordre.
++    let (mut id, mut year) = (0u16, 0u16);
++    for i in 0..count {
++        let step = input.u8();
++        if step & 1 != 0 {
++            id = id.saturating_add(u16::from(step >> 1));
++            year = 0;
++        }
++        let from = year.saturating_add(1 + u16::from(input.u8()));
++        let to = from.saturating_add(u16::from(input.u8()));
++        year = to;
++        let label = starts[usize::from(input.u8()) % starts.len()];
++        let pick = usize::from(input.u8()) % (starts.len() + 1);
++        let annotation = starts.get(pick).copied().unwrap_or(ABSENT);
++        let at = LITS_HEADER + i * LITS_STRIDE;
++        put(&mut buf, at, &id.to_le_bytes());
++        put(&mut buf, at + 2, &from.to_le_bytes());
++        put(&mut buf, at + 4, &to.to_le_bytes());
++        put(&mut buf, at + 6, &label.to_le_bytes());
++        put(&mut buf, at + 10, &annotation.to_le_bytes());
++    }
++    put(&mut buf, LITS_HEADER + count * LITS_STRIDE, &pool);
++
++    mutate(input, &mut buf, LITS_HEADER, seal_lits);
++    buf
++}
++
++/// Référence naïve, O(N), sur un `.lits` **déjà accepté** par le Core.
++pub fn linear_lookup(buf: &[u8], feast_id: u16, year: u16) -> Option<(&[u8], Option<&[u8]>)> {
++    let u16_at = |at: usize| u16::from_le_bytes([buf[at], buf[at + 1]]);
++    let u32_at = |at: usize| u32::from_le_bytes([buf[at], buf[at + 1], buf[at + 2], buf[at + 3]]);
++    let count = u32_at(12) as usize;
++    let pool = &buf[LITS_HEADER + count * LITS_STRIDE..];
++    let string = |offset: u32| {
++        pool[offset as usize..]
++            .split(|&b| b == 0)
++            .next()
++            .unwrap_or(&[])
++    };
++    (0..count)
++        .map(|i| LITS_HEADER + i * LITS_STRIDE)
++        .find(|&e| u16_at(e) == feast_id && u16_at(e + 2) <= year && year <= u16_at(e + 4))
++        .map(|e| {
++            let annotation = u32_at(e + 10);
++            (
++                string(u32_at(e + 6)),
++                (annotation != ABSENT).then(|| string(annotation)),
++            )
++        })
++}
+diff --git a/fuzz/fuzz_targets/lits_open.rs b/fuzz/fuzz_targets/lits_open.rs
+new file mode 100644
+index 0000000..c6e15c4
+--- /dev/null
++++ b/fuzz/fuzz_targets/lits_open.rs
+@@ -0,0 +1,48 @@
++#![no_main]
++//! Cible fuzz : `LitsProvider` (LITS v2).
++//!
++//! Invariants : la validation ne panique jamais ; après acceptation, `get` ne
++//! retourne **jamais** d'erreur (une absence ne masque pas une corruption) et
++//! coïncide avec une recherche linéaire de référence.
++
++mod common;
++
++use libfuzzer_sys::fuzz_target;
++use liturgical_calendar_core::lits_provider::LitsProvider;
++
++fuzz_target!(|data: &[u8]| {
++    let mut input = common::Input(data);
++    let (feast_id, year) = (input.u16(), input.u16());
++    let buf = common::lits(&mut input, None);
++
++    let provider = match LitsProvider::new(&buf) {
++        Ok(p) => p,
++        Err(e) => {
++            assert!((-35..=-30).contains(&e.code()));
++            return;
++        }
++    };
++
++    // Requête arbitraire, puis les bornes de chaque entrée présente.
++    let count = u32::from_le_bytes([buf[12], buf[13], buf[14], buf[15]]) as usize;
++    let mut queries = vec![(feast_id, year)];
++    for entry in buf[common::LITS_HEADER..]
++        .chunks_exact(common::LITS_STRIDE)
++        .take(count.min(32))
++    {
++        let id = u16::from_le_bytes([entry[0], entry[1]]);
++        let from = u16::from_le_bytes([entry[2], entry[3]]);
++        let to = u16::from_le_bytes([entry[4], entry[5]]);
++        for y in [from.wrapping_sub(1), from, to, to.wrapping_add(1)] {
++            queries.push((id, y));
++        }
++    }
++
++    for (id, y) in queries {
++        let got = provider
++            .get(id, y)
++            .expect("erreur de lecture après validation");
++        let got = got.map(|e| (e.label.as_bytes(), e.annotation.map(str::as_bytes)));
++        assert_eq!(got, common::linear_lookup(&buf, id, y));
++    }
++});
+diff --git a/fuzz/fuzz_targets/open_pair.rs b/fuzz/fuzz_targets/open_pair.rs
+new file mode 100644
+index 0000000..331f4fc
+--- /dev/null
++++ b/fuzz/fuzz_targets/open_pair.rs
+@@ -0,0 +1,60 @@
++#![no_main]
++//! Cible fuzz : `kal_open_pair` puis `kal_lits_get` (couple KALD v7 / LITS v2).
++//!
++//! Invariants : un échec laisse la poignée fermée (`KAL_ERR_NULL_PTR`, jamais
++//! « absent ») ; un succès implique `compat_id` == checksum du `.kald`.
++
++mod common;
++
++use libfuzzer_sys::fuzz_target;
++use liturgical_calendar_core::{
++    ffi::{KAL_ERR_NULL_PTR, KAL_LITS_ABSENT, kal_lits_get, kal_open_pair},
++    lits_provider::KalLitsHandle,
++};
++use std::ptr::{null, null_mut};
++
++fuzz_target!(|data: &[u8]| {
++    let mut input = common::Input(data);
++    let (feast_id, year) = (input.u16(), input.u16());
++    let foreign = input.u8() & 7 == 0;
++    let kald = common::kald(&mut input);
++    // Par défaut le `.lits` désigne ce `.kald` ; sinon le couple est étranger.
++    let compat = kald.get(64..96).filter(|_| !foreign);
++    let lits = common::lits(&mut input, compat);
++
++    let mut handle = KalLitsHandle::CLOSED;
++    let rc = unsafe {
++        kal_open_pair(
++            kald.as_ptr(),
++            kald.len(),
++            lits.as_ptr(),
++            lits.len(),
++            null_mut(),
++            &mut handle,
++        )
++    };
++
++    let (mut label, mut label_len) = (null(), 0usize);
++    let read = unsafe {
++        kal_lits_get(
++            &handle,
++            feast_id,
++            year,
++            &mut label,
++            &mut label_len,
++            null_mut(),
++            null_mut(),
++        )
++    };
++
++    if rc == 0 {
++        assert_eq!(lits[24..56], kald[64..96]);
++        assert!(read == 0 || read == KAL_LITS_ABSENT);
++        let expected = common::linear_lookup(&lits, feast_id, year).map(|(l, _)| l);
++        let got = (read == 0).then(|| unsafe { std::slice::from_raw_parts(label, label_len) });
++        assert_eq!(got, expected);
++    } else {
++        assert_eq!(read, KAL_ERR_NULL_PTR);
++        assert!(label.is_null() && label_len == 0);
++    }
++});
+diff --git a/fuzz/fuzz_targets/read_entry.rs b/fuzz/fuzz_targets/read_entry.rs
+index cf30ea6..bf749a5 100644
+--- a/fuzz/fuzz_targets/read_entry.rs
++++ b/fuzz/fuzz_targets/read_entry.rs
+@@ -1,42 +1,38 @@
+ #![no_main]
+-//! Cible fuzz : `kal_read_entry` — kald v5.
++//! Cible fuzz : `kal_read_entry` et `kal_read_feast` (KALD v7).
+ //!
+-//! Layout du corpus d'entrée (minimum 4 octets) :
+-//!   [0..2]  → year  (u16 little-endian)
+-//!   [2..4]  → doy   (u16 little-endian, day-of-year 0–365)
+-//!   [4..]   → buf   (données `.kald` v5 arbitraires, potentiellement malformées)
+-//!
+-//! Invariant : aucun panic pour toute combinaison (year, doy, buf).
+-//! Les cas hors-plage (doy=400, buf vide, buf tronqué, header corrompu) doivent
+-//! retourner un code d'erreur, pas un UB.
++//! Invariants : aucun panic ni accès hors bornes, y compris sur un tampon
++//! jamais validé ; sur un en-tête accepté, tout slot couvert est lisible, tout
++//! autre est refusé, et le registre est borné par `registry_count`.
++
++mod common;
+ 
+ use libfuzzer_sys::fuzz_target;
+ use liturgical_calendar_core::{
+-    entry::TimelineEntry,
+-    ffi::{kal_read_entry, kal_read_feast},
++    entry::{FeastEntry, TimelineEntry},
++    ffi::{KAL_ERR_INDEX_OOB, kal_read_entry, kal_read_feast, kal_validate_header},
+ };
++use std::mem::MaybeUninit;
+ 
+ fuzz_target!(|data: &[u8]| {
+-    if data.len() < 4 {
+-        return;
+-    }
+-
+-    let year = u16::from_le_bytes([data[0], data[1]]);
+-    let doy  = u16::from_le_bytes([data[2], data[3]]);
+-    let buf  = &data[4..];
++    let mut input = common::Input(data);
++    let (year, doy, index) = (input.u16(), input.u16(), input.u16());
++    let buf = common::kald(&mut input);
+ 
+-    // `TimelineEntry::zeroed()` garantit un état de départ déterministe.
+     let mut entry = TimelineEntry::zeroed();
+-
++    let mut feast = FeastEntry::zeroed();
+     let rc = unsafe { kal_read_entry(buf.as_ptr(), buf.len(), year, doy, &mut entry) };
++    let rc_feast = unsafe { kal_read_feast(buf.as_ptr(), buf.len(), index, &mut feast) };
+ 
+-    // Si kal_read_entry réussit et retourne un primary_index non-nul,
+-    // exercer kal_read_feast sur le même buffer — ne doit pas paniquer.
+-    if rc == 0 && entry.primary_index != 0 {
+-        use liturgical_calendar_core::entry::FeastEntry;
+-        let mut feast = FeastEntry::zeroed();
+-        let _ = unsafe {
+-            kal_read_feast(buf.as_ptr(), buf.len(), entry.primary_index, &mut feast)
+-        };
++    let mut header = MaybeUninit::uninit();
++    if unsafe { kal_validate_header(buf.as_ptr(), buf.len(), header.as_mut_ptr()) } != 0 {
++        return;
+     }
++    let h = unsafe { header.assume_init() };
++
++    let covered = doy <= 365 && year >= h.epoch && year < h.epoch.saturating_add(h.range);
++    assert_eq!(rc, if covered { 0 } else { KAL_ERR_INDEX_OOB });
++
++    let known = index != 0 && u32::from(index) <= h.registry_count;
++    assert_eq!(rc_feast, if known { 0 } else { KAL_ERR_INDEX_OOB });
+ });
+diff --git a/fuzz/fuzz_targets/read_secondary.rs b/fuzz/fuzz_targets/read_secondary.rs
+index 16ffeba..101bd9d 100644
+--- a/fuzz/fuzz_targets/read_secondary.rs
++++ b/fuzz/fuzz_targets/read_secondary.rs
+@@ -1,45 +1,50 @@
+ #![no_main]
+-//! Cible fuzz : `kal_read_secondary`
++//! Cible fuzz : `kal_read_secondary` (KALD v7).
+ //!
+-//! Layout du corpus d'entrée (minimum 3 octets) :
+-//!   [0..2]  → secondary_index (u16 little-endian)
+-//!             Index de début dans la table secondary du .kald.
+-//!   [2]     → secondary_count (u8)
+-//!             Nombre d'entrées secondary à lire (0–255).
+-//!   [3..]   → buf (données .kald arbitraires, potentiellement malformées)
+-//!
+-//! Invariant : aucun panic pour toute combinaison d'index et de buffer.
+-//! Les débordements d'index (secondary_index > taille table) doivent
+-//! retourner KAL_ERR_OUT_OF_RANGE ou équivalent, pas un UB.
+-//!
+-//! Le buffer de sortie `ids` est dimensionné à 255 éléments (valeur maximale
+-//! de secondary_count), ce qui élimine les KAL_ERR_BUF_TOO_SMALL intentionnels.
++//! Invariants : aucun panic ni accès hors bornes ; la sortie n'est écrite que
++//! dans la limite de `capacity` ; sur un en-tête accepté, la lecture réussit si
++//! et seulement si la tranche demandée tient dans le Secondary Pool.
++
++mod common;
+ 
+ use libfuzzer_sys::fuzz_target;
+-use liturgical_calendar_core::ffi::kal_read_secondary;
++use liturgical_calendar_core::ffi::{
++    KAL_ERR_BUF_TOO_SMALL, KAL_ERR_POOL_OOB, kal_read_secondary, kal_validate_header,
++};
++use std::mem::MaybeUninit;
+ 
+ fuzz_target!(|data: &[u8]| {
+-    // Guard minimal : 3 octets requis pour secondary_index + secondary_count.
+-    if data.len() < 3 {
+-        return;
+-    }
+-
+-    let secondary_index = u16::from_le_bytes([data[0], data[1]]);
+-    let secondary_count = data[2];
+-    let buf = &data[3..];
++    let mut input = common::Input(data);
++    let (offset, count, capacity) = (input.u16(), input.u8(), input.u8());
++    let buf = common::kald(&mut input);
+ 
+-    // Buffer de sortie : capacité maximale pour éviter tout KAL_ERR_BUF_TOO_SMALL
+-    // parasite qui masquerait un vrai crash.
+-    let mut ids = [0u16; 255];
+-
+-    let _ = unsafe {
++    // Allocation à la taille exacte : ASan détecte tout dépassement.
++    let mut ids = vec![0u16; usize::from(capacity)];
++    let rc = unsafe {
+         kal_read_secondary(
+             buf.as_ptr(),
+             buf.len(),
+-            secondary_index,
+-            secondary_count,
++            offset,
++            count,
+             ids.as_mut_ptr(),
+-            255,
++            capacity,
+         )
+     };
++
++    let mut header = MaybeUninit::uninit();
++    if unsafe { kal_validate_header(buf.as_ptr(), buf.len(), header.as_mut_ptr()) } != 0 {
++        return;
++    }
++    let h = unsafe { header.assume_init() };
++
++    let expected = if count == 0 {
++        0
++    } else if capacity < count {
++        KAL_ERR_BUF_TOO_SMALL
++    } else if (u64::from(offset) + u64::from(count)) * 2 <= u64::from(h.pool_size) {
++        0
++    } else {
++        KAL_ERR_POOL_OOB
++    };
++    assert_eq!(rc, expected);
+ });
+diff --git a/fuzz/fuzz_targets/scan_flags.rs b/fuzz/fuzz_targets/scan_flags.rs
+new file mode 100644
+index 0000000..82a7303
+--- /dev/null
++++ b/fuzz/fuzz_targets/scan_flags.rs
+@@ -0,0 +1,47 @@
++#![no_main]
++//! Cible fuzz : `kal_scan_flags` (KALD v7).
++//!
++//! Invariants : aucun panic ni accès hors bornes ; aucune écriture au-delà de
++//! `capacity` ; tout slot écrit appartient à la Timeline.
++
++mod common;
++
++use libfuzzer_sys::fuzz_target;
++use liturgical_calendar_core::ffi::{kal_scan_flags, kal_validate_header};
++use std::mem::MaybeUninit;
++
++fuzz_target!(|data: &[u8]| {
++    let mut input = common::Input(data);
++    let (from, to) = (input.u16(), input.u16());
++    let (mask, value) = (input.u16(), input.u16());
++    let capacity = u32::from(input.u8());
++    let buf = common::kald(&mut input);
++
++    let mut out = vec![0u32; capacity as usize];
++    let mut count = 0u32;
++    let rc = unsafe {
++        kal_scan_flags(
++            buf.as_ptr(),
++            buf.len(),
++            from,
++            to,
++            mask,
++            value,
++            out.as_mut_ptr(),
++            capacity,
++            &mut count,
++        )
++    };
++
++    let mut header = MaybeUninit::uninit();
++    if unsafe { kal_validate_header(buf.as_ptr(), buf.len(), header.as_mut_ptr()) } != 0 {
++        return;
++    }
++    let h = unsafe { header.assume_init() };
++    if rc == 0 || count > capacity {
++        assert!(count <= h.entry_count);
++        let written = count.min(capacity) as usize;
++        assert!(out[..written].iter().all(|&slot| slot < h.entry_count));
++        assert!(out[..written].windows(2).all(|w| w[0] < w[1]));
++    }
++});
+diff --git a/fuzz/fuzz_targets/validate_header.rs b/fuzz/fuzz_targets/validate_header.rs
+index 1d2a338..a1902db 100644
+--- a/fuzz/fuzz_targets/validate_header.rs
++++ b/fuzz/fuzz_targets/validate_header.rs
+@@ -1,19 +1,32 @@
+ #![no_main]
+-//! Cible fuzz : `kal_validate_header`
++//! Cible fuzz : `kal_validate_header` et `kal_validate_header_fast` (KALD v7).
+ //!
+-//! Invariant vérifié : la fonction ne doit jamais provoquer de panic (UB,
+-//! out-of-bounds, division par zéro, unwrap) quel que soit l'input brut.
+-//!
+-//! Résultats attendus : KAL_ENGINE_OK ou un code d'erreur documenté.
+-//! Tout autre comportement observable (signal SIGABRT, SIGSEGV, etc.)
+-//! constitue un crash rapporté par libFuzzer.
++//! Invariants : aucun panic ni accès hors bornes ; tout tampon accepté par la
++//! validation complète l'est par la validation rapide ; la longueur d'un tampon
++//! accepté est exactement celle que l'en-tête décrit.
++
++mod common;
+ 
+ use libfuzzer_sys::fuzz_target;
+-use liturgical_calendar_core::ffi::kal_validate_header;
+-use std::ptr::null_mut;
++use liturgical_calendar_core::ffi::{kal_validate_header, kal_validate_header_fast};
++use std::mem::MaybeUninit;
+ 
+ fuzz_target!(|data: &[u8]| {
+-    // `null_mut()` pour out_error : le reader doit tolérer un pointeur nul
+-    // sur le paramètre de diagnostic (paramètre optionnel par convention FFI).
+-    let _ = unsafe { kal_validate_header(data.as_ptr(), data.len(), null_mut()) };
++    let buf = common::kald(&mut common::Input(data));
++    let mut header = MaybeUninit::uninit();
++
++    let full = unsafe { kal_validate_header(buf.as_ptr(), buf.len(), header.as_mut_ptr()) };
++    let fast = unsafe { kal_validate_header_fast(buf.as_ptr(), buf.len(), std::ptr::null_mut()) };
++
++    if full == 0 {
++        assert_eq!(fast, 0);
++        let h = unsafe { header.assume_init() };
++        let expected = 96
++            + u64::from(h.registry_count) * 4
++            + u64::from(h.entry_count) * 8
++            + u64::from(h.pool_size);
++        assert_eq!(buf.len() as u64, expected);
++    } else {
++        assert!((-11..0).contains(&full), "code non documenté : {full}");
++    }
+ });

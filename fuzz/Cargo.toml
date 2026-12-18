@@ -12,10 +12,12 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 liturgical-calendar-core = { path = "../crates/core" }
+# Rescellement des empreintes par le harnais — même version que le Core.
+sha2 = { version = "0.10", default-features = false }
 
 # Chaque cible fuzz est déclarée ici.
 # `cargo fuzz init` génère ce bloc automatiquement ; on le fournit
-# explicitement pour garantir la cohérence avec les trois fichiers sources.
+# explicitement pour garantir la cohérence avec les fichiers sources.
 
 [[bin]]
 name = "validate_header"
@@ -32,6 +34,24 @@ doc = false
 [[bin]]
 name = "read_secondary"
 path = "fuzz_targets/read_secondary.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "scan_flags"
+path = "fuzz_targets/scan_flags.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "lits_open"
+path = "fuzz_targets/lits_open.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "open_pair"
+path = "fuzz_targets/open_pair.rs"
 test = false
 doc = false
 

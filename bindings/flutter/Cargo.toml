@@ -11,6 +11,10 @@ keywords = ["liturgical", "calendar", "dart", "ffi", "bindings"]
 categories = ["api-bindings"]
 
 [lib]
+# Nom de la bibliothèque produite (`libkal_flutter.so`, `kal_flutter.dll`,
+# `libkal_flutter.dylib`) : c'est celui que charge `bindings.dart`. Distinct du
+# nom du package Cargo, qui reste `liturgical-calendar-flutter`.
+name = "kal_flutter"
 crate-type = ["cdylib"]
 
 [dependencies]

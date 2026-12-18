@@ -92,8 +92,18 @@ Sortie : `target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wa
 
 ### Déploiement dans `www/`
 
+Le binaire WASM et les artefacts `.kald` / `.lits` se régénèrent **ensemble**, depuis le même état du dépôt : un `.lits` n'est lisible qu'avec le `.kald` dont il porte le `compat_id`, et le binaire n'accepte que les formats KALD v7 / LITS v2.
+
 ```sh
+cargo build-wasm
 cp target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wasm www/
+
+# Les trois calendriers déclarés dans `www/app.js`, un `.lits` par locale.
+rm -f www/*.kald www/*.lits
+cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
+    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani -o www
+
+node --test bindings/wasm/tests/www_integration.test.mjs
 ```
 
 ### Publication sur crates.io
