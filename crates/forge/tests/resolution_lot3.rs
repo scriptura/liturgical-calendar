@@ -1,4 +1,4 @@
-//! Tests d'intégration — Lot 3d : résolution sur le registre effectif,
+//! Tests d'intégration : résolution sur le registre effectif,
 //! observée dans le `.kald`.
 //!
 //! Rite synthétique et lock temporaires sous `CARGO_TARGET_TMPDIR`. Les tests
@@ -7,7 +7,7 @@
 //! du Core ; les FeastID lus sont reconvertis en slugs par la table utilisée
 //! pour compiler.
 //!
-//! Couvre : absence d'exclusion §3.1 (transfert observable), mémoires
+//! Couvre : absence d'exclusion par spécificité (transfert observable), mémoires
 //! empêchées 2027, Nativité de saint Jean-Baptiste, spécificité au-dessus de la préséance 3,
 //! spécificité recalculée quand la chaîne change entre époques, sortie
 //! déterministe et indépendante de la table FeastID.
@@ -228,7 +228,7 @@ fn days_of(kald: &[u8], by_id: &BTreeMap<u16, String>, year: u16, slug: &str) ->
         .collect()
 }
 
-/// §3.1 supprimé : `g_sol` (moins spécifique, même précédence et classe que
+/// Aucune exclusion par spécificité : `g_sol` (moins spécifique, même précédence et classe que
 /// `c_sol`) n'est plus exclue mais transférée au premier jour libre (11/07),
 /// où elle apparaît exactement une fois.
 #[test]

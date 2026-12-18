@@ -9,7 +9,9 @@
 //! - structures : [`Header`], [`TimelineEntry`], [`FeastEntry`] ;
 //! - types de domaine : [`Precedence`], [`Nature`], [`Color`],
 //!   [`LiturgicalPeriod`], [`DomainError`] ;
-//! - codes de retour : [`KAL_ENGINE_OK`] et les constantes `KAL_ERR_*` ;
+//! - codes de retour : [`KAL_ENGINE_OK`] et les constantes `KAL_ERR_*` listées
+//!   ci-dessous (la liste complète, dont `KAL_ERR_RITE` et les codes `.lits`,
+//!   est celle de `liturgical-calendar-core`) ;
 //! - labels i18n : [`lits_provider`].
 //!
 //! `kal_scan_flags` et `kal_validate_header_fast` ne sont pas ré-exportées :

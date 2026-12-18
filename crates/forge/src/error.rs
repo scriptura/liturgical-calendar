@@ -17,7 +17,7 @@ pub enum ParseError {
     MissingClassAfterMerge { slug: String },
     /// Temporalité : date: ET mobile: simultanément
     AmbiguousTemporalityField { slug: String },
-    /// Lot 2 — contrat v1 : `history: []` explicite (une clé absente est
+    /// Contrat v1 : `history: []` explicite (une clé absente est
     /// admise pour un delta de métadonnées racine, une liste vide jamais).
     EmptyFeastHistory { slug: String },
     /// V4b — offset de temporalité mobile d'amplitude > 365 jours.
@@ -82,7 +82,7 @@ pub enum ParseError {
         collides: String,
         anchor: String,
     },
-    /// Lot 4 (D-3) — entrée d'un dictionnaire de source invalide : champ
+    /// D-3 — entrée d'un dictionnaire de source invalide : champ
     /// vide, entrée sans `label` ni `annotation`, `history` vide, version.
     /// `index` : position de l'entrée dans `history` (0 si sans objet).
     I18nInvalidEntry {
@@ -92,7 +92,7 @@ pub enum ParseError {
         index: usize,
         reason: &'static str,
     },
-    /// Lot 4 (D-1) — bornes `from`/`to` d'un historique i18n invalides ;
+    /// D-1 — bornes `from`/`to` d'un historique i18n invalides ;
     /// `cause` est l'erreur de `resolve_history_bounds`.
     I18nInvalidBounds {
         source: String,
@@ -100,17 +100,17 @@ pub enum ParseError {
         slug: String,
         cause: String,
     },
-    /// Lot 4 (D-6.1) — entrée d'une source de la composition dont le slug est
+    /// D-6.1 — entrée d'une source de la composition dont le slug est
     /// absent du registre effectif de la cible.
     I18nOrphanSlug {
         source: String,
         lang: String,
         slug: String,
     },
-    /// Lot 4 (D-4) — aucun label latin résoluble dans la composition
+    /// D-4 — aucun label latin résoluble dans la composition
     /// complète pour une période structurelle `[from, to]`.
     I18nNoLatinLabel { slug: String, from: u16, to: u16 },
-    /// Lot 4 (D-8) — célébration du registre effectif sans FeastID.
+    /// D-8 — célébration du registre effectif sans FeastID.
     I18nMissingFeastId { slug: String },
 }
 
@@ -140,10 +140,10 @@ pub enum RegistryError {
 
 #[derive(Debug)]
 pub enum ForgeError {
-    // ── Variants Session A ─────────────────────────────────────────────────
+    // ── Parsing, registre, composition ─────────────────────────────────────
     Parse(ParseError),
     Registry(RegistryError),
-    /// Lot 1 — identité des sources et composition.
+    /// Identité des sources et composition.
     Composition(CompositionError),
     /// Ancre non résolue lors du calcul de PreResolvedTransfers.
     UnresolvedAnchor {
@@ -151,7 +151,7 @@ pub enum ForgeError {
     },
     Io(std::io::Error),
 
-    // ── Variants Lot 2 — registre effectif ─────────────────────────────────
+    // ── Registre effectif ──────────────────────────────────────────────────
     /// V-T7 — segment effectif non transférable portant une règle de
     /// transfert : `precedence` 7 à 13, ou `nature` `dominica` / `feria`.
     /// `precedence` est exprimée dans le domaine YAML (1–13).
@@ -214,7 +214,7 @@ pub enum ForgeError {
         field: &'static str,
     },
 
-    // ── Variants Session B ─────────────────────────────────────────────────
+    // ── Résolution, matérialisation, packing ───────────────────────────────
     /// V7 — Deux Solennités irréconciliables sur le même slot DOY.
     SolemnityCollision {
         slug_a: String,
@@ -297,7 +297,7 @@ pub enum ForgeError {
         count: usize,
     },
 
-    // ── Variants Session C (v5) ────────────────────────────────────────────
+    // ── Feast Registry ─────────────────────────────────────────────────────
     /// Feast Registry saturé — plus de 65 535 fêtes distinctes dans le corpus.
     RegistryOverflow,
     /// `feast_id` présent dans une année résolue mais absent du Feast Registry.

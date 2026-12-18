@@ -1,4 +1,4 @@
-//! Lot 5 — CLI `kal-forge --target` sur le **corpus réel** (copie temporaire).
+//! CLI `kal-forge --target` sur le **corpus réel** (copie temporaire).
 //!
 //! Le corpus de `corpus/romanus` est copié sous `CARGO_TARGET_TMPDIR` ; le CLI
 //! lit et écrit les locks de cette copie. Le `feast_registry.lock` de la copie

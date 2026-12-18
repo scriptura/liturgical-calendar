@@ -1,11 +1,11 @@
-//! Tests d'intégration — Lot 4 : `.kald` et `.lits` d'une même composition.
+//! Tests d'intégration : `.kald` et `.lits` d'une même composition.
 //!
 //! Rites synthétiques et lock temporaire sous `CARGO_TARGET_TMPDIR`. Le test
 //! « corpus réel » **copie** `corpus/romanus` dans un répertoire temporaire :
 //! le corpus et ses locks ne sont jamais ouverts en écriture ; le lock utilisé
 //! est un fichier neuf du répertoire temporaire.
 //!
-//! Le `.lits` est relu octet par octet (format v1, `lits_writer`) et le
+//! Le `.lits` est relu octet par octet (format v2, `lits_writer`) et le
 //! `.kald` jour par jour via l'API FFI du Core.
 //!
 //! Couvre : `.kald ⊆ .lits` (primaires et secondaires, 1969–2399, toutes

@@ -1,4 +1,4 @@
-//! Tests d'intégration — Lot 3b : univers d'identité du rite et allocation
+//! Tests d'intégration : univers d'identité du rite et allocation
 //! globale des FeastID.
 //!
 //! Rites synthétiques et locks temporaires sous `CARGO_TARGET_TMPDIR`.
@@ -596,7 +596,7 @@ fn compiles_deterministically_with_global_ids() {
     assert_eq!(kalds[0], kalds[1]);
 }
 
-/// Lot 3c — l'introductrice de `x` change entre époques dans la chaîne de
+/// L'introductrice de `x` change entre époques dans la chaîne de
 /// `dioecesana/d` : `generale` jusqu'en 1999 (catégorie 1), puis `d` à partir
 /// de 2000 (catégorie 2). Le registre effectif se construit sans
 /// `CategoryConflict` ; le FeastID porte la catégorie globale (rang minimal :

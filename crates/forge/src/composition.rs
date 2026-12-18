@@ -1,4 +1,4 @@
-//! Identité des sources et résolution de composition (Forge, Lot 1).
+//! Identité des sources et résolution de composition.
 //!
 //! Ce module décrit **uniquement l'ordre de composition** : pour une cible et
 //! une année, la chaîne de sources contributrices, du plus général au plus

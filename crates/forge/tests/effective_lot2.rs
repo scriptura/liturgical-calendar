@@ -1,4 +1,4 @@
-//! Tests d'intégration — Lot 2 : registre effectif d'une cible.
+//! Tests d'intégration : registre effectif d'une cible.
 //!
 //! Fixtures temporaires et synthétiques au contrat YAML v1 courant, sous
 //! `CARGO_TARGET_TMPDIR`. Aucune dépendance au corpus réel ; aucun lock lu ni
@@ -327,7 +327,7 @@ fn reference_year_by_year_with_composition_changes() {
         epi.history[4].temporality,
         Some(Temporality::Fixed { .. })
     ));
-    // Lot 3d : spécificité par segment.
+    // Spécificité par segment.
     // [g] 1969–1974 ; [g, c1, d] avec c1 1975–1999 ; d (position 2)
     // 2000–2010 ; generale seule ensuite, y compris à travers le changement
     // de chaîne de 2050 (position 0 inchangée : segment non coupé).

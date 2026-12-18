@@ -30,7 +30,7 @@ const SECONDARY_CAP: usize = 32;
 
 static mut KALD_BUF: [u8; KALD_CAP] = [0u8; KALD_CAP];
 static mut LITS_BUF: [u8; LITS_CAP] = [0u8; LITS_CAP];
-static mut ENTRY_BUF: [u8; 8] = [0u8; 8]; // TimelineEntry v6
+static mut ENTRY_BUF: [u8; 8] = [0u8; 8]; // TimelineEntry
 static mut FEAST_BUF: [u8; 4] = [0u8; 4]; // FeastEntry
 static mut SECONDARY_BUF: [u16; SECONDARY_CAP] = [0u16; SECONDARY_CAP];
 
@@ -164,7 +164,9 @@ pub extern "C" fn kal_wasm_alloc_lits(len: u32) -> u32 {
 // Phase 2 — commit
 // ═════════════════════════════════════════════════════════════════════════════
 
-/// Valide le header `.kald` v7 (magic, version, taille, discriminant, SHA-256).
+/// Valide le `.kald` v7 par `kal_validate_header` : contrôle structurel de
+/// l'en-tête (dont octets réservés et rite) puis SHA-256 de tout le fichier
+/// hors emplacement du checksum.
 /// Passe l'état à `KaldLoaded` si OK : le `.lits` doit être (re)commité.
 /// En cas d'échec, tout l'état est invalidé.
 #[unsafe(no_mangle)]
@@ -238,7 +240,7 @@ unsafe fn check_lits() -> i32 {
 
 /// Lit la `TimelineEntry` pour `(year, doy)` dans `ENTRY_BUF`.
 ///
-/// Layout v6 (8 octets, LE) :
+/// Layout `TimelineEntry` (8 octets, LE) :
 ///   [0..2] primary_index    u16  — 0 = Padding Entry
 ///   [2..4] secondary_offset u16
 ///   [4]    occurrence_flags u8   — bits [1:0] vespers/vigil, [4:2] LiturgicalPeriod
@@ -246,7 +248,9 @@ unsafe fn check_lits() -> i32 {
 ///   [6]    liturgical_week  u8   — 0 = N/A, 1–34 = semaine active
 ///   [7]    _reserved        u8   — nul
 ///
-/// v6 : les Padding Entries portent `occurrence_flags[4:2]` et `liturgical_week`.
+/// Un jour sans fête propre (`primary_index == 0`) porte néanmoins
+/// `occurrence_flags[4:2]` et `liturgical_week` ; le slot 59 d'une année non
+/// bissextile est entièrement nul.
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_read_day(year: u16, doy: u16) -> i32 {
     unsafe {
@@ -263,7 +267,7 @@ pub extern "C" fn kal_wasm_read_day(year: u16, doy: u16) -> i32 {
     }
 }
 
-/// Pointeur vers `ENTRY_BUF` (8 octets, `TimelineEntry` v6).
+/// Pointeur vers `ENTRY_BUF` (8 octets, `TimelineEntry`).
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_entry_ptr() -> u32 {
     addr_of!(ENTRY_BUF) as u32
@@ -285,14 +289,16 @@ pub extern "C" fn kal_wasm_entry_is_padding() -> u32 {
 }
 
 /// `LiturgicalPeriod` du slot courant — bits [4:2] de `occurrence_flags`.
-/// Valide pour tous les slots y compris Padding Entries.
+/// Significative pour tout jour réel, avec ou sans fête propre ; nulle et sans
+/// signification sur le slot 59 d'une année non bissextile.
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_entry_liturgical_period() -> u8 {
     unsafe { (*addr_of!(ENTRY_BUF[4]) >> 2) & 0x07 }
 }
 
 /// Ordinal de semaine liturgique (byte 6). 0 = N/A, 1–34 = semaine active.
-/// Valide pour tous les slots y compris Padding Entries.
+/// Significatif pour tout jour réel, avec ou sans fête propre ; nul sur le
+/// slot 59 d'une année non bissextile.
 #[unsafe(no_mangle)]
 pub extern "C" fn kal_wasm_entry_liturgical_week() -> u8 {
     unsafe { *addr_of!(ENTRY_BUF[6]) }

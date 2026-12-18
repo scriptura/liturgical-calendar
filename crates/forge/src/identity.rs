@@ -1,4 +1,4 @@
-//! Lot 3b — univers d'identité du rite et allocation globale des FeastID.
+//! Univers d'identité du rite et allocation globale des FeastID.
 //!
 //! L'identité d'une célébration (slug → FeastID) est commune à toutes les
 //! cibles d'un rite. Elle est établie à partir de **toutes** les sources de
@@ -670,7 +670,7 @@ mod tests {
         );
     }
 
-    /// Lot 3c — pendant global de `category_introducer_change_with_same_category_is_accepted`.
+    /// Pendant global de `effective::tests::category_introducer_change_with_same_category_is_accepted`.
     #[test]
     fn introducer_change_between_ranks_without_category_change_gives_one_identity() {
         let probes = [
@@ -689,8 +689,7 @@ mod tests {
         );
     }
 
-    /// Lot 3c — pendant global de l'ancien `category_first_introduction_not_overridden`
-    /// (cas stephani) : une réintroduction plus spécifique avec une autre
+    /// Cas stephani : une réintroduction plus spécifique avec une autre
     /// catégorie n'est pas un conflit et ne remplace pas la catégorie.
     #[test]
     fn min_rank_category_wins_over_more_specific_reintroduction() {
@@ -708,9 +707,8 @@ mod tests {
         );
     }
 
-    /// Lot 3c — l'ancien scénario Q1 (`category_conflict_between_epoch_introducers` :
-    /// deux introductrices `conferentiarum` aux catégories 3 et 1) n'est plus
-    /// rejeté par le registre effectif, mais reste détecté par l'univers global.
+    /// Deux introductrices `conferentiarum` aux catégories 3 et 1 ne sont pas
+    /// rejetées par le registre effectif, mais détectées par l'univers global.
     #[test]
     fn former_epoch_conflict_scenario_is_detected_globally() {
         let probes = [
@@ -950,8 +948,9 @@ mod tests {
 
     #[test]
     fn repeated_retirement_never_frees_a_reserved_id() {
-        // Défaut historique (tombstones indexés par slug) : retrait →
-        // réintroduction → retrait écrasait l'ancien ID, réattribuable.
+        // Retrait → réintroduction → retrait : la réintroduction retrouve l'ID
+        // tombstoné, le retrait suivant le tombstone de nouveau, et aucun
+        // nouveau slug ne le reçoit.
         let t = TempLock::new("retire_cycle");
         let ids0 = t.build(&["s", "x"]);
         t.build(&["x"]);

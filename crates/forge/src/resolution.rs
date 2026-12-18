@@ -1,29 +1,9 @@
 //! Étape 4 — Conflict Resolution : pipeline 5 passes.
 //!
-//! Hypothèses sur les types Session A (ajuster si divergence) :
-//!   FeastRegistry::feasts       : BTreeMap<String, FeastDef>
-//!   FeastDef::feast_id          : u16
-//!   FeastDef::active_version_for(year) -> Option<&FeastVersionDef>
-//!   FeastVersionDef::precedence : Precedence
-//!   FeastVersionDef::nature     : Nature
-//!   FeastVersionDef::color      : Color
-//!   FeastVersionDef::has_vigil_mass : bool
-//!   FeastVersionDef::date       : Option<(u8, u8)>   — (month, day)
-//!   FeastVersionDef::mobile     : Option<MobileDef>
-//!   MobileDef::anchor           : MobileAnchor
-//!   MobileDef::offset           : i32
-//!   MobileDef::ordinal          : Option<u8>         — tempus_ordinarium uniquement
-//!   TransferRule::collides      : Vec<String>
-//!   TransferRule::target        : TransferTarget
-//!   TransferTarget              : Offset(u32) | Date{m,d} | Mobile{anchor,offset}
-//!   CanonicalizedYear::pre_resolved_transfers : BTreeMap<(String,String), u16>
-//!   SeasonBoundaries::period_of(&self, doy: u16) -> LiturgicalPeriod
-//!
-//! v6 : suppression de l'inter-passe 4/5.
-//! Les jours sans fête propre (y compris DOY 59 des années bissextiles) sont
-//! désormais matérialisés dans `generate_year` comme slots padding portant
-//! uniquement `LiturgicalPeriod` et `liturgical_week` — sans ferie fictive
-//! dans le Feast Registry.
+//! Les jours sans fête propre (y compris le 29 février des années bissextiles)
+//! n'ont pas d'entrée dans le Feast Registry : `generate_year` les matérialise
+//! en slots portant uniquement `LiturgicalPeriod` et `liturgical_week`, sans
+//! férie fictive.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,7 +67,7 @@ pub(crate) enum Cycle {
 
 // ─── ResolutionKey ────────────────────────────────────────────────────────────
 
-/// Clé de classement général (Lot 3d) — ordre total, lexicographique :
+/// Clé de classement général — ordre total, lexicographique :
 ///
 /// 1. `sort_weight` = `(precedence << 2) | class` (ADR-012) : la précédence
 ///    domine toujours, puis la classe ;
@@ -124,12 +104,12 @@ pub(crate) const fn sort_weight(precedence: u8, class: u8) -> u8 {
 pub(crate) struct PlacedFeast {
     pub slug: String,
     pub feast_id: u16,
-    /// Spécificité de la source effective (tranche active) — Lot 3d. Relative
+    /// Spécificité de la source effective (tranche active). Relative
     /// à la chaîne de la cible pour l'année résolue ; plus grand = plus
     /// spécifique. Jamais dérivée du FeastID.
     pub specificity: usize,
     /// Date naturelle (pseudo-DOY) fixée au placement de la passe 1 et
-    /// conservée à travers tous les déplacements (Lot 3d). Distincte de
+    /// conservée à travers tous les déplacements. Distincte de
     /// `TransferEntry::doy_current` (position courante dans la file) et de
     /// la date finale, qui est la clé du jour dans `ResolvedCalendar::days`.
     /// Interne à la Forge : jamais sérialisée.
@@ -179,8 +159,8 @@ pub(crate) struct ResolvedCalendar {
 
 // ─── TransferQueue ────────────────────────────────────────────────────────────
 
-/// Entrée de la file générique. Ordre de traitement `(doy_current, slug)`
-/// (Lot 3d, A7) : indépendant des FeastID et de l'ordre d'insertion.
+/// Entrée de la file générique. Ordre de traitement `(doy_current, slug)` :
+/// indépendant des FeastID et de l'ordre d'insertion.
 #[derive(Debug, Clone, Eq, PartialEq)]
 struct TransferEntry {
     doy_current: u16,
@@ -282,8 +262,8 @@ pub(crate) fn should_demote_to_commemoratio(
 
 // ─── Passe 1 : issue de chaque célébration du registre ───────────────────────
 //
-// Lot 2 : la temporalité est historisée ; elle est lue sur la tranche
-// `history[]` active pour l'année, et non plus sur `FeastDef`.
+// La temporalité est historisée : elle est lue sur la tranche `history[]`
+// active pour l'année, pas sur `FeastDef`.
 
 /// Issue de la passe 1 pour une célébration et une année. Seule `Candidate`
 /// entre dans l'univers soumis à la conservation ; les trois autres issues sont
@@ -371,7 +351,7 @@ struct Election {
     secondaries: Vec<PlacedFeast>,
     /// Précédence < 6 hors `Dominica`/`Feria` : à transférer par l'appelant.
     displaced: Vec<PlacedFeast>,
-    /// Exception D1 (arbitrage Lot 3d) : `Dominica` / `Feria` de précédence
+    /// Exception D1 : `Dominica` / `Feria` de précédence
     /// < 6 évincées. Intentionnellement ni transférées ni secondaires ; seule
     /// exception à l'invariant de conservation. Restituées à l'appelant pour
     /// que la postcondition les compte comme omissions attendues.
@@ -407,7 +387,7 @@ fn elect(mut candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Elec
     // Drain depuis la queue (split..) : zéro déplacement des secondaires.
     // Vides si split == len (cas majoritaire) : aucune allocation.
     //
-    // Exception D1 (intentionnelle, arbitrage Lot 3d) : un `Dominica` ou une
+    // Exception D1 (intentionnelle) : un `Dominica` ou une
     // `Feria` de précédence < 6 qui perd sa place n'est ni transféré ni
     // conservé en secondaire ; il est restitué dans `omitted`. L'exception ne
     // s'applique à aucune autre nature.
@@ -430,7 +410,7 @@ fn elect(mut candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Elec
 // ─── Insertion rétrograde (R-a) ───────────────────────────────────────────────
 
 /// Insère `feast` (profondeur courante `depth`) au jour déjà résolu
-/// `doy_dst` et réélit ce jour. R-a (Lot 3d) : tout perdant de précédence
+/// `doy_dst` et réélit ce jour. Réélection rétrograde : tout perdant de précédence
 /// < 6 — l'entrante battue par le primaire existant, ou l'ancien primaire
 /// battu par l'entrante — est réinjecté dans la file générique depuis
 /// `doy_dst` avec la profondeur `depth + 1`, comme un évincé de la passe 4.
@@ -673,10 +653,10 @@ pub(crate) fn resolve_year(
             }
         }
 
-        // Lot 3d : aucun filtre préalable par spécificité (ancien §3.1
-        // supprimé). Les surcharges d'une même célébration sont fusionnées en
-        // amont (registre effectif) ; des célébrations distinctes passent
-        // toutes par le classement général puis `elect`.
+        // Aucun filtre préalable par spécificité. Les surcharges d'une même
+        // célébration sont fusionnées en amont (registre effectif) ; des
+        // célébrations distinctes passent toutes par le classement général
+        // puis `elect`.
     }
 
     // ── PASSE 3 ───────────────────────────────────────────────────────────────
@@ -784,7 +764,7 @@ pub(crate) fn resolve_year(
     }
 
     // Ordre `(doy_dst, slug)` : indépendant des FeastID et de l'ordre
-    // d'insertion (Lot 3d).
+    // d'insertion.
     retrograde_inserts.sort_unstable_by(|(da, _, fa), (db, _, fb)| {
         (*da, fa.slug.as_str()).cmp(&(*db, fb.slug.as_str()))
     });
@@ -863,7 +843,7 @@ pub(crate) fn resolve_year(
         "TransferQueue non vide après Passe 4"
     );
 
-    // ── Postcondition de conservation (Lot 3d) ───────────────────────────────
+    // ── Postcondition de conservation ───────────────────────────────
     //
     // Après consommation de toutes les insertions et de la file. Détecte les
     // pertes silencieuses (insertion non consommée, réélection) et les
@@ -873,7 +853,6 @@ pub(crate) fn resolve_year(
 
     // ── PASSE 5 ───────────────────────────────────────────────────────────────
     //
-    // v6 : inter-passe 4/5 supprimée.
     // Les jours sans fête (DOY 59 bissextile inclus) restent absents de
     // `resolved_days`. `generate_year` les matérialise comme slots padding
     // portant `LiturgicalPeriod` et `liturgical_week` — sans entrée Registre.
@@ -1141,8 +1120,8 @@ mod tests {
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    // Lot 3d — hiérarchie precedence → class → specificity → slug,
-    // filtre §3.1 (préséances 2–3, même classe), V7b, indépendance FeastID.
+    // Hiérarchie precedence → class → specificity → slug, absence de filtre
+    // par spécificité (préséances 2–3, même classe), V7b, indépendance FeastID.
     // ═════════════════════════════════════════════════════════════════════════
     mod lot3d {
         use super::super::*;
@@ -1490,7 +1469,7 @@ mod tests {
             assert_eq!(secondaries_at(&cal, doy(8, 11)), vec!["n_z", "n_a"]);
         }
 
-        // ── 8.3 Ancien §3.1 supprimé : aucune exclusion par spécificité ───────
+        // ── 8.3 Aucune exclusion par spécificité ──────────────────────────────
 
         /// Même précédence ∈ {2, 3}, même classe : la plus spécifique gagne par
         /// le classement ; la moins spécifique est **transférée** (elect) et
@@ -1628,7 +1607,7 @@ mod tests {
             }
         }
 
-        // ── Lot 3d rev. — réélection rétrograde (R-a) ─────────────────────────
+        // ── Réélection rétrograde ─────────────────────────────────────────────
 
         fn retro(slug: &str, prec: u8, class: LiturgicalClass, nature: Nature) -> FeastDef {
             let mut r = feast(slug, fixed(7, 25), prec, class, nature, 0);
@@ -1838,7 +1817,7 @@ mod tests {
             }
         }
 
-        // ── Lot 3d rev. — exception D1 (Dominica / Feria) ─────────────────────
+        // ── Exception D1 (Dominica / Feria) ───────────────────────────────────
 
         /// D1 positif : un `Dominica` ou une `Feria` de précédence < 6 évincé
         /// n'est ni transféré ni secondaire, et la postcondition l'accepte.
@@ -1874,7 +1853,7 @@ mod tests {
             );
         }
 
-        // ── Lot 3d rev. — postcondition de conservation ───────────────────────
+        // ── Postcondition de conservation ─────────────────────────────────────
 
         fn day(primary: PlacedFeast, secondaries: Vec<PlacedFeast>) -> ResolvedDay {
             ResolvedDay {
@@ -1964,7 +1943,7 @@ mod tests {
 
         mod p2;
 
-        // ── Lot 3d rev. — YAML réels (tests/fixtures/lot3d_rite) ──────────────
+        // ── YAML réels (tests/fixtures/lot3d_rite) ────────────────────────────
 
         const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/lot3d_rite");
 

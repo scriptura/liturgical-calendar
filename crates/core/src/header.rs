@@ -204,8 +204,7 @@ pub(crate) mod tests {
 
     /// Construit un buffer `.kald` valide pour la version courante (`KALD_FORMAT_VERSION`).
     ///
-    /// Renommé de `make_valid_kald_v5` en v6 : la version est désormais dynamique
-    /// via `crate::entry::KALD_FORMAT_VERSION` — aucun hardcode.
+    /// La version est lue dans `crate::entry::KALD_FORMAT_VERSION` — aucun hardcode.
     pub(crate) fn make_valid_kald(n_registry: u32, range: u16) -> Vec<u8> {
         let n_entries = u32::from(range) * 366;
         let registry_size = n_registry as usize * 4;

@@ -2,35 +2,38 @@
 
 **Statut** : Accepté
 **Date** : 13 décembre 2026
-**Portée** : format `.kald` version 6 ; signaux de la veille au soir
+**Portée** : format `.kald` version 7 ; signaux de la veille au soir
 
 ## Décision
 
 Le `.kald` sépare les **invariants d'une célébration** (Feast Registry) de ses **occurrences** (Timeline). La Timeline a un pas constant : une lecture journalière est un accès par offset, sans recherche ni allocation. Tous les entiers sont little-endian.
 
 ```
-[ En-tête 80 o ][ Feast Registry n × 4 o ][ Timeline m × 8 o ][ Secondary Pool k × 2 o ]
+[ En-tête 96 o ][ Feast Registry n × 4 o ][ Timeline m × 8 o ][ Secondary Pool k × 2 o ]
 ```
 
-## En-tête (80 octets)
+## En-tête (96 octets)
 
 | Octets | Champ | Type |
 | --- | --- | --- |
 | 0..4 | magic `KALD` | 4 octets |
-| 4..6 | version (6) | u16 |
+| 4..6 | version (7) | u16 |
 | 6..8 | `variant_id` | u16 |
 | 8..10 | `epoch` — première année | u16 |
 | 10..12 | `range` — nombre d'années | u16 |
 | 12..16 | `entry_count` = `range` × 366 | u32 |
 | 16..20 | `pool_offset` | u32 |
 | 20..24 | `pool_size` (octets) | u32 |
-| 24..28 | `registry_offset` (= 80) | u32 |
+| 24..28 | `registry_offset` (= 96) | u32 |
 | 28..32 | `registry_count` | u32 |
 | 32..34 | `feast_id_base` (diagnostic) | u16 |
 | 34..36 | réservés, nuls | 2 octets |
-| 36..68 | SHA-256 du contenu après l'en-tête | 32 octets |
-| 68..76 | `layout_discriminant` | 8 octets |
-| 76..80 | réservés, nuls | 4 octets |
+| 36..52 | `rite` : ASCII `[a-z][a-z0-9_]*`, complété par des zéros | 16 octets |
+| 52..60 | `layout_discriminant` | 8 octets |
+| 60..64 | réservés, nuls | 4 octets |
+| 64..96 | `checksum` : SHA-256 de `data[0..64]` ∥ `data[96..]` | 32 octets |
+
+Le `checksum` couvre tout le fichier sauf son propre emplacement : en-tête compris, il est donc lié au `rite`, au `variant_id`, à `epoch` et à `range`. Les garanties et leurs limites sont posées par l'[ADR-000](ADR-000-binary-validation-and-integrity-strategy.md).
 
 La Forge garantit les valeurs et égalités de ce layout, dont `entry_count = range × 366`. Les contrôles exercés par le Core, qui incluent cette égalité, sont définis par l'[ADR-000](ADR-000-binary-validation-and-integrity-strategy.md).
 

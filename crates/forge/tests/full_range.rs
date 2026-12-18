@@ -45,7 +45,7 @@ fn full_range() -> &'static FullRange {
     })
 }
 
-/// Compile `generale` du corpus réel par le chemin effectif (Lots 3–4).
+/// Compile `generale` du corpus réel par le chemin effectif.
 ///
 /// Le corpus n'est que lu. Le lock des FeastID et les `.lits` vivent dans un
 /// répertoire temporaire neuf : aucun lock persistant du dépôt n'est touché.
@@ -109,8 +109,8 @@ fn full_range_header_valid() {
 // 2. Padding entries — doy=59 sur 431 années
 // ---------------------------------------------------------------------------
 
-/// Invariant v6 : les primitives temporelles sont toujours écrites, même au 29 février.
-/// invariant v6 : primary_index peut être 0 pour un bissextile sans fête au 29 fév.
+/// Invariant : les primitives temporelles sont toujours écrites, même au 29 février
+/// d'une année bissextile ; `primary_index` peut y valoir 0 sans fête.
 /// La présence des primitives temporelles (liturgical_week > 0) est la garantie structurelle.
 /// Le padding pur (non-bissextile) reste zéro absolu.
 #[test]

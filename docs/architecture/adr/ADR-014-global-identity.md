@@ -80,12 +80,14 @@ Le `variant_id` est unique **au sein d'un rite**, pas entre rites. Le Core ne l'
 | Situation | Effet |
 | --- | --- |
 | `kal-forge --reserve-variants` | chaque source du rite sans réservation reçoit le plus petit entier positif absent des `entries` et des `tombstones` |
-| compilation d'une cible réservée | lecture seule |
+| compilation d'une cible réservée | lecture seule du registre |
 | compilation d'une cible non réservée | erreur avant toute écriture |
 | cible disparue du corpus | entrée conservée ; la Forge ne crée pas de *tombstone* |
 | cible réintroduite sous la même clé | récupère son identifiant |
 
-**Invariant** : toute source présente dans le rite (`generale`, `conferentiarum/*`, `dioecesana/*`, `alia/*`) a une réservation, qu'elle compile ou non. La découverte est celle de l'univers d'identité.
+**Postcondition de `--reserve-variants`** : une exécution réussie réserve toutes les sources découvertes pour le rite (`generale`, `conferentiarum/*`, `dioecesana/*`, `alia/*`), qu'elles compilent ou non. La découverte est celle de l'univers d'identité.
+
+La compilation exige la réservation des cibles demandées. Elle ne crée aucune réservation et ne modifie pas le registre. Une source ajoutée ensuite au corpus doit être réservée avant d'être compilée : le registre n'est pas exhaustif en permanence.
 
 L'allocation suit l'ordre trié des clés : à corpus et registre initial identiques, le registre produit est identique, quels que soient la machine et les cibles compilées.
 

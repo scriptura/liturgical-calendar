@@ -2,18 +2,17 @@ use core::mem::{offset_of, size_of};
 
 use crate::types::{Color, DomainError, LiturgicalPeriod, Nature, Precedence};
 
-/// Version du format `.kald` — v6 : `LiturgicalPeriod` et `liturgical_week`
-/// déplacés dans `TimelineEntry`; `FeastEntry.flags[10:8]` libérés.
+/// Version du format `.kald` (7). Elle entre dans [`LAYOUT_DISCRIMINANT`].
 pub const KALD_FORMAT_VERSION: u16 = 7;
 
 // ── FeastEntry ────────────────────────────────────────────────────────────────
 
 /// Invariants d'une fête — 4 octets, stride constant, little-endian.
 ///
-/// Layout `flags` (u16) v6 :
+/// Layout `flags` (u16) :
 /// - bits [3:0]   → `Precedence`     (0–12)
 /// - bits [7:4]   → `Color`          (0–5)
-/// - bits [10:8]  → réservés, nuls   (v5 : `LiturgicalPeriod` — supprimé en v6)
+/// - bits [10:8]  → réservés, nuls
 /// - bits [13:11] → `Nature`         (0–5 ; 6–7 réservés)
 /// - bit  [14]    → `has_vigil_mass` — invariant corpus
 /// - bit  [15]    → réservé, nul
@@ -23,7 +22,8 @@ pub struct FeastEntry {
     /// Identifiant corpus — vérification croisée `.lits`.
     /// Non utilisé pour le calcul d'index (positionnement dans l'array = registry_index − 1).
     pub feast_id: u16,
-    /// Invariants : Precedence, Color, LiturgicalPeriod, Nature, has_vigil_mass.
+    /// Invariants : Precedence, Color, Nature, has_vigil_mass (layout ci-dessus ;
+    /// bits `[10:8]` et `[15]` réservés, nuls).
     pub flags: u16,
 }
 
@@ -74,8 +74,8 @@ impl Default for FeastEntry {
 
 /// Occurrence journalière — stride constant 8 octets, little-endian.
 ///
-/// v6 : `_reserved: u16` remplacé par `liturgical_week: u8` + `_reserved: u8`.
-/// La `LiturgicalPeriod` est désormais portée par `occurrence_flags[4:2]`.
+/// La `LiturgicalPeriod` est portée par `occurrence_flags[4:2]`, la semaine
+/// liturgique par `liturgical_week`.
 ///
 /// `primary_index` :
 /// - `0` = Padding Entry (aucune célébration). Slots padding :
@@ -121,9 +121,13 @@ const _: () = assert!(offset_of!(TimelineEntry, secondary_count) == 5);
 const _: () = assert!(offset_of!(TimelineEntry, liturgical_week) == 6);
 const _: () = assert!(offset_of!(TimelineEntry, _reserved) == 7);
 
-/// Discriminant de layout v6 — invalide automatiquement tous les artefacts v5.
+/// Discriminant de layout : combine (XOR) la taille et les offsets de
+/// `TimelineEntry` avec `KALD_FORMAT_VERSION`. Un layout ou une version
+/// différents donnent une autre valeur ; une valeur différente de celle de
+/// l'en-tête est refusée par `KAL_ERR_SCHEMA` (une version différente l'est
+/// d'abord par `KAL_ERR_VERSION`).
 ///
-/// Bits [55:48] = version (6).
+/// Bits [55:48] = version (`KALD_FORMAT_VERSION`, soit 7).
 /// Bits [47:40] = offset `_reserved` (7).
 /// Bits [39:32] = offset `liturgical_week` (6).
 /// Bits [31:24] = offset `secondary_count` (5).
@@ -305,7 +309,7 @@ mod tests {
         let n = Nature::Memoria as u16; // 3
         let vigil: u16 = 1 << 14;
 
-        // v6 : bits [10:8] nuls (LiturgicalPeriod supprimé de FeastEntry)
+        // bits [10:8] nuls (réservés)
         let flags = p | (c << 4) | (n << 11) | vigil;
         let fe = FeastEntry {
             feast_id: 42,
@@ -316,7 +320,7 @@ mod tests {
         assert_eq!(fe.color(), Ok(Color::Viridis));
         assert_eq!(fe.nature(), Ok(Nature::Memoria));
         assert!(fe.has_vigil_mass());
-        // bits [10:8] doivent rester nuls en v6
+        // bits [10:8] doivent rester nuls
         assert_eq!(fe.flags & 0x0700, 0);
     }
 
@@ -329,13 +333,13 @@ mod tests {
 
     #[test]
     fn layout_discriminant_differs_from_v5() {
-        // Valeur v5 reconstruite manuellement pour vérification de rupture.
+        // Valeur du layout v5 (sans `liturgical_week`) reconstruite manuellement.
         // sz=8, off_sec_offset=2, off_occ_flags=4, off_sec_count=5, off_reserved=6, version=5
         let v5: u64 =
             8u64 ^ (2u64 << 8) ^ (4u64 << 16) ^ (5u64 << 24) ^ (6u64 << 32) ^ (5u64 << 48);
         assert_ne!(
             LAYOUT_DISCRIMINANT, v5,
-            "v6 doit invalider les artefacts v5"
+            "le discriminant courant doit différer de celui du layout v5"
         );
     }
 }

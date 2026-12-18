@@ -1,5 +1,5 @@
-//! Tests de bout en bout du CLI `kal-forge` — invariants du Lot 0 sur l'interface
-//! `--target` du Lot 5.
+//! Tests de bout en bout du CLI `kal-forge` — invariants des locks et de
+//! l'interface `--target`.
 //!
 //! Vérifie :
 //!   1. Séparation et idempotence de `variant_registry.lock` / `feast_registry.lock`,

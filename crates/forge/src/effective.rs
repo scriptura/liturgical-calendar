@@ -1,4 +1,4 @@
-//! Lot 2 — registre effectif d'une cible.
+//! Registre effectif d'une cible.
 //!
 //! Construit un [`FeastRegistry`] dense pour une cible (`SourceId`) en
 //! composant, année par année, les sources de la chaîne retournée par
@@ -20,7 +20,7 @@
 //!   Deux intervalles adjacents sont réunis si et seulement si leur ensemble
 //!   actif de couples `(SourceId, indice d'entrée)` **et** leur spécificité
 //!   sont identiques — jamais sur la seule égalité des valeurs fusionnées.
-//! - **Spécificité** (Lot 3d, A5) : par segment, position dans la chaîne de
+//! - **Spécificité** : par segment, position dans la chaîne de
 //!   l'époque (`generale` = 0) de la source active la plus spécifique. Toute
 //!   entrée d'historique active contribue, même sans champ surchargé (D3d-2).
 //! - **Racine** : `class` immuable (déclarations explicites identiques
@@ -122,7 +122,7 @@ pub fn build_effective_registry(
 }
 
 /// Comme [`build_effective_registry`], en retournant aussi les époques de
-/// composition qui ont **réellement servi** à construire le registre (Lot 4).
+/// composition qui ont **réellement servi** à construire le registre.
 ///
 /// La composition n'est résolue qu'une fois : l'i18n consomme ces mêmes
 /// époques, jamais une seconde découverte des sources.
@@ -206,7 +206,7 @@ fn merge_feast(
     // slug avec un historique l'introduit. Un delta sans historique doit être
     // précédé dans la chaîne d'une source introductrice.
     //
-    // Lot 3c : aucune catégorie n'est calculée ni contrôlée ici. La catégorie
+    // Aucune catégorie n'est calculée ni contrôlée ici. La catégorie
     // d'identité relève exclusivement de l'univers global du rite
     // (`identity.rs`, règle A3).
     let mut introduced_somewhere = false;
@@ -275,7 +275,7 @@ fn merge_feast(
 
     // Intervalles élémentaires → segments. Réunion si ensemble actif ET
     // spécificité identiques : une même source peut changer de position quand
-    // la chaîne change à ensemble actif constant (Lot 3d, E1).
+    // la chaîne change à ensemble actif constant.
     let mut segments: Vec<(u16, u16, Active<'_>, usize)> = Vec::new();
     for w in cuts.windows(2) {
         let (from, to) = (w[0], w[1] - 1);
@@ -444,7 +444,7 @@ mod tests {
         def.history.iter().map(|e| (e.from, e.to)).collect()
     }
 
-    /// Spécificité de chaque segment (Lot 3d).
+    /// Spécificité de chaque segment.
     fn spec(def: &FeastDef) -> Vec<usize> {
         def.history.iter().map(|e| e.specificity).collect()
     }
@@ -493,7 +493,7 @@ history:
         let reg = merge_effective(&whole(&[G]), &srcs).unwrap();
         let f = reg.get("iosephi").unwrap();
         assert_eq!(bounds(f), vec![(1969, 2007), (2008, 2399)]);
-        // Lot 3d : `generale` = position 0.
+        // `generale` = position 0.
         assert_eq!(spec(f), vec![0, 0]);
         assert_eq!(f.history[0].transfers.len(), 1);
         assert!(f.history[1].transfers.is_empty());
@@ -912,8 +912,7 @@ history:
         ));
     }
 
-    /// Lot 3c (réécriture de `category_first_introduction_not_overridden`) :
-    /// cas stephani, 1 dans generale et 2 dans le propre diocésain. Le
+    /// Cas stephani : 1 dans generale et 2 dans le propre diocésain. Le
     /// registre se construit (`FeastDef` ne porte aucune catégorie) ; le non-remplacement
     /// de la catégorie de l'introductrice est prouvé globalement
     /// (`identity::tests::min_rank_category_wins_over_more_specific_reintroduction`).
@@ -925,10 +924,9 @@ history:
         assert!(reg.get("s").is_some());
     }
 
-    /// Lot 3c (réécriture de `category_conflict_between_epoch_introducers`) :
-    /// le contrôle par chaîne (Lot 2, Q1) est supersédé par la règle globale
-    /// A3. Un changement d'introductrice entre époques ne produit plus, à lui
-    /// seul, d'erreur dans le registre effectif. Le même scénario (deux
+    /// La catégorie relève de la règle globale d'identité (A3), pas du registre
+    /// effectif : un changement d'introductrice entre époques ne produit pas, à
+    /// lui seul, d'erreur ici. Le même scénario (deux
     /// introductrices de rang 1 aux catégories 3 et 1) est détecté par
     /// l'univers global :
     /// `identity::tests::former_epoch_conflict_scenario_is_detected_globally`.
@@ -1076,10 +1074,9 @@ history:
         ));
     }
 
-    // ── Spécificité par segment (Lot 3d, A5) ────────────────────────────────
+    // ── Spécificité par segment ────────────────────────────────
 
-    /// Remplace `scope_is_most_specific_contributor_over_whole_range` : la
-    /// spécificité n'est plus le maximum sur toute la plage mais la position
+    /// La spécificité n'est pas le maximum sur toute la plage mais la position
     /// du contributeur le plus spécifique de chaque segment (E2).
     #[test]
     fn specificity_is_per_segment_max_chain_position() {
@@ -1177,8 +1174,8 @@ history:
 
     /// Règles 1 et 2 sur plusieurs époques : l'introductrice (generale) reste
     /// la même, la divergence des sources plus spécifiques (cas stephani)
-    /// n'est jamais une erreur. Lot 3c : le registre effectif ne porte plus de
-    /// catégorie ; la catégorie globale est prouvée dans `identity.rs`.
+    /// n'est jamais une erreur. Le registre effectif ne porte pas de catégorie ;
+    /// la catégorie globale est prouvée dans `identity.rs`.
     #[test]
     fn category_stephani_divergence_across_epochs_is_not_a_conflict() {
         let d = "version: 1\ncategory: 2\nhistory:\n  - precedence: 4\n    nature: sollemnitas\n";
@@ -1194,8 +1191,8 @@ history:
     }
 
     /// Règle 3, cas négatif : l'introductrice change d'une époque à l'autre
-    /// mais déclare la même catégorie — aucune erreur. Lot 3c : pendant
-    /// global, `identity::tests::introducer_change_between_ranks_without_category_change_gives_one_identity`.
+    /// mais déclare la même catégorie — aucune erreur. Pendant global :
+    /// `identity::tests::introducer_change_between_ranks_without_category_change_gives_one_identity`.
     #[test]
     fn category_introducer_change_with_same_category_is_accepted() {
         let c2 = "conferentiarum/c2";

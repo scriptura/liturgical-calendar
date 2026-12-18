@@ -1,4 +1,4 @@
-//! Tests d'intégration — Lot 1 : identité des sources et résolution de composition.
+//! Tests d'intégration : identité des sources et résolution de composition.
 //!
 //! Fixtures temporaires et synthétiques sous `CARGO_TARGET_TMPDIR`, selon la
 //! taxonomie plate adoptée (`generale/`, `conferentiarum/`, `dioecesana/`,

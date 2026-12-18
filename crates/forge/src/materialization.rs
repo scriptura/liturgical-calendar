@@ -1,15 +1,12 @@
-//! Étape 5 — Day Materialization : Timeline v6 + vespers lookahead.
+//! Étape 5 — Day Materialization : Timeline + vespers lookahead.
 //!
-//! Changements v5 → v6 :
-//!   - `encode_feast_flags` : paramètre `liturgical_period` supprimé.
-//!     `FeastEntry.flags[10:8]` libérés (nuls).
-//!   - `build_feast_registry` : n'utilise plus `season_boundaries`.
-//!   - `generate_year` : `_season_boundaries` → `season_boundaries` (activé).
-//!     Écrit `occurrence_flags[4:2]` (period) et `liturgical_week` pour TOUS les slots non-padding,
-//!     y compris les jours sans fête propre.
-//!     Suppression de la dépendance à l'inter-passe feria fictive.
-//!   - `vespers_lookahead_pass`: `prec_of` retourne `0xFF` pour les slots padding
-//!     (fix bug : `0` interprété à tort comme TriduumSacrum).
+//! - `encode_feast_flags` n'encode pas la période : `FeastEntry.flags[10:8]` sont nuls.
+//! - `build_feast_registry` n'utilise pas `season_boundaries`.
+//! - `generate_year` écrit `occurrence_flags[4:2]` (period) et `liturgical_week`
+//!   pour tous les slots sauf le DOY 59 des années non bissextiles, y compris les
+//!   jours sans fête propre ; aucune férie fictive n'est insérée.
+//! - `vespers_lookahead_pass` : `prec_of` retourne `0xFF` pour les slots
+//!   `primary_index == 0`, afin que `0` ne soit pas lu comme `TriduumSacrum`.
 
 #![allow(missing_docs)]
 
@@ -120,10 +117,10 @@ impl PoolBuilder {
 
 /// Encode les invariants d'une fête dans `FeastEntry.flags`.
 ///
-/// Layout v6 :
+/// Layout :
 /// - bits [3:0]   → `precedence`
 /// - bits [7:4]   → `color`
-/// - bits [10:8]  → réservés, nuls (v5 : `liturgical_period` — supprimé en v6)
+/// - bits [10:8]  → réservés, nuls
 /// - bits [13:11] → `nature`
 /// - bit  [14]    → `has_vigil_mass`
 /// - bit  [15]    → réservé, nul
@@ -135,7 +132,7 @@ pub(crate) fn encode_feast_flags(
 ) -> u16 {
     (precedence as u16)
         | ((color as u16)          << 4)
-        // bits [10:8] réservés nuls — LiturgicalPeriod retiré de FeastEntry en v6
+        // bits [10:8] réservés nuls
         | ((nature as u16)         << 11)
         | ((has_vigil_mass as u16) << 14)
 }
@@ -202,7 +199,7 @@ fn ensure_leap_slot_empty(resolved: &ResolvedCalendar) -> Result<(), ForgeError>
 
 /// Pass 1 — collecte tous les `feast_id` du corpus et construit le Feast Registry.
 ///
-/// v6 : `season_boundaries` non utilisé (LiturgicalPeriod retiré de `encode_feast_flags`).
+/// `season_boundaries` n'est pas utilisé : `encode_feast_flags` ignore la période.
 pub(crate) fn build_feast_registry<'a>(
     all_inputs: &[(&'a ResolvedCalendar, &'a SeasonBoundaries)],
 ) -> Result<FeastRegistryBuilder, ForgeError> {
@@ -239,8 +236,9 @@ pub(crate) fn build_feast_registry<'a>(
 
 /// Pass 2 — génère les 366 `TimelineEntry` pour une année résolue.
 ///
-/// v6 : pour tout slot non-padding, écrit `occurrence_flags[4:2]` (LiturgicalPeriod)
-/// et `liturgical_week`, y compris pour les jours sans fête propre (`primary_index = 0`).
+/// Pour tout slot sauf le DOY 59 des années non bissextiles, écrit
+/// `occurrence_flags[4:2]` (LiturgicalPeriod) et `liturgical_week`, y compris
+/// pour les jours sans fête propre (`primary_index = 0`).
 /// Le DOY 59 des années non-bissextiles reste entièrement nul (sentinel Padding pur).
 ///
 /// `occurrence_flags[1:0]` (vesperae_i, vigilia) sont laissés à 0 ici ;
@@ -362,9 +360,9 @@ pub(crate) fn generate_year(
 /// Opère APRÈS `generate_year`. Les bits [7:2] (`LiturgicalPeriod` + réservés)
 /// sont préservés par l'opérateur `|=`.
 ///
-/// Fix v6 : `prec_of` retourne `0xFF` (hors domaine [0,12]) pour les slots
-/// `primary_index == 0`. Cela corrige le bug v5 où `0` était interprété comme
-/// TriduumSacrum, corrompant les `occurrence_flags` du 28 février en année commune.
+/// `prec_of` retourne `0xFF` (hors domaine [0,12]) pour les slots
+/// `primary_index == 0` : `0` serait sinon lu comme TriduumSacrum et corromprait
+/// les `occurrence_flags` du 28 février en année commune.
 ///
 /// Règles (inchangées) :
 ///   - bit 0 (HAS_VESPERAE_I) : si `tomorrow_prec ≤ 3 || tomorrow_prec == 5`

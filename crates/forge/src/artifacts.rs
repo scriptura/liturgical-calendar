@@ -68,7 +68,7 @@ pub fn validate_kald(bytes: &[u8]) -> Result<Header, String> {
     Ok(unsafe { header.assume_init() })
 }
 
-/// Libellé d'un code `KAL_ERR_*`.
+/// Libellé d'un code d'erreur `.kald` (`KAL_ERR_*`, de -1 à -11).
 pub fn kal_error_text(code: i32) -> &'static str {
     match code {
         -1 => "pointeur nul",

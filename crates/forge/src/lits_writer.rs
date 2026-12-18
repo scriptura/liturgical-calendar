@@ -48,7 +48,7 @@ const ANNOTATION_ABSENT: u32 = u32::MAX;
 ///
 /// * `path`          — chemin de destination.
 /// * `table`         — `LabelTable` complète (toutes langues) ; filtrée ici par `lang`.
-/// * `lang`          — langue compilée (BCP 47), ex: `"la"`, `"fr"`.
+/// * `lang`          — locale compilée (≤ 6 octets), ex: `"la"`, `"fr_FR"`.
 /// * `compat_id`     — checksum du `.kald` compagnon.
 ///
 /// # Layout binaire
@@ -65,7 +65,7 @@ const ANNOTATION_ABSENT: u32 = u32::MAX;
 /// |--------|----------------|----------|-----------------------------------|
 /// |  0.. 4 | magic          | [u8; 4]  | b"LITS"                           |
 /// |  4.. 6 | version        | u16 LE   | 2                                 |
-/// |  6..12 | lang           | [u8; 6]  | BCP 47, zero-padded               |
+/// |  6..12 | locale         | [u8; 6]  | `[A-Za-z0-9_-]`, zero-padded      |
 /// | 12..16 | entry_count    | u32 LE   |                                   |
 /// | 16..20 | pool_size      | u32 LE   |                                   |
 /// | 20..24 | réservé        |          | nul                               |

@@ -1,7 +1,7 @@
-//! Test d'intégration, critères de sortie officiels — kald v5.
+//! Test d'intégration, critères de sortie officiels — `.kald` v7.
 //!
 //! Vérifie :
-//!   1. `kal_validate_header` OK sur le `.kald` v5 produit par
+//!   1. `kal_validate_header` OK sur le `.kald` v7 produit par
 //!      `compile_effective_with_i18n`.
 //!   2. `kal_read_entry` sans erreur sur les 366 slots de l'année 2025.
 //!   3. Padding Entry à doy=59 (2025 non-bissextile → slot Feb 29 vide).

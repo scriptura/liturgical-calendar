@@ -3,6 +3,11 @@
 //! Toutes les fonctions sont `unsafe extern "C"`. L'appelant garantit la validité
 //! des pointeurs et la durée de vie des buffers.
 //!
+//! Intégrité et lectures : [`kal_validate_header`] et [`kal_open_pair`] vérifient
+//! le SHA-256 ; les lectures (`kal_read_*`, [`kal_scan_flags`]) ne refont que le
+//! contrôle structurel O(1) de l'en-tête (`kal_validate_header_fast`), sans
+//! SHA-256.
+//!
 //! Libellés : [`kal_open_pair`] valide une fois, [`kal_lits_get`] lit sans
 //! revalider.
 //!
@@ -35,7 +40,7 @@ pub const KAL_ERR_INDEX_OOB: i32 = -7;
 /// Offset ou count hors des bornes du Secondary Pool.
 pub const KAL_ERR_POOL_OOB: i32 = -8;
 /// Octet réservé de l'en-tête non nul : `header[34..36]` ou `header[60..64]`
-/// doivent valoir zéro en v6. Émis par `kal_validate_header_fast`,
+/// doivent valoir zéro. Émis par `kal_validate_header_fast`,
 /// `kal_validate_header` et par les lectures (`kal_read_*`, `kal_scan_flags`)
 /// qui refont le contrôle structurel de l'en-tête.
 pub const KAL_ERR_RESERVED: i32 = -9;
@@ -68,7 +73,8 @@ pub const KAL_ERR_LITS_CONTENT: i32 = -35;
 /// `out_header` : si non-NULL, reçoit le `Header` parsé en cas de succès.
 ///
 /// Reprend tous les contrôles de [`kal_validate_header_fast`] (dont la nullité
-/// des octets réservés, `KAL_ERR_RESERVED`) puis vérifie le SHA-256.
+/// des octets réservés, `KAL_ERR_RESERVED`) puis vérifie le SHA-256 de
+/// `header[0..64] ∥ data[96..]` (tout le fichier sauf l'emplacement du checksum).
 ///
 /// # Safety
 /// `buf` doit être valide pour `len` octets. `out_header` doit être valide ou NULL.
@@ -137,8 +143,9 @@ pub unsafe extern "C" fn kal_validate_header_fast(
 ///
 /// `doy` : 0-based (0 = 1er janvier, 59 = Padding Feb29 hors bissextile, 365 = 31 déc).
 /// Un slot `primary_index == 0` est une Padding Entry valide — pas une erreur.
-/// v6 : les Padding Entries portent `occurrence_flags[4:2]` (LiturgicalPeriod)
-/// et `liturgical_week` même sans fête propre.
+/// Un jour réel sans fête propre (`primary_index == 0`) porte néanmoins
+/// `occurrence_flags[4:2]` (LiturgicalPeriod) et `liturgical_week`. Seul le slot 59
+/// d'une année non bissextile est entièrement nul, sans signification.
 ///
 /// # Safety
 /// `buf` valide pour `len` octets. `out` non-NULL.
@@ -183,7 +190,7 @@ pub unsafe extern "C" fn kal_read_entry(
 
     let s = &data[byte_offset as usize..byte_offset as usize + 8];
 
-    // v6 layout : bytes 0–1 primary_index, 2–3 secondary_offset,
+    // Layout `TimelineEntry` : bytes 0–1 primary_index, 2–3 secondary_offset,
     //             4 occurrence_flags, 5 secondary_count,
     //             6 liturgical_week, 7 _reserved.
     unsafe {

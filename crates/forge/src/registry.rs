@@ -218,9 +218,9 @@ pub struct FeastHistoryEntry {
     pub has_vigil_mass: bool,
     /// Règles de transfert propres à cette tranche temporelle (vide si absent dans le YAML)
     pub transfers: Vec<TransferDef>,
-    /// Spécificité de la source effective de la tranche (Lot 3d, A5) — 3ᵉ
+    /// Spécificité de la source effective de la tranche — 3ᵉ
     /// critère de résolution après `precedence` et `class`, et critère de
-    /// V7b / §3.1. Plus grand = plus spécifique.
+    /// V7b. Plus grand = plus spécifique.
     ///
     /// Position, dans la chaîne de composition de l'époque du segment
     /// (`generale` = 0), de la source active la plus spécifique. Valeur

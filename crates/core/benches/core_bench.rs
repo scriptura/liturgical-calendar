@@ -33,7 +33,7 @@ fn encode_entry(e: &TimelineEntry) -> [u8; 8] {
     b[2..4].copy_from_slice(&e.secondary_offset.to_le_bytes());
     b[4] = e.occurrence_flags;
     b[5] = e.secondary_count;
-    b[6] = e.liturgical_week; // Projection v6
+    b[6] = e.liturgical_week;
     b[7] = e._reserved; // Scalaire u8, copie directe
     b
 }
@@ -258,7 +258,7 @@ fn kal_read_entry_last_slot() {
 
 // ── kal_read_feast ────────────────────────────────────────────────────────────
 //
-// Chemin chaud v5 : appelé après chaque kal_read_entry non-Padding.
+// Chemin chaud : appelé après chaque kal_read_entry non-Padding.
 // O(1) : validate_header_fast + offset registry + lecture 4 octets.
 // Mesure le coût marginal du second appel dans le pattern 2 étapes.
 

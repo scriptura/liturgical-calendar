@@ -1,4 +1,4 @@
-//! Tests unitaires — Lot 4 : résolution i18n sur la composition commune.
+//! Tests unitaires : résolution i18n sur la composition commune.
 //!
 //! Rites synthétiques écrits sous un répertoire temporaire propre au test ;
 //! aucun lock, aucun corpus réel. Les FeastID sont des entiers arbitraires
@@ -638,7 +638,7 @@ fn parse_rejects_empty_fields_and_empty_entries() {
             ..
         }))
     ));
-    // Champ inconnu (ex. ancienne `description`) : rejeté.
+    // Champ inconnu (ex. `description`) : rejeté.
     assert!(matches!(
         parse("  - label: \"Alpha\"\n    description: \"x\"\n"),
         Err(ForgeError::Parse(ParseError::MalformedYaml(_)))
@@ -703,8 +703,8 @@ fn counts(d: &[I18nDiagnostic]) -> (usize, usize, usize) {
     )
 }
 
-/// Résolution pure sur le corpus réel (`dd5b833`) : aucune erreur, aucune
-/// entrée inactive, repli latin dénombré, et les cas qui motivaient le lot.
+/// Résolution pure sur le corpus réel : aucune erreur, aucune entrée
+/// inactive, repli latin dénombré.
 #[test]
 fn real_corpus_resolution() {
     let ((t, langs, d), ids) = real("generale");

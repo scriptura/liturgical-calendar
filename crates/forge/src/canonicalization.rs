@@ -1008,7 +1008,7 @@ history:
         assert_eq!(doy_dst, 78);
     }
 
-    /// Lot 2 — non-régression : seule la tranche active de l'année est
+    /// Non-régression : seule la tranche active de l'année est
     /// pré-résolue. Saint Joseph : +8 avant 2008, −8 à partir de 2008.
     #[test]
     fn pre_resolved_transfer_uses_active_version_only_iosephi() {

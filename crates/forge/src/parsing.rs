@@ -504,7 +504,7 @@ fn parse_transfers(
 }
 
 // ---------------------------------------------------------------------------
-// Contrat YAML v1 courant (Lot 2) — modèle source avec présence préservée
+// Contrat YAML v1 — modèle source avec présence préservée
 // ---------------------------------------------------------------------------
 //
 // Disposition :
@@ -607,7 +607,7 @@ fn parse_entry_temporality(
     }
 }
 
-/// Parseur du contrat YAML v1 courant (Lot 2).
+/// Parseur du contrat YAML v1.
 ///
 /// Validations locales au fichier : version, schéma fermé, slug,
 /// temporalité (V3a, V4a, exclusivité), plages (V3b) et chevauchements (V2d),
@@ -903,7 +903,7 @@ history:
         assert_eq!(def.history.unwrap()[0].precedence, Some(12)); // 13 − 1 = 12 interne
     }
 
-    /// Lot 3c (C1-bis) : le champ numérique `id` n'est pas accepté
+    /// Le champ numérique `id` n'est pas accepté
     /// (`deny_unknown_fields`) et la catégorie déclarée est portée.
     #[test]
     fn id_rejected_and_category_preserved() {
@@ -1739,7 +1739,7 @@ history:
         ));
     }
 
-    // ── Lot 3d — modèle temporel uniforme `from`/`to` (célébrations) ──────────
+    // ── Modèle temporel uniforme `from`/`to` (célébrations) ──────────
 
     /// Issue normalisée d'un parseur : bornes ou nature de l'erreur.
     #[derive(Debug, PartialEq)]
@@ -1893,8 +1893,9 @@ history:
         }
     }
 
-    /// Forme réelle des historiques migrés (ex. `ioseph_sponsi_beatae_mariae_virginis`,
-    /// première entrée `from: 1969`, sans `to`) : plus de `TemporalOverlap`.
+    /// Forme réelle des historiques du corpus (ex. `ioseph_sponsi_beatae_mariae_virginis`,
+    /// première entrée `from: 1969`, sans `to`) : `to` est déduit, sans
+    /// `TemporalOverlap`.
     #[test]
     fn migrated_two_entry_history_infers_to() {
         let yaml = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - from: 1969\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n  - from: 2008\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n";
@@ -1902,8 +1903,8 @@ history:
         let b: Vec<(u16, u16)> = f.history.unwrap().iter().map(|e| (e.from, e.to)).collect();
         assert_eq!(b, vec![(1969, 2007), (2008, 2399)]);
 
-        // Forme antérieure à la migration (premier `from` absent) : rejetée
-        // explicitement, et non plus par un chevauchement implicite.
+        // Premier `from` absent d'un historique multi-entrées : rejeté
+        // explicitement (`HistoryMissingFrom`), pas par un chevauchement implicite.
         let unmigrated = yaml.replacen("  - from: 1969\n    date", "  - date", 1);
         assert!(matches!(
             parse_source_feast("ioseph", &unmigrated),
@@ -1993,7 +1994,7 @@ history:
         }
     }
 
-    // --- P3-A — domaine de `ordinal` ---
+    // --- Domaine de `ordinal` ---
 
     fn parse_mobile_block(mobile: &str) -> Result<Option<Temporality>, ForgeError> {
         let yaml = format!(
@@ -2028,7 +2029,7 @@ history:
         }
     }
 
-    // --- P3-B — fermeture des ancres ---
+    // --- Fermeture des ancres ---
 
     #[test]
     fn declarable_mobile_anchors() {
