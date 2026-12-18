@@ -1,5 +1,5 @@
 /**
- * app.js : Bridge JS pour liturgical-calendar-wasm (.kald v7 / .lits v2).
+ * appDEMO.js : Bridge JS pour liturgical-calendar-wasm (.kald v7 / .lits v2).
  *
  * Chargement : alloc_kald → copie → commit_kald, puis alloc_lits → copie →
  * commit_lits. Chaque commit valide intégralement le tampon et l'appariement
@@ -28,12 +28,14 @@ const APP_ROOT = new URL(".", import.meta.url).pathname;
 
 const WASM_URL = `${APP_ROOT}liturgical_calendar_wasm.wasm`;
 
+const ARTIFACTS_ROOT = `${APP_ROOT}../artifacts/`;
+
 // ── Catalogues statiques des datasets ────────────────────────────────────────
 
 const CALENDARS = [
 	{
 		id: "generale",
-		label: "Général",
+		label: "Generale",
 		kald: "romanus_generale.kald",
 		lits: {
 			la: "romanus_generale_la.lits",
@@ -43,7 +45,7 @@ const CALENDARS = [
 	},
 	{
 		id: "galliae",
-		label: "France",
+		label: "Conferentiarum Galliae",
 		kald: "romanus_conferentiarum_galliae.kald",
 		lits: {
 			la: "romanus_conferentiarum_galliae_la.lits",
@@ -53,7 +55,7 @@ const CALENDARS = [
 	},
 	{
 		id: "sancti-stephani",
-		label: "Saint-Étienne",
+		label: "Dioecesana Sancti-Stephani",
 		kald: "romanus_dioecesana_sancti_stephani.kald",
 		lits: {
 			la: "romanus_dioecesana_sancti_stephani_la.lits",
@@ -64,9 +66,9 @@ const CALENDARS = [
 ];
 
 const LITS_VARIANTS = [
-	{ id: "la", label: "LA", locale: "la" },
-	{ id: "fr_FR", label: "FR", locale: "fr-FR" },
-	{ id: "en_EN", label: "EN", locale: "en-GB" },
+	{ id: "la", label: "La", locale: "la" },
+	{ id: "fr_FR", label: "Fr", locale: "fr-FR" },
+	{ id: "en_EN", label: "En", locale: "en-GB" },
 ];
 
 const DEFAULT_CALENDAR_ID = "generale";
@@ -238,7 +240,7 @@ function resolveLitsId() {
 }
 
 function getKaldUrl(calendarId) {
-	return `${APP_ROOT}${getCalendar(calendarId).kald}`;
+	return `${ARTIFACTS_ROOT}${getCalendar(calendarId).kald}`;
 }
 
 function getLitsUrl(calendarId, litsId) {
@@ -251,7 +253,7 @@ function getLitsUrl(calendarId, litsId) {
 		);
 	}
 
-	return `${APP_ROOT}${file}`;
+	return `${ARTIFACTS_ROOT}${file}`;
 }
 
 async function fetchArrayBuffer(url) {
@@ -269,9 +271,8 @@ function commitKaldBuffer(kaldBuf) {
 	copyToWasm(memory, kaldPtr, kaldBuf);
 
 	const rc = exports.kal_wasm_commit_kald();
-	if (rc !== KAL_ENGINE_OK) {
+	if (rc !== KAL_ENGINE_OK)
 		throw new Error(`kald commit failed (${describeKalError(rc)})`);
-	}
 }
 
 function commitLitsBuffer(litsBuf) {
@@ -283,9 +284,8 @@ function commitLitsBuffer(litsBuf) {
 	copyToWasm(memory, litsPtr, litsBuf);
 
 	const rc = exports.kal_wasm_commit_lits();
-	if (rc !== KAL_ENGINE_OK) {
+	if (rc !== KAL_ENGINE_OK)
 		throw new Error(`lits commit failed (${describeKalError(rc)})`);
-	}
 }
 
 function setActiveSelection(calendarId, litsId) {
@@ -745,13 +745,13 @@ function renderYear(year, exports, memory) {
       <tbody class="table">${rowsHtml}</tbody>
     </table>
     <hr>
-    <nav class="flex gap text-center">
-        <a class="button" href="${APP_ROOT}${year - 50}">Année ${year - 50}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">(-50 ans)</span></a>
-        <a class="button" href="${APP_ROOT}${year - 10}">Année ${year - 10}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">(-10 ans)</span></a>
-        <a class="button" href="${APP_ROOT}${year - 1}">Année ${year - 1}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">(-1 ans)</span></a>
-        <a class="button" href="${APP_ROOT}${year + 1}">Année ${year + 1}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">(+1 ans)</span></a>
-        <a class="button" href="${APP_ROOT}${year + 10}">Année ${year + 10}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">(+10 ans)</span></a>
-        <a class="button" href="${APP_ROOT}${year + 50}">Année ${year + 50}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">(+50 ans)</span></a>
+    <nav class="liturgical-calendar-navigation flex gap text-center">
+        <a class="button" href="${APP_ROOT}${year - 50}">Année ${year - 50}<br>(-50 ans)</a>
+        <a class="button" href="${APP_ROOT}${year - 10}">Année ${year - 10}<br>(-10 ans)</a>
+        <a class="button" href="${APP_ROOT}${year - 1}">Année ${year - 1}<br>(-1 ans)</a>
+        <a class="button" href="${APP_ROOT}${year + 1}">Année ${year + 1}<br>(+1 ans)</a>
+        <a class="button" href="${APP_ROOT}${year + 10}">Année ${year + 10}<br>(+10 ans)</a>
+        <a class="button" href="${APP_ROOT}${year + 50}">Année ${year + 50}<br>(+50 ans)</a>
     </nav>`;
 
 	yearContent.hidden = false;
@@ -881,44 +881,41 @@ function renderDay(year, month, day, exports, memory) {
 	const prev = doyToMonthDay(Math.max(0, doy - 1));
 	const next = doyToMonthDay(Math.min(365, doy + 1));
 
-	html += `<hr>
-    <nav class="flex gap text-center">
-        <a class="button" href="${APP_ROOT}${year}/${zeroPad(prev.month)}/${zeroPad(prev.day)}">${zeroPad(prev.day)}/${zeroPad(prev.month)}/${year}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">Jour précédent</span></a>
-        <a class="button" href="${APP_ROOT}${year}">Année ${year}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">↑</span></a>
-        <a class="button" href="${APP_ROOT}${year}/${zeroPad(next.month)}/${zeroPad(next.day)}">${zeroPad(next.day)}/${zeroPad(next.month)}/${year}<span class="scale" style="--scale:85%;display:block;margin-top:-1em">Jour suivant</span></a>
+	const prevHref = `${APP_ROOT}${year}/${zeroPad(prev.month)}/${zeroPad(prev.day)}`;
+	const nextHref = `${APP_ROOT}${year}/${zeroPad(next.month)}/${zeroPad(next.day)}`;
+
+	html += `
+    <hr>
+    <nav class="liturgical-calendar-navigation flex gap text-center">
+      <a class="button" href="${prevHref}">Jour précédent</a>
+      <a class="button" href="${APP_ROOT}${year}">Vue annuelle</a>
+      <a class="button" href="${nextHref}">Jour suivant</a>
     </nav>`;
 
 	container.innerHTML = html;
 	container.hidden = false;
 }
 
-// ── Vue 404 ───────────────────────────────────────────────────────────────────
+// ── Vue 404 ──────────────────────────────────────────────────────────────────
 
 function renderNotFound() {
-	document.title = "404 — Page non trouvée";
+	document.title = "Calendarium — 404";
 
-	// Le titre de l'interface reste indépendant du calendrier sélectionné.
-	document.getElementById("h1").innerHTML =
-		"Calendarium Romanum Generale <span>. 404</span>";
+	document.getElementById("h1").innerHTML = "Calendarium Romanum Generale";
 
-	document.getElementById("year-content").hidden = true;
+	const yearContent = document.getElementById("year-content");
+	const dayContent = document.getElementById("day-content");
 
-	const container = document.getElementById("day-content");
-
-	container.innerHTML = `<section class="not-found">
-    <p>La ressource demandée n'existe pas.</p>
-    <p>Routes valides :</p>
-    <ul>
-      <li><a href="${APP_ROOT}">Date du jour</a></li>
-      <li><code>YYYY</code> — vue annuelle (ex. <a href="${APP_ROOT}2026">2026</a>)</li>
-      <li><code>YYYY/MM/DD</code> — vue journalière (ex. <a href="${APP_ROOT}2026/12/25">2026/12/25</a>)</li>
-    </ul>
-  </section>`;
-
-	container.hidden = false;
+	yearContent.hidden = true;
+	dayContent.hidden = false;
+	dayContent.innerHTML = `
+    <div class="message-highlight">
+      <p>Page introuvable.</p>
+      <p><a class="button" href="${APP_ROOT}">Retour au calendrier</a></p>
+    </div>`;
 }
 
-// ── Initialisation Déterministe ──────────────────────────────────────────────
+// ── Initialisation ───────────────────────────────────────────────────────────
 
 async function init() {
 	const status = document.getElementById("status");
@@ -936,8 +933,9 @@ async function init() {
 		if (!wasmResp.ok)
 			throw new Error(`HTTP ${wasmResp.status} sur ${WASM_URL}`);
 
-		const obj = await WebAssembly.instantiateStreaming(wasmResp, {});
-		const { exports } = obj.instance;
+		const wasmBytes = await wasmResp.arrayBuffer();
+		const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+		const exports = instance.exports;
 
 		engine.exports = exports;
 		engine.memory = exports.memory;

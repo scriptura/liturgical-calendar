@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-13 16:20:54
+**Généré le:** 2026-12-18 04:04:07
 
 ## Racine du Workspace
 
@@ -74,6 +74,7 @@
 │   │   │   ├── composition_lot1.rs
 │   │   │   ├── conformity_2025.rs
 │   │   │   ├── effective_lot2.rs
+│   │   │   ├── format_compat.rs
 │   │   │   ├── full_range.rs
 │   │   │   ├── i18n_lot4.rs
 │   │   │   ├── identity_lot3.rs
@@ -81,7 +82,8 @@
 │   │   │   ├── kal_read_integration.rs
 │   │   │   ├── resolution_lot3.rs
 │   │   │   ├── secondary_order.rs
-│   │   │   └── timeline_civil_days.rs
+│   │   │   ├── timeline_civil_days.rs
+│   │   │   └── variant_reservations.rs
 │   │   ├── Cargo.toml
 │   │   └── README.md
 │   └── liturgical-calendar
@@ -97,10 +99,9 @@
 │   └── tree.sh
 ├── Cargo.lock
 ├── Cargo.toml
-├── README.md
 └── rust-toolchain.toml
 
-25 directories, 69 files
+25 directories, 70 files
 ```
 
 ## Documentation du projet
@@ -164,21 +165,32 @@
 │   │   ├── ireneo.pdf
 │   │   ├── motu-proprio-aperuit-illis-fr.pdf
 │   │   └── olm-additiones.pdf
-│   ├── calendarium-romanum-la-1969.pdf
+│   ├── missel
+│   │   ├── calendarium-romanum-la-1969.pdf
+│   │   ├── missale-romanum-la-2002.pdf
+│   │   ├── propre-afrique-du-nord-appendice-celebration-pour-des-lieux-particuliers.jpg
+│   │   ├── propre-afrique-du-nord.jpg
+│   │   ├── propre-de-belgique.jpg
+│   │   ├── propre-de-france.jpg
+│   │   ├── propre-de-monaco.jpg
+│   │   ├── propre-de-suisse.jpg
+│   │   ├── propre-du-canada.jpg
+│   │   └── propre-du-luxembourg.jpg
+│   ├── notitiae
+│   │   ├── notitiae-597-NS-005-2020-pp-248-249-transfert-from-june-24-to-june-23-2022.pdf
+│   │   └── notitiae-597-NS-005-2020.pdf
 │   ├── hollidays-were-modified-after-1969.md
-│   ├── missale-romanum-la-2002.pdf
-│   ├── notitiae-597-NS-005-2020-pp-248-249-transfert-from-june-24-to-june-23-2022.pdf
-│   ├── notitiae-597-NS-005-2020.pdf
 │   └── table-of-precedence-of-liturgical-days.md
-└── specifications
-    ├── architecture-document-liturgical-compilation-pipeline-(AOT).md
-    ├── domain-model-arbitrations-v0.7.md
-    ├── forge-roadmap-v0.1.md
-    ├── segments-separation-kald.md
-    ├── specification.md
-    ├── wrapper-flutter-specification.md
-    └── wrapper-wasm-secification.md
+├── specifications
+│   ├── architecture-document-liturgical-compilation-pipeline-(AOT).md
+│   ├── domain-model-arbitrations-v0.7.md
+│   ├── forge-roadmap-v0.1.md
+│   ├── segments-separation-kald.md
+│   ├── specification.md
+│   ├── wrapper-flutter-specification.md
+│   └── wrapper-wasm-secification.md
+└── README.md
 
-11 directories, 61 files
+13 directories, 70 files
 ```
 
