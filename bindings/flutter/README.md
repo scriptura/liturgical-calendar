@@ -2,6 +2,10 @@
 
 Flutter FFI bindings for the [liturgical-calendar-core] engine.
 
+> **Status: under development.** This binding is not yet to be considered a
+> stable integration. This README documents what the code does today; it does
+> not declare the binding finished.
+
 The crate adds no function of its own: the shared library exports the Core
 C-ABI (`kal_open_pair`, `kal_lits_get`, `kal_validate_header`,
 `kal_validate_header_fast`, `kal_read_entry`, `kal_read_feast`,
@@ -63,6 +67,28 @@ int32_t kal_lits_get(
 
 The `.lits` buffer must stay alive and unmodified as long as the handle is
 read; the handle dies with it.
+
+`KalHeader` is the 96-byte `.kald` v7 header, written by `kal_open_pair`
+(`sizeOf<KalHeader>() == 96`, checked by the Dart tests). Layout:
+
+| Offset | Size | Field                                              |
+| -----: | ---: | -------------------------------------------------- |
+|      0 |    4 | `magic` (`KALD`)                                   |
+|      4 |    2 | `version` (7)                                      |
+|      6 |    2 | `variant_id`                                       |
+|      8 |    2 | `epoch`                                            |
+|     10 |    2 | `range`                                            |
+|     12 |    4 | `entry_count` (`range × 366`)                      |
+|     16 |    4 | `pool_offset`                                      |
+|     20 |    4 | `pool_size`                                        |
+|     24 |    4 | `registry_offset`                                  |
+|     28 |    4 | `registry_count`                                   |
+|     32 |    2 | `feast_id_base`                                    |
+|     34 |    2 | reserved (zero)                                    |
+|     36 |   16 | `rite` (ASCII, zero-padded)                        |
+|     52 |    8 | `layout_discriminant`                              |
+|     60 |    4 | reserved (zero)                                    |
+|     64 |   32 | `checksum` (SHA-256; the `compat_id` of the `.lits`) |
 
 Error codes: `-1` to `-11` concern the call or the `.kald`, `-22` a `compat_id`
 mismatch, `-30` to `-35` the `.lits` (size, magic, version, layout, checksum,

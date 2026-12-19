@@ -3,6 +3,8 @@
 Plugin Flutter pour l'Engine de calendrier liturgique romain.
 Liaison FFI directe — sans `flutter_rust_bridge`, sans allocation Rust, sans sérialisation.
 
+> **Statut : en cours de développement.** Ce binding n'est pas encore à considérer comme une intégration stable. Ce README décrit le comportement actuel du code ; il ne déclare pas le binding achevé.
+
 ## Architecture
 
 ```
@@ -198,6 +200,10 @@ Absence et erreur sont distinctes : `kalLitsAbsent` (1) n'est pas une erreur et 
 |  -35 | `kalErrLitsContent`     | Contenu `.lits` invalide                      |
 
 Le nom `kalErrBuildIdMismatch` (et `KalBuildIdMismatchException`) est hérité de l'ancien `build_id` : il désigne aujourd'hui l'échec de l'appariement par `compat_id` (`KAL_ERR_COMPAT_MISMATCH`, -22).
+
+## Disposition de `KalHeader`
+
+`KalHeader` (`ffi_structs.dart`, non exporté) miroite l'en-tête `.kald` v7 de **96 octets**, écrit par `kal_open_pair` (`sizeOf<KalHeader>() == 96`, vérifié par les tests) : `magic` [0..4], `version` [4..6], `variant_id` [6..8], `epoch` [8..10], `range` [10..12], `entry_count` [12..16], `pool_offset` [16..20], `pool_size` [20..24], `registry_offset` [24..28], `registry_count` [28..32], `feast_id_base` [32..34], réservé nul [34..36], `rite` ASCII 16 octets [36..52], `layout_discriminant` [52..60], réservé nul [60..64], `checksum` SHA-256 [64..96] (le `compat_id` des `.lits` associés). Aucun champ n'est interprété côté Dart.
 
 ## Tests
 

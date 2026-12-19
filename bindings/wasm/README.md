@@ -46,6 +46,8 @@ Le bridge nécessite deux fichiers produits par `liturgical-calendar-forge` :
 
 Les cibles et locales de la démo sont celles déclarées dans `www/app.js` : `generale`, `conferentiarum/galliae` et `dioecesana/sancti_stephani` (noms `romanus_generale`, `romanus_conferentiarum_galliae`, `romanus_dioecesana_sancti_stephani`), en `la`, `fr_FR` et `en_EN`.
 
+Les artefacts compilés sont centralisés dans `./artifacts/` à la racine du projet (sortie par défaut de `kal-forge`). Ils ne sont plus dupliqués dans `www/`. Voir « État transitoire de `www/` » ci-dessous.
+
 ---
 
 ## Configuration workspace
@@ -90,7 +92,7 @@ cargo build-wasm
 
 Sortie : `target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wasm`
 
-### Déploiement dans `www/`
+### Binaire WASM dans `www/` et artefacts
 
 Le binaire WASM et les artefacts `.kald` / `.lits` se régénèrent **ensemble**, depuis le même état du dépôt : un `.lits` n'est lisible qu'avec le `.kald` dont il porte le `compat_id`, et le binaire n'accepte que les formats KALD v7 / LITS v2.
 
@@ -98,13 +100,24 @@ Le binaire WASM et les artefacts `.kald` / `.lits` se régénèrent **ensemble**
 cargo build-wasm
 cp target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wasm www/
 
-# Les trois calendriers déclarés dans `www/app.js`, un `.lits` par locale.
-rm -f www/*.kald www/*.lits
+# Artefacts : sortie par défaut `./artifacts/`, un `.lits` par locale.
 cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
-    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani -o www
-
-node --test bindings/wasm/tests/www_integration.test.mjs
+    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
 ```
+
+Seul le binaire `.wasm` est copié dans `www/`. Les artefacts restent dans `./artifacts/`.
+
+### État transitoire de `www/`
+
+> **État transitoire, pas le comportement cible.** La démonstration `www/` n'est actuellement **pas fonctionnelle**.
+
+- Les artefacts `.kald` et `.lits` sont présents dans `./artifacts/` à la racine du projet. L'ancienne duplication dans `www/`, conservée temporairement pour distribuer la démo de façon autonome, a été supprimée.
+- `www/app.js` n'est pas encore raccordé à cet emplacement. Il construit ses URL d'artefacts à partir de `../artifacts/` relativement à la page, alors que `www/server.py` ne sert que le contenu de `www/` : ces URL ne résolvent vers aucun fichier.
+- Lancer le serveur HTTP seul (voir « Lancement ») ne suffit donc pas à obtenir une démo opérationnelle.
+- Ne pas recopier ni régénérer les artefacts dans `www/` pour contourner cet état : ce n'est pas le fonctionnement visé.
+- Le test `bindings/wasm/tests/www_integration.test.mjs` lit encore les artefacts dans `www/` ; il ne peut pas aboutir tant que le raccordement n'est pas fait.
+
+Le raccordement de la démo à `./artifacts/` fera l'objet d'un chantier séparé.
 
 ### Publication sur crates.io
 
@@ -124,6 +137,8 @@ Le serveur de développement `www/server.py` gère la réécriture SPA (toute re
 python3 www/server.py          # port 8080 par défaut
 python3 www/server.py 9000     # port personnalisé
 ```
+
+> **État transitoire :** ce serveur ne sert que `www/`, où les artefacts ne se trouvent plus. Le lancer seul ne donne pas une démo opérationnelle (voir « État transitoire de `www/` »).
 
 ### Routes supportées
 
@@ -524,13 +539,14 @@ bindings/wasm/
 │   └── lib.rs     — bridge complet
 └── tests/         — cycle de vie et intégration de www/ (Node)
 
-www/
+www/                                 — état transitoire : démo non raccordée à ./artifacts/
 ├── index_local.html                 — page hôte locale (vues annuelle + journalière)
+├── index.html                       — page hôte pour l'hébergement du site (charge /app/liturgical-calendar/app.js)
 ├── 404.html                         — redirection SPA (hébergement statique)
 ├── app.js                           — routeur et orchestration JS
 ├── server.py                        — serveur de développement SPA
 ├── liturgical_calendar_wasm.wasm    — binaire compilé (copié depuis target/)
-├── fonts/, styles/                  — ressources statiques
-└── romanus_<cible>[_<locale>].kald / .lits
-                                     — artefacts Forge (KALD v7, LITS v2), voir « Déploiement dans www/ »
+└── fonts/, styles/                  — ressources statiques
+
+artifacts/                           — artefacts Forge (.kald v7 / .lits v2), non versionnés
 ```
