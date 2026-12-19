@@ -734,6 +734,14 @@ function renderYear(year, exports, memory) {
 	}
 
 	yearContent.innerHTML = `
+    <nav class="liturgical-calendar-navigation flex gap gap-bottom text-center">
+        <a class="button" href="${APP_ROOT}${year - 50}">Année ${year - 50} (-50 ans)</a>
+        <a class="button" href="${APP_ROOT}${year - 10}">Année ${year - 10} (-10 ans)</a>
+        <a class="button" href="${APP_ROOT}${year - 1}">Année ${year - 1} (-1 ans)</a>
+        <a class="button" href="${APP_ROOT}${year + 1}">Année ${year + 1} (+1 ans)</a>
+        <a class="button" href="${APP_ROOT}${year + 10}">Année ${year + 10} (+10 ans)</a>
+        <a class="button" href="${APP_ROOT}${year + 50}">Année ${year + 50} (+50 ans)</a>
+    </nav>
     <table class="table liturgical-calendar">
       <thead>
         <tr>
@@ -743,16 +751,7 @@ function renderYear(year, exports, memory) {
         </tr>
       </thead>
       <tbody class="table">${rowsHtml}</tbody>
-    </table>
-    <hr>
-    <nav class="liturgical-calendar-navigation flex gap text-center">
-        <a class="button" href="${APP_ROOT}${year - 50}">Année ${year - 50}<br>(-50 ans)</a>
-        <a class="button" href="${APP_ROOT}${year - 10}">Année ${year - 10}<br>(-10 ans)</a>
-        <a class="button" href="${APP_ROOT}${year - 1}">Année ${year - 1}<br>(-1 ans)</a>
-        <a class="button" href="${APP_ROOT}${year + 1}">Année ${year + 1}<br>(+1 ans)</a>
-        <a class="button" href="${APP_ROOT}${year + 10}">Année ${year + 10}<br>(+10 ans)</a>
-        <a class="button" href="${APP_ROOT}${year + 50}">Année ${year + 50}<br>(+50 ans)</a>
-    </nav>`;
+    </table>`;
 
 	yearContent.hidden = false;
 }
@@ -808,7 +807,20 @@ function renderDay(year, month, day, exports, memory) {
 			: `Fête inconnue (0x${feastId.toString(16).toUpperCase()})`;
 		const annotation = res ? res.annotation : null;
 
-		html += `<div class="grid3 gap">`;
+		const prev = doyToMonthDay(Math.max(0, doy - 1));
+		const next = doyToMonthDay(Math.min(365, doy + 1));
+
+		const prevHref = `${APP_ROOT}${year}/${zeroPad(prev.month)}/${zeroPad(prev.day)}`;
+		const nextHref = `${APP_ROOT}${year}/${zeroPad(next.month)}/${zeroPad(next.day)}`;
+
+		html += `
+      <nav class="liturgical-calendar-navigation flex gap text-center">
+        <a class="button" href="${prevHref}">Jour précédent</a>
+        <a class="button" href="${APP_ROOT}${year}">Vue annuelle</a>
+        <a class="button" href="${nextHref}">Jour suivant</a>
+      </nav>`;
+
+		html += `<div class="grid3 gap gap-bottom">`;
 		html += `<table class="table liturgical-calendar">`;
 		html += `<caption class="h4 color-${COLOR_CSS[color] ?? ""}">`;
 		html += `${label}`;
@@ -842,8 +854,7 @@ function renderDay(year, month, day, exports, memory) {
 				secCount * 2,
 			);
 
-			html += `<hr>`;
-			html += `<h2 class="h3">Fêtes secondaires du jour :</h2>`;
+			html += `<h2 class="h3">Célébrations secondaires du jour</h2>`;
 			html += `<div class="grid3 gap">`;
 
 			for (let i = 0; i < secCount; i++) {
@@ -877,20 +888,6 @@ function renderDay(year, month, day, exports, memory) {
 		html =
 			'<div class="message-highlight"><svg class="icon" role="img" focusable="false"><use href="/sprites/util.svg#pencil"></use></svg><div><p>Pas de célébration répertoriée pour cette date.</p></div></div>';
 	}
-
-	const prev = doyToMonthDay(Math.max(0, doy - 1));
-	const next = doyToMonthDay(Math.min(365, doy + 1));
-
-	const prevHref = `${APP_ROOT}${year}/${zeroPad(prev.month)}/${zeroPad(prev.day)}`;
-	const nextHref = `${APP_ROOT}${year}/${zeroPad(next.month)}/${zeroPad(next.day)}`;
-
-	html += `
-    <hr>
-    <nav class="liturgical-calendar-navigation flex gap text-center">
-      <a class="button" href="${prevHref}">Jour précédent</a>
-      <a class="button" href="${APP_ROOT}${year}">Vue annuelle</a>
-      <a class="button" href="${nextHref}">Jour suivant</a>
-    </nav>`;
 
 	container.innerHTML = html;
 	container.hidden = false;
