@@ -18,6 +18,7 @@ Vocabulaire :
 | Source | Un propre du corpus, identifié par son chemin sous `corpus/<rite>/`. |
 | Cible | La source dont on compile le calendrier. |
 | Chaîne | Liste ordonnée des sources qui contribuent à une cible pour une année, de la plus générale à la plus spécifique. |
+| Époque | Intervalle maximal d'années consécutives pour lesquelles la chaîne d'une cible est identique. |
 | Registre effectif | Résultat de la fusion des chaînes d'une cible sur 1969–2399. |
 | Slug | Identifiant d'une célébration : nom du fichier sans extension. |
 
@@ -29,11 +30,11 @@ Domaine temporel : années **1969 à 2399**, bornes incluses, granularité annue
 corpus/
 └── <rite>/                          ex. romanus
     ├── feast_registry.lock          slug → FeastID (maintenu par la Forge)
-    ├── variant_registry.lock        cible → variant_id (maintenu par la Forge)
+    ├── variant_registry.lock        <rite>/<source> → variant_id (maintenu par la Forge)
     ├── generale/                    obligatoire
-    ├── conferentiarum/<source>/
-    ├── dioecesana/<source>/
-    └── alia/<source>/
+    ├── conferentiarum/<source>/     catégorie facultative
+    ├── dioecesana/<source>/         catégorie facultative
+    └── alia/<source>/               catégorie facultative
 
 <source>/
 ├── composition.yaml                 selon la catégorie (§2)
@@ -54,6 +55,8 @@ corpus/
 `<nom>` et les slugs respectent `[a-z][a-z0-9_]*`. Tout sous-répertoire de `conferentiarum/`, `dioecesana/` et `alia/` est une source : un nom non conforme fait échouer la compilation de n'importe quelle cible.
 
 Les catégories de répertoire rangent les propres. Elles ne créent aucune relation entre eux : seul `composition.yaml` le fait.
+
+Dans un répertoire de source, la Forge ne lit que `composition.yaml`, `temporale/`, `sanctorale/` et `i18n/`. Tout autre fichier ou sous-répertoire (par exemple un marqueur `DRAFT`, ou un répertoire mal orthographié) est ignoré sans erreur ni avertissement. L'absence de `generale/` est une erreur.
 
 ### Fichiers de célébration
 
@@ -94,12 +97,16 @@ history:
 | --- | --- | --- |
 | `generale` | non lu | — |
 | `conferentiarum/` | facultatif ; absent = applicable de 1969 à 2399 | interdit |
-| `dioecesana/` | obligatoire | facultatif |
-| `alia/` | obligatoire | facultatif |
+| `dioecesana/` | obligatoire (voir ci-dessous) | facultatif |
+| `alia/` | obligatoire (voir ci-dessous) | facultatif |
+
+Le fichier n'est lu que pour les sources atteignables depuis la cible : la cible, puis les `include` de toutes ses périodes, de proche en proche. Il est exigé pour chacune d'elles selon le tableau. Une source que la cible n'atteint pas n'a pas besoin de `composition.yaml`.
 
 ### Validation
 
 - Les bornes suivent le modèle du §3.
+- `include` est un identifiant de source conforme au §1. Une liste est une erreur de lecture.
+- `include` est rejeté sur une source `conferentiarum/`, y compris lorsqu'elle a un `composition.yaml`.
 - `include: generale` est rejeté : le calendrier général est toujours présent.
 - Toute source référencée, dans n'importe quelle période, doit exister et être elle-même valide.
 - Pour chaque année : une source active ne peut pas inclure une source non applicable cette année-là.
@@ -113,6 +120,8 @@ Pour une cible et une année :
 2. Si la cible n'a pas de période couvrant l'année, la chaîne est `[generale]`. Ce n'est pas une erreur.
 3. Sinon, les `include` actifs sont suivis de proche en proche, avec la même année à chaque niveau.
 4. Une période sans `include` rattache la source au seul général.
+
+Les années consécutives de même chaîne forment une **époque**. La fusion (§5) et la résolution i18n (§8) s'évaluent sur les chaînes de la cible, époque par époque.
 
 Exemple pour `dioecesana/sancti_stephani` :
 
@@ -284,7 +293,7 @@ La valeur binaire est la valeur YAML − 1.
 
 **`color`** : `albus`, `rubeus`, `viridis`, `violaceus`, `rosaceus`, `niger`.
 
-Domaine fermé : toute autre valeur est une erreur (`UnknownColorString`), sans alias ni conversion implicite. Sont notamment rejetés `aureus`, `gold` et les noms anglais (`white`, `red`, `green`, `purple`, `violet`, `rose`, `black`). La comparaison est exacte : minuscules, sans espace.
+Domaine fermé : toute autre valeur est une erreur, sans alias ni conversion implicite. Sont notamment rejetés `aureus`, `gold` et les noms anglais (`white`, `red`, `green`, `purple`, `violet`, `rose`, `black`). La comparaison est exacte : minuscules, sans espace.
 
 **Période liturgique** : elle n'est pas déclarable. La période écrite dans le `.kald` pour chaque jour est calculée par la Forge à partir de la date. Une clé `period` dans une entrée de `history` est une clé inconnue et provoque une erreur (§1, règles communes).
 
@@ -376,8 +385,10 @@ La fusion porte sur chaque slug, année par année, le long de la chaîne.
 - **Blocs atomiques :** la temporalité (`date` ou `mobile`) et `transfers` sont remplacés en entier.
 - **Valeurs explicites :** `has_vigil_mass: false` et `transfers: []` remplacent une valeur héritée.
 - **Racine :** `class` est héritée et immuable.
-- **Introduction :** une source sans `history` ne peut qu'accompagner une source moins spécifique qui introduit le slug.
+- **Introduction :** une source sans `history` ne peut qu'accompagner une source moins spécifique qui introduit le slug. Le contrôle porte sur chaque époque de la cible : dans la chaîne de l'époque, une source qui déclare un `history` pour ce slug doit précéder la source sans `history`, quelle que soit l'activité de ses entrées.
 - **Spécificité :** position dans la chaîne de la source active la plus spécifique, même si son entrée ne surcharge aucun champ.
+- **Segmentation :** la période d'une célébration est découpée à chaque borne d'époque et à chaque borne d'entrée des sources de la chaîne. Deux intervalles adjacents ne forment un même segment que si les mêmes entrées sont actives et si la spécificité est identique ; l'égalité des valeurs fusionnées ne suffit pas.
+- **Absence d'occurrence :** une célébration sans entrée active sur 1969–2399 pour la cible n'appartient pas à son registre effectif. Ce n'est pas une erreur.
 
 Surcharge partielle réelle : le propre de France redéfinit la temporalité (`pascha` + 63 au lieu de + 60) d'une célébration générale.
 
@@ -421,7 +432,7 @@ FeastID (16 bits)
 | `1` | `conferentiarum/` |
 | `2` | `dioecesana/` ou `alia/` |
 
-Une source **introduit** un slug lorsqu'elle le déclare avec un `history`.
+Une source **introduit** un slug lorsqu'elle le déclare avec un `history`. L'inventaire porte sur toutes les sources du rite, y compris celles qu'aucune composition n'atteint et celles qui portent un marqueur `DRAFT` (non consulté).
 
 Validation globale, appliquée à chaque fichier de célébration du rite :
 
@@ -433,11 +444,31 @@ Validation globale, appliquée à chaque fichier de célébration du rite :
 Persistance dans `feast_registry.lock` :
 
 - un slug conserve son FeastID, quelle que soit l'évolution de ses sources ;
-- un slug retiré de tout le rite garde son identifiant réservé et le récupère s'il revient ;
+- un slug retiré de tout le rite garde son identifiant réservé (`[[tombstones]]`, avec `id` et `slug`) et le récupère s'il revient ;
 - renommer un fichier crée une nouvelle identité ;
 - changer la `category` d'un slug déjà enregistré est une erreur.
 
+Le FeastID d'un compartiment (rang, `category`) est alloué à `max(séquences actives ∪ retirées du compartiment) + 1` : un identifiant déjà émis n'est jamais réémis.
+
 `category` est un nombre de compartiment : la Forge ne lui attache aucune signification liturgique.
+
+### `variant_registry.lock`
+
+Il associe à chaque cible un `variant_id` stable, inscrit dans l'en-tête du `.kald`.
+
+```toml
+[entries]
+"romanus/generale" = 70
+"romanus/dioecesana/sancti_stephani" = 69
+
+[tombstones]
+"romanus/universale" = 1
+```
+
+- La clé est `<rite>/<identifiant de source>` (§1).
+- Un `variant_id` est un entier non nul, unique dans `entries` et `tombstones` réunis. Un lock qui viole ces règles est rejeté sans être corrigé.
+- Une cible sans entrée est refusée avant toute écriture : la compilation ne réserve rien.
+- `--reserve-variants` réserve un `variant_id` à chaque source du rite qui n'en a pas, qu'elle compile ou non : le plus petit entier absent de `entries` et de `tombstones`, dans l'ordre trié des clés. Les entrées et tombstones existantes ne changent pas.
 
 ## 8. Dictionnaires i18n
 
@@ -464,14 +495,14 @@ history:
 | `history[].annotation` | idem | texte, transmis tel quel |
 
 - Chemin : `<source>/i18n/<locale>/<slug>.yaml`. Seuls les fichiers `.yaml` placés directement dans le répertoire de locale sont lus.
-- Un fichier vide est une erreur.
+- Un fichier vide est une erreur, de même qu'une `version` différente de `1` ou un `history` vide.
 - Pour `label` et `annotation`, `null` (ou `~`) équivaut à un champ absent. Une entrée où les deux sont absents ou `null` est une erreur.
 - Le nom de locale tient en 6 octets UTF-8 (`la`, `fr_FR`, `en_EN`). Les octets sont comptés, pas les caractères. Un nom plus long dans une source de la chaîne est une erreur : aucun artefact de la cible n'est produit, le nom n'est jamais tronqué.
 
 ### Validation
 
 - `label` : au moins 3 caractères, sans espace en début ni en fin, sans caractère de contrôle autre que la tabulation.
-- `annotation` : non vide.
+- `annotation` : non vide après suppression des espaces, sans caractère U+0000.
 - Le slug d'un dictionnaire lu doit appartenir au registre effectif de la cible.
 - Un label **latin** doit exister dans la chaîne pour toute année où la célébration existe.
 
@@ -480,7 +511,7 @@ Les bornes i18n sont indépendantes des bornes de la célébration : aucune corr
 ### Sémantique
 
 - Seules les sources des chaînes de la cible sont lues.
-- Les locales produites sont l'union des répertoires de ces sources, plus `la`.
+- Les locales produites sont l'union des répertoires de locale de ces sources, plus `la`. Une locale dont le répertoire existe sans dictionnaire est produite. Dans `i18n/`, les entrées qui ne sont pas des répertoires de locale, et dans une locale les fichiers sans extension `.yaml` (donc `.yml`), sont ignorés.
 - `label` et `annotation` sont résolus séparément, année par année : la source la plus spécifique qui fournit le champ l'emporte.
 - Un champ absent ou `null` n'est ni une suppression ni un tombstone (marque de retrait) : il peut être hérité d'une **source** moins spécifique de la chaîne.
 - Aucune valeur n'est reprise d'une période précédente du même dictionnaire.
@@ -500,7 +531,8 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 **Source**
 
 - [ ] Nom conforme à `[a-z][a-z0-9_]*`
-- [ ] `composition.yaml` présent pour `dioecesana/` et `alia/`
+- [ ] `composition.yaml` présent pour toute source `dioecesana/` ou `alia/` atteignable depuis une cible
+- [ ] Répertoires nommés exactement `temporale/`, `sanctorale/`, `i18n/` (un autre nom est ignoré)
 
 **Célébration**
 
@@ -515,3 +547,19 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 
 - [ ] Latin disponible pour toutes les années d'existence
 - [ ] Chaque entrée porte `label` ou `annotation`
+
+## 10. Limites actuelles et sujets futurs
+
+Chaque ligne indique son statut : **limite** (comportement implémenté, assumé), **absent** (fonction envisagée, non implémentée), **à arbitrer** (question de domaine non tranchée).
+
+| Statut | Sujet | État |
+| --- | --- | --- |
+| limite | Granularité temporelle | Annuelle. Un acte prenant effet en cours d'année n'est pas représentable ; aucune granularité journalière n'est définie. |
+| limite | Retrait d'une célébration | Aucun mécanisme : ni suppression, ni tombstone générique. Un champ absent signifie héritage (§5). |
+| limite | Composition | Un seul `include` par période, jamais une liste. `generale` n'est pas incluable explicitement. |
+| limite | Sélection de la cible | Explicite. Aucune relation géographique, canonique ou alphabétique n'est déduite des répertoires. |
+| limite | Rattachement avant la première période | Une cible sans période pour l'année retombe sur `generale`. Aucun ancien rattachement n'est reconstruit. |
+| limite | `class` | Une valeur par slug pour tout le rite, immuable. |
+| limite | Bornes i18n | Indépendantes de celles des célébrations (§8). |
+| absent | Vigiles | `has_vigil_mass` est un booléen d'une entrée de `history`, restreint à `nature: sollemnitas`. Aucun autre modèle de vigile n'est défini. |
+| à arbitrer | Baptême du Seigneur et Temps Ordinaire | Le schéma admet les ordinaux 2 à 34 (§4.3). Il ne préjuge pas de la modélisation fonctionnelle de ce passage. |

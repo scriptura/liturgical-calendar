@@ -1,6 +1,9 @@
 # Spécification Technique : Liturgical Calendar
 
 **Statut** : **REFERENCE-HISTORIQUE** ; auparavant "Canonique / Ready for Implementation", le statut est actuellement déprécié en attendant la mise à jour de la Forge "migration vers la composition explicite des propres", ce document possède tout de même un intérêt important dans la mesure où il donne le comportement historique de l'application ; à terme ce document sera mis à jour pour refléter l'implémentation.
+
+**Contrat YAML en vigueur** : [`../contracts/liturgical-scheme.md`](../contracts/liturgical-scheme.md). Les renvois à `liturgical-scheme.md` de ce document (§2.2, §8, annexe A) visent une version antérieure du contrat et ne correspondent plus à sa numérotation actuelle.
+
 **Architecture** : AOT-Only / DOD / FFI-First  
 **Workspace** : `liturgical-calendar-forge` (std) / `liturgical-calendar-core` (no_std, no_alloc)  
 **Langage Domaine** : Latin (Strictement Canonique)  
