@@ -16,7 +16,7 @@ directly into the caller-owned `.lits` buffer.
 ```
 liturgical-calendar-core  (no_std, no_alloc)
         │
-        └── liturgical-calendar-flutter  (cdylib, no_std, no_alloc)
+        └── liturgical-calendar-flutter  (cdylib, no function of its own)
                 │
                 └── libkal_flutter.so / .dll / .dylib
                         │
@@ -24,6 +24,22 @@ liturgical-calendar-core  (no_std, no_alloc)
 ```
 
 The Dart layer owns all buffers and the handle. Rust holds no global state.
+
+## Handle lifetime
+
+The Core has **no close function**. The host owns the `KalLitsHandle` and the
+`.lits` buffer it designates: it must stop reading the handle before freeing,
+replacing or modifying that buffer. The Dart package frees the handle first,
+then the buffers (`LiturgicalCalendar.dispose()`), and every `load()` starts by
+releasing the previous load. A handle kept on a freed or modified buffer
+violates the contract. The handle contents are opaque and not part of the ABI.
+
+## Absence versus error
+
+`kal_lits_get` distinguishes three outcomes: `0` found, `1` real absence in a
+valid file, negative code for an anomaly. The Dart package maps absence to
+`null` (`getLabel`) and anomalies to exceptions (`KalException`); a corruption
+is never reported as a missing label.
 
 ## C-ABI surface
 
@@ -107,7 +123,7 @@ cal.load(kaldBytes, litsBytes);
 final day = cal.getDay(2024, 12, 25);
 if (day != null && !day.timeline.isPadding) {
   final label = cal.getLabel(day.primary!.feastId, 2024);
-  print(label?.label); // "Nativitas Domini Nostri Iesu Christi"
+  print(label?.label); // latin label of the compiled .lits, e.g. "In Nativitate Domini"
 }
 
 cal.dispose();
@@ -115,7 +131,11 @@ cal.dispose();
 
 ## Format compatibility
 
-Requires `.kald` v7 and `.lits` v2, produced by [liturgical-calendar-forge].
+Requires `.kald` v7 and `.lits` v2, produced by [liturgical-calendar-forge]
+(file names such as `romanus_generale.kald` and `romanus_generale_la.lits`).
+The `.lits` must carry the `compat_id` of the `.kald` (its 32-byte checksum);
+otherwise `kal_open_pair` returns `-22`. Integrity checks do not authenticate
+the files.
 
 ## License
 

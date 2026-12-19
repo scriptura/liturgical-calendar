@@ -8,14 +8,16 @@ Liaison FFI directe — sans `flutter_rust_bridge`, sans allocation Rust, sans s
 ```
 liturgical-calendar-core       (no_std, no_alloc)
         │
-        └── liturgical-calendar-flutter  (cdylib, no_std, no_alloc)
+        └── liturgical-calendar-flutter  (cdylib, aucune fonction propre)
                 │
                 └── libkal_flutter.so / .dll / .dylib
                         │
                         └── Dart FFI  (ce package)
 ```
 
-La couche Dart possède tous les buffers. Rust ne conserve aucun état entre les appels.
+La couche Dart possède tous les buffers et la poignée `.lits`. Rust ne conserve aucun état entre les appels.
+
+Le Core n'offre **aucune fonction de fermeture** : la libération relève de l'hôte. `dispose()` libère la poignée, puis les buffers ; chaque `load()` commence par libérer le chargement précédent. Aucune lecture ne doit survenir après `dispose()` (une lecture sur une instance non chargée lève `StateError`).
 
 ## Prérequis
 
@@ -60,21 +62,22 @@ import 'package:flutter/services.dart' show rootBundle;
 
 // Charger les données depuis les assets Flutter.
 Future<LiturgicalCalendar> ouvrirCalendrier() async {
-  final kald = (await rootBundle.load('assets/calendar.kald')).buffer.asUint8List();
-  final lits = (await rootBundle.load('assets/calendar.lits')).buffer.asUint8List();
+  // Fichiers produits par la Forge : un .kald et un .lits de la même compilation.
+  final kald = (await rootBundle.load('assets/romanus_generale.kald')).buffer.asUint8List();
+  final lits = (await rootBundle.load('assets/romanus_generale_la.lits')).buffer.asUint8List();
 
   final cal = LiturgicalCalendar();
-  cal.load(kald, lits); // valide les deux fichiers et leur appariement
+  cal.load(kald, lits); // valide entièrement les deux fichiers et leur appariement (compat_id)
   return cal;
 }
 
 // Interroger un jour.
 void afficherJour(LiturgicalCalendar cal, int annee, int mois, int jour) {
   final data = cal.getDay(annee, mois, jour);
-  if (data == null) return; // hors plage
+  if (data == null) return; // hors plage, ou lecture en échec (voir getDay)
 
   if (data.timeline.isPadding) {
-    // v6 : même sans fête propre, les primitives temporelles sont disponibles.
+    // Même sans fête propre, les primitives temporelles sont disponibles.
     final periode = data.timeline.liturgicalPeriod;
     final semaine = data.timeline.liturgicalWeek;
     // Construire le label côté Dart :
@@ -105,10 +108,10 @@ cal.dispose();
 
 | Méthode                                            | Description                                                                                                        |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `load(kald, lits)`                                 | Charge et valide les deux buffers. Lève `KalValidationException` ou `KalBuildIdMismatchException` en cas d'erreur. |
-| `getDay(annee, mois, jour)`                        | Retourne `DayData` ou `null` si hors plage.                                                                        |
+| `load(kald, lits)`                                 | Charge et valide entièrement les deux buffers et leur appariement (`kal_open_pair`). Lève `KalValidationException` (fichier invalide) ou `KalBuildIdMismatchException` (`compat_id` ≠ checksum du `.kald`) ; l'instance reste non chargée. |
+| `getDay(annee, mois, jour)`                        | Retourne `DayData`, ou `null` si l'année est hors plage **ou si une lecture échoue** : aucun code d'erreur n'est exposé. |
 | `getFeast(registryIndex)`                          | Résout un registry_index en `FeastEntryData`.                                                                      |
-| `getLabel(feastId, annee)`                         | `LitsEntryData`, ou `null` si absent ; lève `KalException` sur erreur.                                             |
+| `getLabel(feastId, annee)`                         | `LitsEntryData`, ou `null` si, et seulement si, le libellé est absent ; lève `KalException` sur anomalie.         |
 | `scanFlags(yearFrom, yearTo, flagMask, flagValue)` | Scan de flags sur une plage d'années.                                                                              |
 | `dispose()`                                        | Libère les buffers natifs.                                                                                         |
 | `toDoy(annee, mois, jour)`                         | Convertit une date en day-of-year 0-based (utilitaire statique).                                                   |
@@ -121,7 +124,7 @@ cal.dispose();
 - `primary` (`FeastEntryData?`) — invariants de la fête principale. `null` si Padding Entry.
 - `secondaryIndices` (`List<int>`) — registry_indices des célébrations secondaires.
 
-**`TimelineEntryData`** — miroir de `TimelineEntry` v6 :
+**`TimelineEntryData`** — miroir de `TimelineEntry` (format `.kald` v7) :
 
 | Champ              | Type                | Description                                                        |
 | ------------------ | ------------------- | ------------------------------------------------------------------ |
@@ -145,7 +148,7 @@ cal.dispose();
 | `nature`       | `Nature?`          | Nature de la célébration                  |
 | `hasVigilMass` | `bool`             | Messe de Vigile propre associée au corpus |
 
-> **v6 :** `LiturgicalPeriod` n'est plus dans `FeastEntryData`. Elle est portée
+> `LiturgicalPeriod` n'est pas dans `FeastEntryData`. Elle est portée
 > par `TimelineEntryData.liturgicalPeriod` (issue de `TimelineEntry.occurrenceFlags[4:2]`).
 
 **`LitsEntryData`** — label et annotation depuis le `.lits` :
@@ -169,16 +172,23 @@ Le slot 59 est le Padding Feb29 — réservé même les années non-bissextiles.
 
 ## Codes d'erreur
 
+Absence et erreur sont distinctes : `kalLitsAbsent` (1) n'est pas une erreur et n'apparaît que comme `null` de `getLabel`.
+
 | Code | Constante               | Signification                                 |
 | ---: | ----------------------- | --------------------------------------------- |
 |    0 | `kalEngineOk`           | Succès                                        |
+|    1 | `kalLitsAbsent`         | `kal_lits_get` : libellé absent (absence réelle) |
+|   -1 | `kalErrNullPtr`         | Pointeur obligatoire nul, ou poignée fermée   |
 |   -2 | `kalErrBufTooSmall`     | Buffer trop court                             |
 |   -3 | `kalErrMagic`           | Signature invalide                            |
 |   -4 | `kalErrVersion`         | Version non supportée                         |
 |   -5 | `kalErrChecksum`        | SHA-256 incorrect                             |
 |   -6 | `kalErrFileSize`        | Taille incohérente                            |
 |   -7 | `kalErrIndexOob`        | Année, doy ou registry_index hors plage       |
+|   -8 | `kalErrPoolOob`         | Référence hors du pool des secondaires        |
+|   -9 | `kalErrReserved`        | Octet réservé de l'en-tête `.kald` non nul    |
 |  -10 | `kalErrSchema`          | Discriminant de layout incompatible           |
+|  -11 | `kalErrRite`            | Champ `rite` de l'en-tête `.kald` mal formé   |
 |  -22 | `kalErrBuildIdMismatch` | `compat_id` différent du checksum `.kald`     |
 |  -30 | `kalErrLitsBufTooSmall` | `.lits` trop court                            |
 |  -31 | `kalErrLitsMagic`       | Signature `.lits` invalide                    |
@@ -186,6 +196,8 @@ Le slot 59 est le Padding Feb29 — réservé même les années non-bissextiles.
 |  -33 | `kalErrLitsLayout`      | Structure `.lits` incohérente                 |
 |  -34 | `kalErrLitsChecksum`    | Empreinte `.lits` incorrecte                  |
 |  -35 | `kalErrLitsContent`     | Contenu `.lits` invalide                      |
+
+Le nom `kalErrBuildIdMismatch` (et `KalBuildIdMismatchException`) est hérité de l'ancien `build_id` : il désigne aujourd'hui l'échec de l'appariement par `compat_id` (`KAL_ERR_COMPAT_MISMATCH`, -22).
 
 ## Tests
 
@@ -202,7 +214,8 @@ compilée doit être accessible depuis `LD_LIBRARY_PATH` (Linux) /
 
 Requiert `.kald` v7 et `.lits` v2, produits par `liturgical-calendar-forge`.
 `load()` confie la validation et l'appariement à `kal_open_pair` ; les lectures
-de libellés passent par la poignée obtenue, sans recalcul d'empreinte.
+de libellés passent par la poignée obtenue, sans recalcul d'empreinte. Les
+contrôles d'intégrité n'authentifient pas les fichiers.
 
 ## Notes
 
@@ -215,8 +228,8 @@ de libellés passent par la poignée obtenue, sans recalcul d'empreinte.
 ## Structure
 
 ```
-crates/
-├── liturgical-calendar-flutter/   ← crate Rust (cdylib)
+bindings/
+├── flutter/                       ← crate Rust `liturgical-calendar-flutter` (cdylib `kal_flutter`)
 │   ├── Cargo.toml
 │   └── src/lib.rs                 ← ré-export de la C-ABI du Core
 │

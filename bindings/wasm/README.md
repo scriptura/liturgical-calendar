@@ -1,6 +1,6 @@
 # liturgical-calendar-wasm
 
-Bridge WASM pour [`liturgical-calendar-core`](../liturgical-calendar-core). Expose l'API C native du Core au JavaScript via `WebAssembly`, sans `wasm-bindgen`, sans allocateur heap, sans framework.
+Bridge WASM pour [`liturgical-calendar-core`](../../crates/core/README.md). Expose l'API C native du Core au JavaScript via `WebAssembly`, sans `wasm-bindgen`, sans allocateur heap, sans framework.
 
 ---
 
@@ -39,12 +39,12 @@ rustup target list --installed | grep wasm32
 
 Le bridge nécessite deux fichiers produits par `liturgical-calendar-forge` :
 
-| Fichier         | Rôle                                                  |
-| --------------- | ----------------------------------------------------- |
-| `calendar.kald` | Table calendaire compilée (entrées + pool secondaire) |
-| `calendar.lits` | Labels i18n UTF-8 (liés au `.kald` par `compat_id`)    |
+| Fichier                                            | Rôle                                                              |
+| -------------------------------------------------- | ----------------------------------------------------------------- |
+| `romanus_<cible>.kald`                             | Table calendaire compilée (`.kald` v7), un fichier par cible      |
+| `romanus_<cible>_<locale>.lits`                    | Labels i18n UTF-8 (`.lits` v2), un fichier par locale ; liés au `.kald` par `compat_id` |
 
-Ces fichiers doivent être placés dans `www/` avant de lancer le serveur.
+Les cibles et locales de la démo sont celles déclarées dans `www/app.js` : `generale`, `conferentiarum/galliae` et `dioecesana/sancti_stephani` (noms `romanus_generale`, `romanus_conferentiarum_galliae`, `romanus_dioecesana_sancti_stephani`), en `la`, `fr_FR` et `en_EN`.
 
 ---
 
@@ -162,7 +162,9 @@ Tous les jours à partir du 1er mars ont donc un `doy` constant d'une année à 
 
 ## API WASM exportée
 
-Toutes les fonctions suivent la convention d'appel C et sont appelées via `instance.exports.*`. Le bridge impose un protocole séquentiel strict — tout appel de lecture depuis un état incorrect retourne `KAL_ERR_NOT_READY` (-20).
+Toutes les fonctions suivent la convention d'appel C et sont appelées via `instance.exports.*`. Le bridge impose un protocole séquentiel strict — tout appel de lecture depuis un état incorrect retourne `KAL_ERR_NOT_READY` (-20). Les lectures (jour, fête, secondaires, libellés) exigent l'état `Ready` : le `.lits` doit avoir été commité, même pour une lecture purement structurelle.
+
+**Invalidation.** `kal_wasm_alloc_kald` et `kal_wasm_commit_kald` invalident tout l'état (retour à `Uninitialized`) ; `kal_wasm_alloc_lits` et `kal_wasm_commit_lits` n'invalident que le `.lits`, un `.kald` déjà validé est conservé. Un échec de `kal_wasm_commit_kald` laisse l'état `Uninitialized` ; un échec de `kal_wasm_commit_lits` laisse `KaldLoaded`. Les pointeurs de libellé et d'annotation sont remis à zéro à chaque invalidation.
 
 ### État du bridge
 
@@ -184,18 +186,21 @@ Ready  ←  toutes les fonctions de lecture disponibles
 
 ```c
 // Retourne le pointeur WASM destination pour le buffer .kald.
-// Retourne 0 si len > KALD_CAP (2 MB).
+// Retourne 0 si len > KALD_CAP (2 MB) : ne rien écrire, ne pas committer.
 uint32_t kal_wasm_alloc_kald(uint32_t len);
 
 // Retourne le pointeur WASM destination pour le buffer .lits.
-// Retourne 0 si len > LITS_CAP (512 KB).
+// Retourne 0 si len > LITS_CAP (512 KB) : ne rien écrire, ne pas committer.
 uint32_t kal_wasm_alloc_lits(uint32_t len);
 ```
+
+Le contenu écrit à l'adresse retournée est celui que valide le `commit` suivant. Après un commit réussi, ne plus écrire dans le buffer sans repasser par l'`alloc` correspondant.
 
 ### Commit (phase 2)
 
 ```c
-// Valide le header .kald v7 (magic, version, discriminant de layout, rite, SHA-256).
+// Valide le .kald v7 entièrement (magic, version, offsets et taille, discriminant de
+// layout, octets réservés, rite, SHA-256 de tout le fichier hors emplacement du checksum).
 // Retourne 0 (OK) ou un code d'erreur Core négatif.
 int32_t kal_wasm_commit_kald(void);
 
@@ -219,7 +224,7 @@ int32_t  kal_wasm_read_day(uint16_t year, uint16_t doy);
 uint32_t kal_wasm_entry_ptr(void);
 ```
 
-Layout de `ENTRY_BUF` (miroir de `TimelineEntry` v6) :
+Layout de `ENTRY_BUF` (miroir de `TimelineEntry`, format `.kald` v7) :
 
 | Offset | Champ              | Type   | Décodage                                       |
 | -----: | ------------------ | ------ | ---------------------------------------------- |
@@ -287,25 +292,25 @@ int32_t  kal_wasm_read_feast(uint16_t registry_index);
 uint32_t kal_wasm_feast_ptr(void);
 ```
 
-Layout de `FEAST_BUF` (miroir de `FeastEntry` v6) :
+Layout de `FEAST_BUF` (miroir de `FeastEntry`, format `.kald` v7) :
 
 | Offset | Champ      | Type   | Décodage                 |
 | -----: | ---------- | ------ | ------------------------ |
 |    0–1 | `feast_id` | u16 LE | Clé de lookup `.lits`    |
 |    2–3 | `flags`    | u16 LE | Voir décodage ci-dessous |
 
-Décodage de `FeastEntry.flags` (v6) :
+Décodage de `FeastEntry.flags` :
 
 | Bits    | Champ            | Valeurs                             |
 | ------- | ---------------- | ----------------------------------- |
 | [3:0]   | `Precedence`     | 0–12                                |
 | [7:4]   | `Color`          | 0–5 (Albus, Rubeus, Viridis…)       |
-| [10:8]  | réservés         | nuls (v6 — était LiturgicalPeriod)  |
-| [13:11] | `Nature`         | 0–4 (Sollemnitas, Festum…)          |
+| [10:8]  | réservés         | nuls                                |
+| [13:11] | `Nature`         | 0–5 (Sollemnitas, Festum…, Feria)   |
 | [14]    | `has_vigil_mass` | 1 = Messe de Vigile propre (corpus) |
 | [15]    | réservé          | nul                                 |
 
-> `LiturgicalPeriod` n'est plus dans `FeastEntry` depuis la v6 — lire via `kal_wasm_entry_liturgical_period()` ou `occurrence_flags[4:2]`.
+> `LiturgicalPeriod` n'est pas dans `FeastEntry` — lire via `kal_wasm_entry_liturgical_period()` ou `occurrence_flags[4:2]`.
 
 ### Fêtes secondaires — pattern out-static (SECONDARY_BUF)
 
@@ -328,7 +333,8 @@ WASM MVP ne supporte pas le retour multi-valeur. Les résultats sont écrits dan
 
 ```c
 // Résout label + annotation pour (year, doy) — lit d'abord l'entrée.
-// Retourne : 1 = trouvé, 0 = absent (Padding Entry ou absent du .lits), < 0 = erreur.
+// Retourne : 1 = trouvé, 0 = absent (Padding Entry ou absence réelle dans le .lits), < 0 = erreur.
+// Une anomalie de lecture est toujours un code négatif, jamais 0.
 int32_t  kal_wasm_get_label(uint16_t year, uint16_t doy);
 
 // Résout label + annotation directement par feast_id (fêtes secondaires).
@@ -336,11 +342,13 @@ int32_t  kal_wasm_get_label(uint16_t year, uint16_t doy);
 // Retourne : 1 = trouvé, 0 = absent, < 0 = erreur.
 int32_t  kal_wasm_get_label_by_id(uint16_t feast_id, uint16_t year);
 
-// Pointeur WASM vers le label UTF-8 (sans null terminal).
+// Pointeur WASM vers le label UTF-8 (sans null terminal), dans le buffer .lits.
+// Nuls après tout retour autre que 1 ; valides jusqu'à la prochaine invalidation
+// (kal_wasm_alloc_lits, kal_wasm_alloc_kald, commit).
 uint32_t kal_wasm_label_ptr(void);
 uint32_t kal_wasm_label_len(void);
 
-// Pointeur WASM vers l'annotation UTF-8. ANNOTATION_LEN == 0 si absente.
+// Pointeur WASM vers l'annotation UTF-8. ptr et len valent 0 si absente.
 // L'annotation peut contenir du Markdown inline (*italic*).
 uint32_t kal_wasm_annotation_ptr(void);
 uint32_t kal_wasm_annotation_len(void);
@@ -352,16 +360,18 @@ uint32_t kal_wasm_annotation_len(void);
 | ---: | --------------------------- | ------- | ------------------------------------------------------ |
 |    0 | `KAL_ENGINE_OK`             | Core    | Succès                                                 |
 |   -1 | `KAL_ERR_NULL_PTR`          | Core    | Pointeur null passé à une fonction FFI                 |
-|   -2 | `KAL_ERR_BUF_TOO_SMALL`     | Core    | Buffer trop court pour contenir un header valide       |
+|   -2 | `KAL_ERR_BUF_TOO_SMALL`     | Core    | `.kald` trop court pour un en-tête (< 96 octets), ou sortie trop petite |
 |   -3 | `KAL_ERR_MAGIC`             | Core    | Magic bytes invalides                                  |
 |   -4 | `KAL_ERR_VERSION`           | Core    | Version du format non supportée                        |
 |   -5 | `KAL_ERR_CHECKSUM`          | Core    | SHA-256 incorrect — corruption du payload              |
 |   -6 | `KAL_ERR_FILE_SIZE`         | Core    | Taille du buffer incohérente avec les métadonnées      |
 |   -7 | `KAL_ERR_INDEX_OOB`         | Core    | `(year, doy)` ou `registry_index` hors plage           |
 |   -8 | `KAL_ERR_POOL_OOB`          | Core    | Offset ou count hors des bornes du Secondary Pool      |
+|   -9 | `KAL_ERR_RESERVED`          | Core    | Octet réservé de l'en-tête `.kald` non nul             |
 |  -10 | `KAL_ERR_SCHEMA`            | Core    | Discriminant de layout incompatible (dérive de schéma) |
+|  -11 | `KAL_ERR_RITE`              | Core    | Champ `rite` de l'en-tête `.kald` mal formé            |
 |  -20 | `KAL_ERR_NOT_READY`         | Bridge  | Bridge non dans l'état requis                          |
-|  -21 | `KAL_ERR_BUF_OVERFLOW`      | Bridge  | Taille demandée > capacité statique                    |
+|  -21 | `KAL_ERR_BUF_OVERFLOW`      | Bridge  | Défini, non retourné : un dépassement de capacité est signalé par `kal_wasm_alloc_*` retournant `0` |
 |  -22 | `KAL_ERR_COMPAT_MISMATCH`   | Core    | `.kald` et `.lits` incompatibles (`compat_id`)         |
 |  -30 | `KAL_ERR_LITS_BUF_TOO_SMALL` | Core    | `.lits` trop court                                     |
 |  -31 | `KAL_ERR_LITS_MAGIC`        | Core    | Magic `.lits` invalide                                 |
@@ -384,21 +394,29 @@ const { instance } = await WebAssembly.instantiateStreaming(
 const { exports } = instance;
 const memory = exports.memory;
 
-// — Commit .kald —
-const kaldBuf = await fetch("calendar.kald").then((r) => r.arrayBuffer());
+// — Commit .kald : validation complète —
+const kaldBuf = await fetch("romanus_generale.kald").then((r) =>
+  r.arrayBuffer(),
+);
 const kaldPtr = exports.kal_wasm_alloc_kald(kaldBuf.byteLength);
+if (kaldPtr === 0) throw new Error(".kald trop grand");
 new Uint8Array(memory.buffer, kaldPtr, kaldBuf.byteLength).set(
   new Uint8Array(kaldBuf),
 );
-exports.kal_wasm_commit_kald(); // 0 = OK
+const kaldRc = exports.kal_wasm_commit_kald(); // 0 = OK, < 0 = erreur
+if (kaldRc !== 0) throw new Error(`.kald refusé (${kaldRc})`);
 
-// — Commit .lits —
-const litsBuf = await fetch("calendar.lits").then((r) => r.arrayBuffer());
+// — Commit .lits : validation complète, puis appariement (compat_id) —
+const litsBuf = await fetch("romanus_generale_la.lits").then((r) =>
+  r.arrayBuffer(),
+);
 const litsPtr = exports.kal_wasm_alloc_lits(litsBuf.byteLength);
+if (litsPtr === 0) throw new Error(".lits trop grand");
 new Uint8Array(memory.buffer, litsPtr, litsBuf.byteLength).set(
   new Uint8Array(litsBuf),
 );
-exports.kal_wasm_commit_lits(); // 0 = OK
+const litsRc = exports.kal_wasm_commit_lits(); // 0 = OK, -22 = autre .kald, -30..-35 = .lits invalide
+if (litsRc !== 0) throw new Error(`.lits refusé (${litsRc})`);
 
 // — Lecture d'une entrée —
 exports.kal_wasm_read_day(2026, 359); // 25 décembre 2026
@@ -420,6 +438,7 @@ const secondaryCount = view.getUint8(5); // secondary_count
 // — Label + annotation fête principale —
 const decoder = new TextDecoder("utf-8");
 const rc = exports.kal_wasm_get_label(2026, 359);
+if (rc < 0) throw new Error(`lecture du .lits en erreur (${rc})`); // jamais une absence
 if (rc === 1) {
   const label = decoder.decode(
     new Uint8Array(
@@ -488,7 +507,7 @@ Tous les labels sont décodés zero-copy : `TextDecoder` opère directement sur 
 | --------------- | -------- | ----------------------------------------------- |
 | `KALD_BUF`      | 2 MB     | 431 ans × 366 jours × 8 octets ≈ 1.26 MB + pool |
 | `LITS_BUF`      | 512 KB   | Labels UTF-8 multi-langues                      |
-| `ENTRY_BUF`     | 8 octets | Une `TimelineEntry` v6                          |
+| `ENTRY_BUF`     | 8 octets | Une `TimelineEntry`                             |
 | `FEAST_BUF`     | 4 octets | Un `FeastEntry`                                 |
 | `SECONDARY_BUF` | 32 × u16 | registry_indices secondaires par jour (max 32)  |
 
@@ -499,16 +518,19 @@ Si un artefact dépasse `KALD_CAP` ou `LITS_CAP`, `kal_wasm_alloc_*` retourne `0
 ## Structure
 
 ```
-crates/liturgical-calendar-wasm/
+bindings/wasm/
 ├── Cargo.toml     — cdylib, no_std, dépendance Core
-└── src/
-    └── lib.rs     — bridge complet
+├── src/
+│   └── lib.rs     — bridge complet
+└── tests/         — cycle de vie et intégration de www/ (Node)
 
 www/
-├── index.html                       — page hôte (vues annuelle + journalière)
+├── index_local.html                 — page hôte locale (vues annuelle + journalière)
+├── 404.html                         — redirection SPA (hébergement statique)
 ├── app.js                           — routeur et orchestration JS
 ├── server.py                        — serveur de développement SPA
 ├── liturgical_calendar_wasm.wasm    — binaire compilé (copié depuis target/)
-├── calendar.kald                    — artefact Forge v6
-└── calendar.lits                    — artefact Forge
+├── fonts/, styles/                  — ressources statiques
+└── romanus_<cible>[_<locale>].kald / .lits
+                                     — artefacts Forge (KALD v7, LITS v2), voir « Déploiement dans www/ »
 ```

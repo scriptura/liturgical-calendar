@@ -32,8 +32,9 @@ corpus YAML ──► Forge (compilation AOT) ──► .kald + .lits ──► 
 - **Artefacts autosuffisants** : une modification de règle se traduit par une édition YAML et une recompilation par la Forge ; le Core lit le nouvel artefact sans changement de code.
 - **`no_std`, sans allocation** : le Core fonctionne sans bibliothèque standard ni allocation dynamique.
 - **FFI C-ABI** : le Core expose une interface C embarquable (serveurs, mobile, systèmes embarqués). Les environnements WebAssembly et Flutter/Dart disposent également de bindings spécifiques.
-- **Validation à la compilation** : une erreur de corpus (composition invalide, source absente, latin manquant, identité non résolue…) est fatale pour la cible concernée ; elle n'atteint pas le runtime. À l'exécution, le consommateur valide explicitement le `.kald` au chargement (`kal_validate_header`, SHA-256 compris), puis effectue ses lectures ; celles-ci ne recalculent pas le SHA-256.
-- **Identifiants stables** : `feast_registry.lock` et `variant_registry.lock`, versionnés, fixent les identifiants numériques entre compilations.
+- **Validation à la compilation** : une erreur de corpus (composition invalide, source absente, latin manquant, identité non résolue…) est fatale pour la cible concernée ; elle n'atteint pas le runtime. À l'exécution, le consommateur valide explicitement chaque fichier au chargement (`kal_validate_header` pour le `.kald`, `LitsProvider::new` pour le `.lits`, ou `kal_open_pair` pour la paire, SHA-256 compris), puis effectue ses lectures ; celles-ci ne recalculent pas les empreintes.
+- **Intégrité, compatibilité, authenticité** : l'intégrité de chaque fichier et la compatibilité de la paire (`compat_id`) sont vérifiées ; l'authenticité et la provenance ne sont **pas** garanties.
+- **Identifiants stables** : `feast_registry.lock` et `variant_registry.lock`, versionnés, fixent les identifiants numériques entre compilations. Les `variant_id` sont réservés explicitement (`kal-forge --reserve-variants`) ; la compilation n'en alloue jamais.
 
 ## Organisation du workspace
 
@@ -63,26 +64,29 @@ corpus/<rite>/
 - Un propre diocésain ou `alia/` déclare sa composition dans `composition.yaml` : une `history` de périodes, chacune pouvant inclure au plus un propre intermédiaire (`include`). La Forge évalue la chaîne pour chaque année de compilation ; la source la plus spécifique surcharge la plus générale, par célébration puis par champ.
 - Une célébration est un fichier YAML dont le nom (sans extension) est le slug. Les libellés sont externalisés dans `i18n/` ; le latin est obligatoire, les autres langues se rabattent sur le latin à la compilation.
 
-Le contrat de format est décrit dans [`docs/contracts/liturgical-scheme.md`](docs/contracts/liturgical-scheme.md). Les entrées actuelles de `alia/` sont des placeholders et des exemples fictifs ; elles ne représentent pas des calendriers complets.
+Le contrat de format est décrit dans [`docs/contracts/liturgical-scheme.md`](contracts/liturgical-scheme.md). Les entrées actuelles de `alia/` sont des placeholders et des exemples fictifs ; elles ne représentent pas des calendriers complets.
 
 ## Les artefacts
 
-Chaque cible produit un `.kald` (structure) et un `.lits` par langue (libellés), couplés par un `build_id` (8 premiers octets du SHA-256 du `.kald`).
+Chaque cible produit un `.kald` (structure) et un `.lits` par langue (libellés), couplés par un `compat_id` : les 32 octets du SHA-256 du `.kald`, repris dans chaque `.lits`.
 
 ```
-.kald  Header 80 octets (magic, version, SHA-256, layout_discriminant, registry_count…)
-       Feast Registry   FeastEntry × registry_count   (4 octets chacune — invariants d'une fête)
-       Timeline         TimelineEntry × 157 746       (8 octets chacune — une journée)
-       Secondary Pool   registry_index (u16) des célébrations secondaires
+.kald  v7  En-tête 96 octets (magic, version, variant_id, epoch, range, rite,
+           layout_discriminant, checksum SHA-256…)
+           Feast Registry   FeastEntry × registry_count   (4 octets chacune — invariants d'une fête)
+           Timeline         TimelineEntry × 157 746       (8 octets chacune — une journée)
+           Secondary Pool   registry_index (u16) des célébrations secondaires
 
-.lits  Entry Table + String Pool UTF-8 (libellés et annotations)
+.lits  v2  En-tête 88 octets (magic, version, locale, compat_id, content_sha256)
+           Entry Table      14 octets par entrée
+           String Pool      UTF-8 (libellés et annotations)
 ```
 
-La Timeline couvre 431 années × 366 emplacements ; `doy` est l'indice 0-based dans ces 366 emplacements (en année non bissextile, `doy = 59` est un emplacement de remplissage). Le format est défini par le code de [`crates/core`](crates/core).
+La Timeline couvre 431 années × 366 emplacements ; `doy` est l'indice 0-based dans ces 366 emplacements (en année non bissextile, `doy = 59` est un emplacement de remplissage). Les formats sont détaillés dans le [README du Core](../crates/core/README.md) et définis par les ADR [006](architecture/adr/ADR-006-binary-layout-and-vesperal-projection.md) et [011](<architecture/adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>).
 
 ## Démarrage
 
-Le [guide de prise en main](docs/guides/getting-started.md) détaille l'installation, la compilation et la consultation, recette par recette.
+Le [guide de prise en main](guides/getting-started.md) détaille l'installation, la compilation et la consultation, recette par recette.
 
 ### Prérequis
 
@@ -132,13 +136,15 @@ principale
 
 ### Intégrer le runtime
 
-Depuis Rust, voir la façade [`crates/liturgical-calendar`](.crates/liturgical-calendar). Depuis un langage tiers, l'API C du Core ; `kald_data` et `kald_len` désignent le contenu du `.kald`, préalablement chargé en mémoire :
+Depuis Rust, voir la façade [`crates/liturgical-calendar`](../crates/liturgical-calendar). Depuis un langage tiers, l'API C du Core ; `kald_data`/`kald_len` et `lits_data`/`lits_len` désignent le contenu des deux fichiers, préalablement chargé en mémoire :
 
 ```c
 #include "kal_engine.h"
 
-// Validation explicite au chargement (SHA-256 compris) — une seule fois
-int rc = kal_validate_header(kald_data, kald_len, NULL);
+// Validation complète du .kald, du .lits et de leur appariement — une seule fois
+struct Header header;
+struct KalLitsHandle handle;
+int rc = kal_open_pair(kald_data, kald_len, lits_data, lits_len, &header, &handle);
 
 // Occurrence journalière — O(1)
 struct TimelineEntry entry;
@@ -149,7 +155,7 @@ struct FeastEntry feast;
 rc = kal_read_feast(kald_data, kald_len, entry.primary_index, &feast);
 ```
 
-`kal_engine.h` n'est pas versionné dans le dépôt : il doit être généré manuellement avec `cbindgen`. La procédure et les détails de l'API sont dans [`crates/core`](/crates/core).
+Pour lire le `.kald` seul : `kal_validate_header(kald_data, kald_len, NULL)`. `kal_engine.h` n'est pas versionné dans le dépôt : il doit être généré manuellement avec `cbindgen`. La procédure, la lecture des libellés (`kal_lits_get`) et les détails de l'API sont dans le [README du Core](../crates/core/README.md).
 
 ## Documentation
 

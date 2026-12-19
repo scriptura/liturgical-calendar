@@ -28,6 +28,7 @@ Les recettes pas à pas sont dans le [guide de prise en main](../../docs/guides/
 | `-c`  | `--corpus` | `./corpus`    | Racine du corpus YAML                                            |
 | `-o`  | `--out`    | `./artifacts` | Répertoire de sortie                                             |
 |       | `--emit`   | `all`         | Artefacts publiés : `all`, `kald` ou `lits`                      |
+|       | `--reserve-variants` | —   | Réserve les `variant_id` manquants, puis s'arrête : aucune compilation |
 
 Un `SourceId` est le chemin relatif du propre sous `corpus/<rite>/` : `generale`, `conferentiarum/<slug>`, `dioecesana/<slug>` ou `alia/<slug>`.
 
@@ -37,9 +38,10 @@ Comportement :
 - **Sélection validée avant tout effet** : une cible invalide, dupliquée ou introuvable rejette l'invocation entière, avec toutes les erreurs de sélection rapportées ensemble.
 - **État global chargé une fois** : la table des FeastID du rite est synchronisée et persistée dans `feast_registry.lock`, puis partagée entre les cibles.
 - **Échec isolé** : l'échec d'une cible n'interrompt pas les suivantes.
-- **Compilation complète** : `--emit` ne limite que la publication.
-- **Cohérence avant publication** : aucun fichier n'est déplacé si la publication devait laisser un `.kald` et un `.lits` de `build_id` différents ; rien n'est supprimé. Le déplacement de plusieurs fichiers n'est pas atomique.
-- **Journal sur `stderr`** : `variant_id` de la cible, nombre de célébrations effectives, `build_id`, avertissements i18n, fichiers publiés.
+- **Réservation préalable** : la compilation exige que chaque cible demandée ait un `variant_id` réservé et n'en crée jamais ; une cible non réservée est refusée avant toute écriture. `--reserve-variants` réserve, pour toutes les sources découvertes du rite (qu'elles compilent ou non), celles qui n'ont pas de réservation, puis s'arrête.
+- **Compilation complète** : `--emit` ne limite que la publication. `--emit lits` exige un `.kald` déjà présent, intact et de même `compat_id` que la compilation.
+- **Cohérence avant publication** : aucun fichier n'est déplacé si la publication devait laisser un `.kald` et un `.lits` de `compat_id` différents ; rien n'est supprimé. Le déplacement de plusieurs fichiers n'est pas atomique.
+- **Journal sur `stderr`** : `variant_id` de la cible, nombre de célébrations effectives, `compat_id` (64 caractères hexadécimaux), avertissements i18n, fichiers publiés.
 - **Codes de retour** : `0` succès ; `1` échec d'exécution, de compilation ou d'accès ; `2` invocation ou sélection invalide.
 
 Nommage : `<rite>/<SourceId>` aplati avec `_` ; une locale s'ajoute en suffixe du `.lits`.
@@ -49,7 +51,7 @@ Nommage : `<rite>/<SourceId>` aplati avec `_` ; une locale s'ajoute en suffixe d
 | `romanus/generale`               | `romanus_generale.kald`               | `romanus_generale_la.lits`, `…_fr_FR.lits`, …       |
 | `romanus/conferentiarum/galliae` | `romanus_conferentiarum_galliae.kald` | `romanus_conferentiarum_galliae_la.lits`, …         |
 
-Les `.lits` d'une cible portent le `build_id` de son `.kald` (les 8 premiers octets du SHA-256). Il atteste leur compatibilité, pas l'actualité de leurs libellés vis-à-vis du corpus.
+Les `.lits` d'une cible portent le `compat_id` de son `.kald` : les 32 octets de son `checksum` SHA-256. Chaque `.lits` porte en outre sa propre empreinte (`content_sha256`). Le `compat_id` atteste la compatibilité de la paire, ni l'actualité des libellés vis-à-vis du corpus ni l'authenticité des fichiers.
 
 ### `kal-read` — consultation et inspection
 
@@ -63,7 +65,7 @@ kal-read list --from <AAAA-MM-JJ> --to <AAAA-MM-JJ>
 - **Sources** : par convention (`--rite`, `--target`, `--artifacts`, `--lang`, `--no-labels`) ou par fichiers explicites (`--kald`, `--lits`) ; les deux modes sont exclusifs.
 - **Affichage** : `--role all|primary|secondary`, `--format text|tsv|labels` ; `--raw` sur `day`.
 - **`doy`** : position 0-based dans les 366 emplacements de l'année ; en année non bissextile, `59` est un remplissage.
-- **Contrôles** : SHA-256 du `.kald`, structure et `build_id` du `.lits`, avant toute lecture.
+- **Contrôles** : validation complète du `.kald` (SHA-256 compris), puis du `.lits` (structure, contenu, `content_sha256`), puis égalité du `compat_id` du `.lits` avec le `checksum` du `.kald`, avant toute lecture. Une erreur du `.lits` ou un `compat_id` discordant est une erreur d'exécution (code `1`), jamais une traduction absente.
 - **Couverture** : lue dans l'en-tête du `.kald` ; une demande partiellement hors plage est refusée en entier.
 - **Codes de retour** : `0` succès ; `1` artefact absent, illisible ou incohérent ; `2` demande invalide.
 
@@ -210,26 +212,28 @@ use liturgical_calendar_forge::{
 };
 
 fn main() -> Result<(), ForgeError> {
-    let rite_root = Path::new("corpus/romanus");
+    let rite = "romanus";
+    let rite_root = Path::new("corpus").join(rite);
     let out = Path::new("artifacts");
     std::fs::create_dir_all(out)?;
     let target = SourceId::generale();
 
     // FeastID : table globale du rite (lit et met à jour le lock).
-    let table = sync_feast_registry_lock(rite_root, &rite_root.join("feast_registry.lock"))?;
-    let registry = build_effective_registry(rite_root, &target)?;
+    let table = sync_feast_registry_lock(&rite_root, &rite_root.join("feast_registry.lock"))?;
+    let registry = build_effective_registry(&rite_root, &target)?;
     let feast_ids = table.ids_for(&registry)?;
 
     // variant_id : identité persistante de la cible (clé `<rite>/<SourceId>`),
     // réservée au préalable par `kal-forge --reserve-variants`.
     let variants = VariantRegistryLock::load(&rite_root.join("variant_registry.lock"))?;
     let variant_id = variants
-        .get(&format!("romanus/{}", target.as_str()))
+        .get(&format!("{rite}/{}", target.as_str()))
         .expect("variant_id non réservé");
 
-    // Écrit le .kald et un {locale}.lits par locale dans `out`.
+    // Écrit le .kald, puis un `{locale}.lits` par locale dans `out`.
     let checksum = compile_effective_with_i18n(
-        rite_root,
+        &rite_root,
+        rite,
         &target,
         &feast_ids,
         &out.join("generale.kald"),
@@ -237,12 +241,14 @@ fn main() -> Result<(), ForgeError> {
         out,
     )?;
 
-    // Les 8 premiers octets du SHA-256 sont le build_id — inscrit dans chaque .lits.
-    let build_id = u64::from_le_bytes(checksum[..8].try_into().unwrap());
-    println!("build_id = {build_id:#018x}");
+    // Le SHA-256 du .kald (32 octets) est le compat_id inscrit dans chaque .lits.
+    let compat_id: String = checksum.iter().map(|b| format!("{b:02x}")).collect();
+    println!("compat_id = {compat_id}");
     Ok(())
 }
 ```
+
+Cet exemple a été compilé et exécuté sur une copie du corpus. Il n'applique pas la publication de la CLI (répertoire temporaire, cohérence de la paire, noms `<rite>_<cible>`) : les fichiers sont écrits directement sous `generale.kald` et `<locale>.lits`. Le `.kald` produit est identique à celui de `kal-forge`.
 
 ## Tests
 
@@ -250,7 +256,7 @@ fn main() -> Result<(), ForgeError> {
 cargo test -p liturgical-calendar-forge
 ```
 
-Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`, `cli_emit`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la plage complète 1969–2399 (`full_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
+Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`, `cli_emit`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), les réservations de `variant_id` (`variant_reservations`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la compatibilité des formats (`format_compat`), la plage complète 1969–2399 (`full_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
 
 ## Dépendances
 

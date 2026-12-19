@@ -16,7 +16,7 @@ Quatre termes suffisent pour la suite :
 | Cible | Le calendrier à compiler : `generale` (calendrier général) ou un propre, par exemple `conferentiarum/galliae`. |
 | `.kald` | Fichier contenant le calendrier : quelles célébrations, quel jour. |
 | `.lits` | Fichier contenant les libellés d'une langue. Il accompagne un `.kald`. |
-| `build_id` | Empreinte inscrite dans le `.kald` et reprise dans les `.lits` correspondants. Elle permet de contrôler leur compatibilité structurelle, sans garantir la fraîcheur des libellés. |
+| `compat_id` | Empreinte SHA-256 du `.kald` (32 octets), reprise dans les `.lits` correspondants. Elle permet de contrôler la compatibilité de la paire, sans garantir la fraîcheur des libellés ni l'authenticité des fichiers. |
 
 ## A. Préparer et compiler
 
@@ -60,14 +60,14 @@ cargo build --release -p liturgical-calendar-forge
 ```text
 [kal-forge] cible=romanus/generale  variant_id=0x0046
 [kal-forge] 295 célébrations effectives
-[kal-forge]    build_id = 0xe7aa3d376df8341b
+[kal-forge]    compat_id = bf644f16416ec30853aa1b5c895d31ec5179b1e6516e08e4e0246dd7a0ce57c5
 [kal-forge] ✓  ./artifacts/romanus_generale_en_EN.lits
 [kal-forge] ✓  ./artifacts/romanus_generale_fr_FR.lits
 [kal-forge] ✓  ./artifacts/romanus_generale_la.lits
 [kal-forge] ✓  ./artifacts/romanus_generale.kald
 ```
 
-Les nombres et le `build_id` changent quand le corpus évolue.
+Les nombres et le `compat_id` changent quand le corpus évolue.
 
 **Valeurs par défaut :**
 
@@ -78,6 +78,7 @@ Les nombres et le `build_id` changent quand le corpus évolue.
 | `-c`, `--corpus` | `./corpus` | dossier du corpus |
 | `-o`, `--out` | `./artifacts` | dossier de sortie, créé au besoin |
 | `--emit` | `all` | fichiers à publier |
+| `--reserve-variants` | — | réserve les identifiants de cibles manquants, sans compiler (voir plus bas) |
 
 ### Compiler un propre de conférence
 
@@ -178,7 +179,7 @@ Si une cible échoue, les autres sont tout de même compilées, et la commande s
 
 `kal-forge` refuse toute publication qui laisserait côte à côte un `.kald` et un `.lits` incompatibles :
 
-- `--emit lits` exige un `.kald` déjà présent, intact, et de même `build_id` que la compilation ;
+- `--emit lits` exige un `.kald` déjà présent, intact, et de même `compat_id` que la compilation ;
 - `--emit kald` et `--emit all` sont refusés si un `.lits` qui resterait en place ne convient pas au nouveau `.kald`.
 
 En cas de refus, aucun artefact de la cible concernée n'est modifié ni supprimé. Les autres cibles de la même invocation peuvent néanmoins être publiées. `feast_registry.lock` peut également avoir été mis à jour pendant la compilation.
@@ -201,7 +202,14 @@ Les identifiants des cibles sont dans `corpus/<rite>/variant_registry.lock`. La 
 ./target/release/kal-forge --reserve-variants
 ```
 
-La commande réserve toutes les sources présentes et ne compile rien. Commitez le fichier modifié.
+La commande réserve, pour toutes les sources présentes du rite, celles qui n'ont pas encore d'identifiant, et ne compile rien. La compilation, elle, n'alloue jamais d'identifiant. Pour une cible non réservée, elle s'arrête avant toute écriture :
+
+```text
+[kal-forge] erreur : variant_id non réservé : romanus/alia/essai
+  réservez avec : kal-forge --reserve-variants --rite romanus --corpus ./corpus
+```
+
+Commitez le fichier modifié.
 
 Vérifiez l'état du corpus avec :
 
@@ -494,7 +502,7 @@ date	role	label	annotation	precedence	nature	color	period	week
 
 ```text
 brut
-  build_id=0xe7aa3d376df8341b
+  compat_id=bf644f16416ec30853aa1b5c895d31ec5179b1e6516e08e4e0246dd7a0ce57c5
   year=2026 doy=67
   primary_index=42 secondary_offset=47 secondary_count=1 occurrence_flags=0x0c liturgical_week=3
   registry_index=42 feast_id=0x0009 flags=0x1031
@@ -557,15 +565,19 @@ Les erreurs de syntaxe (option inconnue, valeur invalide, options incompatibles)
 | `année 2400 hors de la couverture de l'artefact (1969–2399)` | 2 | Demandez une année comprise entre les bornes indiquées entre parenthèses : ce sont celles du `.kald` consulté. |
 | `cible introuvable : …` (`kal-forge`) | 2 | Vérifiez le nom du dossier sous `corpus/<rite>/`. |
 | `SHA-256 incorrect, fichier corrompu` | 1 | Le `.kald` est abîmé : recompilez la cible. |
-| `build_id mismatch` (`kal-read`) | 1 | Le `.lits` ne correspond pas au `.kald` : utilisez deux fichiers issus de la même compilation, ou recompilez avec `--emit all`. |
+| `compat_id mismatch — .kald=… .lits=…` (`kal-read`) | 1 | Le `.lits` ne correspond pas au `.kald` : utilisez deux fichiers issus de la même compilation, ou recompilez avec `--emit all`. |
+| `fichier .lits invalide (Checksum)` (`kal-read`) | 1 | Le `.lits` est abîmé ou tronqué (le texte entre parenthèses nomme le défaut : `BufferTooShort`, `UnsupportedVersion`, `CorruptLayout`…) : recompilez. Une corruption est toujours une erreur, jamais une traduction absente. |
+| `variant_id non réservé` (`kal-forge`) | 1 | Réservez la cible avec `kal-forge --reserve-variants`. |
 | `publication refusée` (`kal-forge`) | 1 | Voir [Précautions](#précautions). |
 
-### Ce que le `build_id` ne vérifie pas
+### Ce que le `compat_id` ne vérifie pas
 
-Le `build_id` garantit qu'un `.lits` est **compatible** avec un `.kald`. Il ne garantit pas que ses libellés sont **à jour** par rapport au corpus : une correction de traduction ne change pas le `build_id`. Après une modification des libellés, recompilez.
+Le `compat_id` garantit qu'un `.lits` est **compatible** avec un `.kald`. Il ne garantit pas que ses libellés sont **à jour** par rapport au corpus : une correction de traduction ne change pas le `compat_id`. Après une modification des libellés, recompilez.
+
+Ni le `compat_id` ni les empreintes SHA-256 n'attestent l'**authenticité** : elles détectent une altération accidentelle, pas une falsification.
 
 ## Pour aller plus loin
 
-- [README du projet](../../README.md) : vue d'ensemble et intégration du runtime.
+- [README du workspace](../README.md) : vue d'ensemble et intégration du runtime.
 - [README de la Forge](../../crates/forge/README.md) : fonctionnement de la compilation.
 - [Contrat de données YAML](../contracts/liturgical-scheme.md) : écrire ou modifier le corpus.

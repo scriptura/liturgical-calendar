@@ -33,6 +33,8 @@ Le contrat de données entre la Forge et le Core est constitué des formats `.ka
 | --- | --- |
 | Aucune règle liturgique évaluée à l'exécution | [013](adr/ADR-013-source-composition.md), [009](adr/ADR-009-encoding-of-operational-liturgical-phases.md) |
 | Reproductibilité : mêmes entrées de compilation (cible, sources, locks) et même environnement de build, mêmes octets | [000](adr/ADR-000-binary-validation-and-integrity-strategy.md) |
+| Intégrité, compatibilité et authenticité sont distinctes : l'authenticité n'est pas garantie | [000](adr/ADR-000-binary-validation-and-integrity-strategy.md) |
+| Un `.lits` n'est lu qu'après validation complète et appariement à son `.kald` (`compat_id`) ; une anomalie n'est jamais une absence | [000](adr/ADR-000-binary-validation-and-integrity-strategy.md), [011](<adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>) |
 | Structure et texte séparés, joints par (FeastID, année) | [011](<adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>) |
 | `.kald` et `.lits` issus de la même composition | [013](adr/ADR-013-source-composition.md) |
 | Une célébration, un slug ; un FeastID unique dans le rite, jamais réattribué après retrait | [007](adr/ADR-007-slug-neutrality.md), [014](adr/ADR-014-global-identity.md) |
@@ -54,7 +56,7 @@ La numérotation identifie une décision ; elle n'est ni continue ni réutilisé
 
 | ADR | Sujet | Décision principale |
 | --- | --- | --- |
-| [000](adr/ADR-000-binary-validation-and-integrity-strategy.md) | Validation et intégrité | intégrité, compatibilité et déterminisme sont trois garanties distinctes |
+| [000](adr/ADR-000-binary-validation-and-integrity-strategy.md) | Validation et intégrité | intégrité, compatibilité (`compat_id`) et déterminisme sont trois garanties distinctes ; pas d'authenticité |
 | [001](adr/ADR-001-doy-resolution-season-independence.md) | Résolution des dates | une date est une fonction pure, indépendante des saisons |
 | [002](adr/ADR-002-declarative-transfers.md) | Transferts | `transfers` réagit à une collision ; il ne calcule pas une date |
 | [006](adr/ADR-006-binary-layout-and-vesperal-projection.md) | Layout `.kald` | registre d'invariants, timeline à pas constant, signaux vespéraux précalculés |
@@ -62,10 +64,10 @@ La numérotation identifie une décision ; elle n'est ni continue ni réutilisé
 | [008](adr/ADR-008-tempus-ordinarium-sunday-resolution.md) | Temps Ordinaire | désignation par rang, deux formules selon le segment |
 | [009](adr/ADR-009-encoding-of-operational-liturgical-phases.md) | Périodes | période et semaine calculées par la Forge, décodées par le Core |
 | [010](adr/ADR-010-Boundary-Normalization.md) | Normalisation | une représentation interne par concept, convertie à la lecture |
-| [011](<adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>) | i18n et `.lits` | textes séparés, repli latin résolu à la compilation |
+| [011](<adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>) | i18n et `.lits` | textes séparés, repli latin résolu à la compilation ; `.lits` v2 validé entièrement, apparié par `compat_id` |
 | [012](adr/ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md) | Préséance | préséance, classe, spécificité, slug ; ordre matérialisé |
 | [013](adr/ADR-013-source-composition.md) | Composition | cible explicite, chaîne historisée, fusion par champ |
-| [014](adr/ADR-014-global-identity.md) | Identité | identifiants globaux au rite, épinglés par des locks |
+| [014](adr/ADR-014-global-identity.md) | Identité | identifiants globaux au rite, épinglés par des locks ; `variant_id` réservés explicitement |
 | [015](adr/ADR-015-temporal-reference-frame.md) | Référentiel temporel | pseudo-DOY à 366 slots, arithmétique en jours civils |
 
 ## Documents et autorité
