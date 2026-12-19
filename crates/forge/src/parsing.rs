@@ -414,6 +414,16 @@ fn parse_transfers(
     let mut seen: BTreeSet<&str> = BTreeSet::new();
 
     for t in transfers {
+        // V-T8 — `collides` contient au moins un slug. (Une clé absente est
+        // refusée en amont par la désérialisation : le champ est obligatoire.)
+        if t.collides.is_empty() {
+            return Err(ParseError::TransferCollidesEmpty {
+                slug: slug.to_string(),
+                from,
+            }
+            .into());
+        }
+
         // V-T3 — unicité de collides dans cette tranche temporelle
         for c in &t.collides {
             if !seen.insert(c.as_str()) {
@@ -1161,6 +1171,63 @@ history:
         assert!(matches!(
             err,
             ForgeError::Parse(ParseError::TransferAmbiguous { .. })
+        ));
+    }
+
+    // --- V-T8 : `collides` non vide ---
+
+    const TRANSFER_HEAD: &str = "version: 1\ncategory: 1\nclass: dominus\nhistory:\n  - date: { month: 3, day: 19 }\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n    transfers:\n";
+
+    #[test]
+    fn transfer_collides_empty_list_rejected() {
+        let yaml = format!("{TRANSFER_HEAD}      - collides: []\n        offset: 2\n");
+        let err = parse_source_feast("test_slug", &yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::TransferCollidesEmpty { ref slug, from: 1969 })
+                if slug == "test_slug"
+        ));
+    }
+
+    #[test]
+    fn transfer_collides_absent_rejected() {
+        let yaml = format!("{TRANSFER_HEAD}      - offset: 2\n");
+        let err = parse_source_feast("test_slug", &yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::MalformedYaml(_))
+        ));
+    }
+
+    #[test]
+    fn transfer_collides_null_rejected() {
+        let yaml = format!("{TRANSFER_HEAD}      - collides: ~\n        offset: 2\n");
+        let err = parse_source_feast("test_slug", &yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::MalformedYaml(_))
+        ));
+    }
+
+    #[test]
+    fn transfer_collides_single_slug_and_non_empty_list_accepted() {
+        for collides in ["other_slug", "[other_slug]", "[a_slug, b_slug]"] {
+            let yaml = format!("{TRANSFER_HEAD}      - collides: {collides}\n        offset: 2\n");
+            let def = parse_source_feast("test_slug", &yaml).unwrap();
+            let transfers = def.history.unwrap()[0].transfers.clone().unwrap();
+            assert_eq!(transfers.len(), 1, "{collides}");
+            assert!(!transfers[0].collides.is_empty(), "{collides}");
+        }
+    }
+
+    #[test]
+    fn transfer_collides_duplicate_still_rejected() {
+        let yaml =
+            format!("{TRANSFER_HEAD}      - collides: [a_slug, a_slug]\n        offset: 2\n");
+        let err = parse_source_feast("test_slug", &yaml).unwrap_err();
+        assert!(matches!(
+            err,
+            ForgeError::Parse(ParseError::TransferDuplicateCollides { .. })
         ));
     }
 

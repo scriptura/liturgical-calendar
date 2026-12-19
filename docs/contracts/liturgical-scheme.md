@@ -349,7 +349,7 @@ transfers:
 
 | Clé | Valeurs |
 | --- | --- |
-| `collides` | un slug ou une liste de slugs |
+| `collides` | obligatoire : un slug ou une liste d'au moins un slug |
 | `offset` | jours civils à partir de la date de collision |
 | `date` | `{month, day}` |
 | `mobile` | `{anchor, offset}`, `offset` obligatoire |
@@ -359,6 +359,7 @@ transfers:
 - Exactement une cible parmi `offset`, `date`, `mobile`.
 - `offset` direct non nul ; tout offset est compris entre −365 et +365.
 - `mobile.anchor` : `pascha`, `pentecostes`, `adventus`, `nativitas`, `epiphania`. Ni `epiphania_dominica` ni `tempus_ordinarium` n'y sont admises.
+- `collides` est présent et contient au moins un slug : une liste vide est une erreur.
 - Un slug n'apparaît qu'une fois dans les `collides` d'une même entrée.
 - Chaque slug de `collides` doit appartenir au registre effectif de la cible compilée. Un fichier de `generale` ne peut donc pas référencer une célébration purement locale.
 - Seul un segment effectif de `precedence` 1 à 6, hors natures `dominica` et `feria`, porte une liste `transfers` non vide. Sur tout autre segment, après fusion, c'est une erreur de compilation.
@@ -550,7 +551,7 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 
 ## 10. Limites actuelles et sujets futurs
 
-Chaque ligne indique son statut : **limite** (comportement implémenté, assumé), **absent** (fonction envisagée, non implémentée), **à arbitrer** (question de domaine non tranchée).
+Chaque ligne indique son statut : **limite** (comportement implémenté, assumé), **absent** (fonction envisagée, non implémentée).
 
 | Statut | Sujet | État |
 | --- | --- | --- |
@@ -561,5 +562,4 @@ Chaque ligne indique son statut : **limite** (comportement implémenté, assumé
 | limite | Rattachement avant la première période | Une cible sans période pour l'année retombe sur `generale`. Aucun ancien rattachement n'est reconstruit. |
 | limite | `class` | Une valeur par slug pour tout le rite, immuable. |
 | limite | Bornes i18n | Indépendantes de celles des célébrations (§8). |
-| absent | Vigiles | `has_vigil_mass` est un booléen d'une entrée de `history`, restreint à `nature: sollemnitas`. Aucun autre modèle de vigile n'est défini. |
-| à arbitrer | Baptême du Seigneur et Temps Ordinaire | Le schéma admet les ordinaux 2 à 34 (§4.3). Il ne préjuge pas de la modélisation fonctionnelle de ce passage. |
+| absent | Vigiles au-delà de `has_vigil_mass` | `has_vigil_mass` est accepté et implémenté (§4.2, §4.4). Aucun autre modèle de vigile n'est défini. |

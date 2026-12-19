@@ -57,6 +57,8 @@ pub enum ParseError {
     TransferEmpty { slug: String, collides: String },
     /// V-T2 — collides référence un slug absent du registry
     UnknownCollidesTarget { slug: String, collides: String },
+    /// V-T8 — `collides` est une liste vide : la règle ne pourrait jamais s'appliquer
+    TransferCollidesEmpty { slug: String, from: u16 },
     /// V-T3 — collides dupliqué dans la liste transfers d'une entrée history
     TransferDuplicateCollides {
         slug: String,
