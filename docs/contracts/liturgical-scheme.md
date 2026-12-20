@@ -1,7 +1,7 @@
 # Liturgical Scheme — Contrat de données YAML
 
 **Statut :** contrat opérationnel de la Forge (`kal-forge`).
-**Portée :** fichiers YAML d'un rite : composition, célébrations, dictionnaires i18n.
+**Portée :** fichiers YAML d'un rite : composition, célébrations, dictionnaires i18n. Le périmètre opérationnel actuel est le corpus du rite romain (`romanus`) : les règles calendaires de la Forge sont celles du calendrier romain, et un autre rite est refusé à la compilation. `<rite>` désigne ici le segment de chemin, pas un jeu de règles.
 **Hors portée :** ligne de commande, formats binaires `.kald` / `.lits`, runtime.
 
 Chaque section sépare la **syntaxe** (ce que le fichier contient), la **validation** (ce que la Forge rejette) et la **sémantique** (ce que la valeur produit).
@@ -28,7 +28,7 @@ Domaine temporel : années **1969 à 2399**, bornes incluses, granularité annue
 
 ```
 corpus/
-└── <rite>/                          ex. romanus
+└── <rite>/                          seul romanus est compilable
     ├── feast_registry.lock          slug → FeastID (maintenu par la Forge)
     ├── variant_registry.lock        <rite>/<source> → variant_id (maintenu par la Forge)
     ├── generale/                    obligatoire

@@ -23,6 +23,9 @@ Exemples :
   kal-forge --emit lits                       libellés seuls, à côté d'un .kald compatible
   kal-forge --reserve-variants                réserve les variant_id manquants
 
+Seul le rite « romanus » est pris en charge : --rite désigne le dossier
+<CORPUS>/<RITE>/ et le champ `rite` des artefacts, pas un jeu de règles.
+
 Les chemins relatifs partent du répertoire courant. La compilation met à jour
 feast_registry.lock dans <CORPUS>/<RITE>/. Elle ne modifie jamais
 variant_registry.lock : une cible sans réservation est refusée avant toute
@@ -43,7 +46,7 @@ Codes de retour : 0 succès ; 1 échec d'exécution, de compilation ou d'accès 
     after_help = HELP_EXAMPLES
 )]
 struct Args {
-    /// Rite à compiler.
+    /// Rite à compiler : seul « romanus » est accepté.
     #[arg(short, long, default_value = "romanus")]
     rite: String,
 
@@ -256,11 +259,17 @@ fn select_targets(args: &Args) -> Result<Vec<SourceId>, CliError> {
     let mut seen = BTreeSet::new();
     let mut errors = Vec::new();
 
-    let rite_ok = artifacts::is_valid_rite(&args.rite);
-    if !rite_ok {
+    let rite_ok = artifacts::is_valid_rite(&args.rite) && artifacts::is_supported_rite(&args.rite);
+    if !artifacts::is_valid_rite(&args.rite) {
         errors.push(format!(
             "nom de rite invalide : « {} » ([a-z][a-z0-9_]*, 16 octets maximum)",
             args.rite
+        ));
+    } else if !rite_ok {
+        errors.push(format!(
+            "rite non pris en charge : « {} » (seul « {} » est accepté)",
+            args.rite,
+            artifacts::SUPPORTED_RITE
         ));
     }
 

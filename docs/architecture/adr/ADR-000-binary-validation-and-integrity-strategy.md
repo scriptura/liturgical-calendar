@@ -56,7 +56,7 @@ Chaque lecture ajoute au contrôle structurel les contrôles suivants :
 - **Couverture** : une modification conjointe de `range`, `entry_count` et des champs de section qui reste cohérente avec la taille du fichier passe le niveau structurel ; le niveau complet la détecte, sauf recalcul du `checksum` (voir *intégrité n'est pas authenticité*).
 - **Positivité de `range`** : le contrat de format ne l'exige ni ne l'exclut, et le Core ne la vérifie pas. Comportement observé : un en-tête avec `range = 0` et `entry_count = 0` passe la validation, mais toute lecture par année échoue avec `KAL_ERR_INDEX_OOB`.
 - **`variant_id`, `feast_id_base`** : aucun contrôle sémantique ; le niveau complet ne les protège que contre une altération.
-- **`rite`** : validé syntaxiquement par la Forge et le Core, et couvert par le `checksum`, il participe à l'identité de l'artefact. Aucune validation ne le recoupe avec une source extérieure : aucune garantie de cohérence supplémentaire n'est donnée.
+- **`rite`** : validé syntaxiquement par la Forge et le Core, et couvert par le `checksum`, il participe à l'identité de l'artefact. Aucune validation ne le recoupe avec une source extérieure : aucune garantie de cohérence supplémentaire n'est donnée. Il identifie le corpus et l'artefact ; il ne sélectionne aucune règle calendaire, et la Forge ne compile que `romanus` (`ForgeError::UnsupportedRite` sinon).
 - **Contenu des sections** : aucun des deux niveaux de validation ne contrôle les références, les bits et octets réservés des entrées ni les domaines de valeurs. Le SHA-256 détecte une altération du contenu, non sa non-conformité.
 
 ## Évolution du format

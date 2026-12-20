@@ -383,6 +383,11 @@ pub enum ForgeError {
     InvalidRite {
         rite: String,
     },
+    /// Nom de rite bien formé, mais dont le calendrier n'est pas pris en charge
+    /// (seul `artifacts::SUPPORTED_RITE` l'est).
+    UnsupportedRite {
+        rite: String,
+    },
     /// Une section dépasse la capacité d'un champ de taille du format.
     ArtifactTooLarge {
         section: &'static str,

@@ -157,7 +157,8 @@ fn invocation_errors_exit_2_without_side_effect() {
     let sb = Sandbox::new("usage");
     for (args, message) in [
         (vec!["--corpus", "nulle_part"], "corpus introuvable"),
-        (vec!["--rite", "ignotus"], "rite introuvable"),
+        (vec!["--rite", "ignotus"], "rite non pris en charge"),
+        (vec!["--corpus", "."], "rite introuvable"),
         (vec!["--rite", "../romanus"], "nom de rite invalide"),
         (vec!["-t", "dioecesana/zz"], "cible introuvable"),
         (vec!["-t", "zz"], "cible invalide"),
@@ -329,6 +330,33 @@ fn a_rite_longer_than_16_bytes_is_refused_without_side_effect() {
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
     assert!(stderr(&output).contains("16 octets"), "{}", stderr(&output));
     assert!(!sb.out.exists());
+}
+
+/// Un rite bien formé mais non pris en charge est refusé en erreur
+/// d'invocation (2), avant tout effet de bord, y compris pour la réservation.
+#[test]
+fn an_unsupported_rite_is_refused_before_any_side_effect() {
+    let sb = Sandbox::new("unsupported_rite");
+    let other = sb.corpus.join("ambrosianus");
+    fs::create_dir_all(other.join("generale")).unwrap();
+    for args in [
+        vec!["--rite", "ambrosianus"],
+        vec!["--rite", "ambrosianus", "--reserve-variants"],
+        vec!["-r", "abcdefghijklmnop", "-t", "generale", "--emit", "kald"],
+    ] {
+        let output = sb.run_raw(&args);
+        let err = stderr(&output);
+        assert_eq!(output.status.code(), Some(2), "{args:?}\n{err}");
+        assert!(err.contains("rite non pris en charge"), "{args:?}\n{err}");
+        assert!(!err.contains("nom de rite invalide"), "{args:?}\n{err}");
+    }
+    assert!(!sb.out.exists());
+    for rite_root in [&other, &sb.corpus.join("romanus")] {
+        assert!(!rite_root.join("variant_registry.lock").exists());
+        assert!(!rite_root.join("feast_registry.lock").exists());
+    }
+    // Seul le dossier créé par le test existe dans le corpus de l'autre rite.
+    assert_eq!(fs::read_dir(&other).unwrap().count(), 1);
 }
 
 #[test]

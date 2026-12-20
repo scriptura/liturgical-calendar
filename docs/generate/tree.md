@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-20 13:44:02
+**Généré le:** 2026-12-20 14:37:47
 
 ## Racine du Workspace
 
@@ -183,9 +183,10 @@
 │   └── llm-assisted-corpus-authoring
 │       ├── 01-source-extraction.md
 │       ├── 02-liturgical-analysis.md
-│       └── 03-corpus-reconciliation.md
+│       ├── 03-corpus-reconciliation.md
+│       └── 04-yaml-generation.md
 └── README.md
 
-13 directories, 61 files
+13 directories, 62 files
 ```
 

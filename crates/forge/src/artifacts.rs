@@ -37,6 +37,18 @@ pub fn is_valid_rite(rite: &str) -> bool {
     crate::parsing::validate_slug(rite).is_ok() && rite.len() <= RITE_LEN
 }
 
+/// Seul rite dont le calendrier est pris en charge. Les règles calendaires de
+/// la Forge (comput, Avent, Carême, Temps ordinaire, périodes, semaines,
+/// préséance, fin du Temps de Noël) sont celles du calendrier romain : le champ
+/// `rite` identifie le corpus et les artefacts, il ne sélectionne aucune règle.
+pub const SUPPORTED_RITE: &str = "romanus";
+
+/// `rite` est-il le rite pris en charge ? Distinct de [`is_valid_rite`] :
+/// un nom bien formé peut n'être pas pris en charge.
+pub fn is_supported_rite(rite: &str) -> bool {
+    rite == SUPPORTED_RITE
+}
+
 /// Nom de locale acceptable : tient dans l'en-tête `.lits`, sans séparateur de chemin.
 pub fn is_valid_locale(locale: &str) -> bool {
     !locale.is_empty()

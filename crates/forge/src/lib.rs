@@ -59,7 +59,8 @@ use std::path::Path;
 /// - warnings (repli latin, annotation ignorée, entrée inactive) émis sur
 ///   `stderr` avant la compilation, dans un ordre déterministe ;
 /// - `rite` : inscrit dans l'en-tête `.kald`, validé avant tout calcul ; il
-///   n'est jamais déduit de `rite_root` ;
+///   n'est jamais déduit de `rite_root`. Seul `romanus` est pris en charge
+///   (`ForgeError::UnsupportedRite` sinon, avant toute lecture ou écriture) ;
 /// - `compat_id` des `.lits` = checksum du `.kald` ; chaque couple est revalidé
 ///   par le Core après écriture.
 pub fn compile_effective_with_i18n(
@@ -73,6 +74,11 @@ pub fn compile_effective_with_i18n(
 ) -> Result<[u8; 32], ForgeError> {
     if !artifacts::is_valid_rite(rite) {
         return Err(ForgeError::InvalidRite {
+            rite: rite.to_owned(),
+        });
+    }
+    if !artifacts::is_supported_rite(rite) {
+        return Err(ForgeError::UnsupportedRite {
             rite: rite.to_owned(),
         });
     }

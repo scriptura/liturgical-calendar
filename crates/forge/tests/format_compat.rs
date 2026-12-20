@@ -74,24 +74,22 @@ fn identical_inputs_give_identical_bytes() {
 }
 
 #[test]
-fn rite_and_target_are_part_of_the_identity() {
+fn variant_id_is_part_of_the_artifact_identity() {
     let base = corpus("identity");
     let a = compile(&base, "romanus", 3, "a").unwrap();
-    let other_rite = compile(&base, "ambrosianus", 3, "b").unwrap();
-    let other_target = compile(&base, "romanus", 4, "c").unwrap();
+    let b = compile(&base, "romanus", 4, "b").unwrap();
 
-    assert_eq!(&a.0[36..52], b"romanus\0\0\0\0\0\0\0\0\0");
-    assert_eq!(&other_rite.0[36..47], b"ambrosianus");
-
-    for other in [&other_rite, &other_target] {
-        // Mêmes sections, mêmes libellés : seuls les en-têtes diffèrent.
-        assert_eq!(a.0[96..], other.0[96..]);
-        assert_eq!(a.1[88..], other.1[88..]);
-        assert!(pairs_with(&a.0, &a.1));
-        assert!(pairs_with(&other.0, &other.1));
-        assert!(!pairs_with(&a.0, &other.1));
-        assert!(!pairs_with(&other.0, &a.1));
+    for (kald, _) in [&a, &b] {
+        assert_eq!(&kald[36..52], b"romanus\0\0\0\0\0\0\0\0\0");
     }
+    // Mêmes sections, mêmes libellés : seuls les en-têtes diffèrent.
+    assert_ne!(a.0[..96], b.0[..96]);
+    assert_eq!(a.0[96..], b.0[96..]);
+    assert_eq!(a.1[88..], b.1[88..]);
+    assert!(pairs_with(&a.0, &a.1));
+    assert!(pairs_with(&b.0, &b.1));
+    assert!(!pairs_with(&a.0, &b.1));
+    assert!(!pairs_with(&b.0, &a.1));
 }
 
 #[test]
@@ -102,7 +100,35 @@ fn an_invalid_rite_is_refused_before_any_write() {
         assert!(matches!(err, ForgeError::InvalidRite { .. }), "{err:?}");
     }
     assert_eq!(fs::read_dir(base.join("out")).unwrap().count(), 0);
+}
 
-    let (kald, _) = compile(&base, "abcdefghijklmnop", 0, "out").unwrap();
-    assert_eq!(&kald[36..52], b"abcdefghijklmnop");
+/// Un nom bien formé (16 octets compris) mais non pris en charge est une
+/// erreur distincte, refusée avant toute lecture du corpus ou écriture.
+#[test]
+fn an_unsupported_rite_is_refused_before_any_read_or_write() {
+    let base = corpus("unsupported_rite");
+    for rite in ["ambrosianus", "romanus_bis", "abcdefghijklmnop"] {
+        let err = compile(&base, rite, 0, "out").unwrap_err();
+        assert!(
+            matches!(&err, ForgeError::UnsupportedRite { rite: r } if r == rite),
+            "{err:?}"
+        );
+    }
+    assert_eq!(fs::read_dir(base.join("out")).unwrap().count(), 0);
+
+    // Appel direct de l'API : le corpus n'est même pas lu (racine absente).
+    let out = base.join("direct");
+    fs::create_dir_all(&out).unwrap();
+    let err = compile_effective_with_i18n(
+        &base.join("absente"),
+        "ambrosianus",
+        &SourceId::generale(),
+        &Default::default(),
+        &out.join("t.kald"),
+        0,
+        &out,
+    )
+    .unwrap_err();
+    assert!(matches!(err, ForgeError::UnsupportedRite { .. }), "{err:?}");
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
 }

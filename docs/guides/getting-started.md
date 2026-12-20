@@ -73,7 +73,7 @@ Les nombres et le `compat_id` changent quand le corpus évolue.
 
 | Option | Défaut | Rôle |
 |---|---|---|
-| `-r`, `--rite` | `romanus` | rite à compiler |
+| `-r`, `--rite` | `romanus` | rite à compiler : seul `romanus` est accepté |
 | `-t`, `--target` | `generale` | cible à compiler, répétable |
 | `-c`, `--corpus` | `./corpus` | dossier du corpus |
 | `-o`, `--out` | `./artifacts` | dossier de sortie, créé au besoin |
@@ -564,6 +564,7 @@ Les erreurs de syntaxe (option inconnue, valeur invalide, options incompatibles)
 | `invalid value '2026-02-29' … date inexistante` | 2 | La date n'existe pas, ou n'est pas écrite `AAAA-MM-JJ`. |
 | `année 2400 hors de la couverture de l'artefact (1969–2399)` | 2 | Demandez une année comprise entre les bornes indiquées entre parenthèses : ce sont celles du `.kald` consulté. |
 | `cible introuvable : …` (`kal-forge`) | 2 | Vérifiez le nom du dossier sous `corpus/<rite>/`. |
+| `rite non pris en charge : …` (`kal-forge`) | 2 | Seul `romanus` est compilable, y compris pour `--reserve-variants`. Le nom du rite identifie le corpus et les artefacts ; il ne sélectionne pas de règles calendaires. |
 | `SHA-256 incorrect, fichier corrompu` | 1 | Le `.kald` est abîmé : recompilez la cible. |
 | `compat_id mismatch — .kald=… .lits=…` (`kal-read`) | 1 | Le `.lits` ne correspond pas au `.kald` : utilisez deux fichiers issus de la même compilation, ou recompilez avec `--emit all`. |
 | `fichier .lits invalide (Checksum)` (`kal-read`) | 1 | Le `.lits` est abîmé ou tronqué (le texte entre parenthèses nomme le défaut : `BufferTooShort`, `UnsupportedVersion`, `CorruptLayout`…) : recompilez. Une corruption est toujours une erreur, jamais une traduction absente. |

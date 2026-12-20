@@ -23,7 +23,7 @@ Les recettes pas à pas sont dans le [guide de prise en main](../../docs/guides/
 
 | Court | Long       | Défaut        | Description                                                      |
 | ----- | ---------- | ------------- | ---------------------------------------------------------------- |
-| `-r`  | `--rite`   | `romanus`     | Rite à compiler                                                  |
+| `-r`  | `--rite`   | `romanus`     | Rite à compiler : seul `romanus` est accepté                     |
 | `-t`  | `--target` | `generale`    | Propre racine à compiler (`SourceId`), répétable                 |
 | `-c`  | `--corpus` | `./corpus`    | Racine du corpus YAML                                            |
 | `-o`  | `--out`    | `./artifacts` | Répertoire de sortie                                             |
