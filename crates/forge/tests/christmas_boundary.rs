@@ -29,6 +29,24 @@ fn jan(d: u16) -> u16 {
     d - 1
 }
 
+const TARGETS: [&str; 7] = [
+    "generale",
+    "conferentiarum/galliae",
+    "dioecesana/sancti_stephani",
+    "dioecesana/anicien",
+    "dioecesana/lugdunen",
+    "dioecesana/parisien",
+    "dioecesana/tolosan",
+];
+
+/// Cibles diocésaines dont la composition réelle inclut `galliae` depuis 1969.
+const DIOCESES_FROM_1969: [&str; 4] = [
+    "dioecesana/anicien",
+    "dioecesana/lugdunen",
+    "dioecesana/parisien",
+    "dioecesana/tolosan",
+];
+
 struct Compiled {
     kald: Vec<u8>,
     ids: BTreeMap<String, u16>,
@@ -47,30 +65,27 @@ fn compiled(target: &'static str) -> &'static Compiled {
         }
         fs::create_dir_all(&work).unwrap();
         let table = sync_feast_registry_lock(&rite, &work.join("feast_registry.lock")).unwrap();
-        [
-            "generale",
-            "conferentiarum/galliae",
-            "dioecesana/sancti_stephani",
-        ]
-        .into_iter()
-        .map(|t| {
-            let source = SourceId::parse(t).unwrap();
-            let ids = table
-                .ids_for(&build_effective_registry(&rite, &source).unwrap())
-                .unwrap();
-            let dir = work.join(t.replace('/', "_"));
-            fs::create_dir_all(&dir).unwrap();
-            let kald = dir.join("calendar.kald");
-            compile_effective_with_i18n(&rite, "romanus", &source, &ids, &kald, 0, &dir).unwrap();
-            (
-                t,
-                Compiled {
-                    kald: fs::read(kald).unwrap(),
-                    ids,
-                },
-            )
-        })
-        .collect()
+        TARGETS
+            .into_iter()
+            .map(|t| {
+                let source = SourceId::parse(t).unwrap();
+                let ids = table
+                    .ids_for(&build_effective_registry(&rite, &source).unwrap())
+                    .unwrap();
+                let dir = work.join(t.replace('/', "_"));
+                fs::create_dir_all(&dir).unwrap();
+                let kald = dir.join("calendar.kald");
+                compile_effective_with_i18n(&rite, "romanus", &source, &ids, &kald, 0, &dir)
+                    .unwrap();
+                (
+                    t,
+                    Compiled {
+                        kald: fs::read(kald).unwrap(),
+                        ids,
+                    },
+                )
+            })
+            .collect()
     })[target]
 }
 
@@ -217,4 +232,50 @@ fn full_range_follows_the_effective_baptism() {
         }
     }
     assert_eq!(shifted, 122);
+}
+
+fn composition_lines(target: &str) -> Vec<String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../corpus/romanus")
+        .join(target)
+        .join("composition.yaml");
+    fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Les cinq cibles diocésaines ont la même chaîne : `galliae`, puis le
+/// général. Seule la date d'effet de `sancti_stephani` (1970) diffère.
+#[test]
+fn diocesan_targets_share_the_galliae_chain() {
+    let reference = composition_lines(DIOCESES_FROM_1969[0]);
+    for target in &DIOCESES_FROM_1969[1..] {
+        assert_eq!(composition_lines(target), reference, "{target}");
+    }
+    let stephani: Vec<String> = composition_lines("dioecesana/sancti_stephani")
+        .into_iter()
+        .map(|l| l.replace("1970", "1969"))
+        .collect();
+    assert_eq!(stephani, reference);
+    assert!(
+        reference
+            .iter()
+            .any(|l| l.contains("conferentiarum/galliae"))
+    );
+}
+
+/// Les quatre autres cibles diocésaines, par leur propre composition réelle :
+/// les quatre années de la matrice, Épiphanie les 7 et 8 janvier.
+#[test]
+fn other_diocesan_targets_follow_their_effective_composition() {
+    for target in DIOCESES_FROM_1969 {
+        let c = compiled(target);
+        for (year, epiphany, baptism) in [(2024, 7, 8), (1973, 7, 8), (1984, 8, 9), (2395, 8, 9)] {
+            check_year(c, year, jan(epiphany), jan(baptism), true);
+        }
+    }
 }

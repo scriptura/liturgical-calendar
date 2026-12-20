@@ -5,6 +5,8 @@
 //! du Core. Les rites synthétiques et les locks vivent sous
 //! `CARGO_TARGET_TMPDIR` ; le corpus réel n'est que lu.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -102,6 +104,7 @@ fn synthetic(name: &str, feasts: &[Feast]) -> Vec<u8> {
     let labels = rite.join("generale/i18n/la");
     fs::create_dir_all(&sanctorale).unwrap();
     fs::create_dir_all(&labels).unwrap();
+    common::install_baptisma(&rite);
     for f in feasts {
         let nature = if f.prec <= 4 {
             "sollemnitas"

@@ -3,6 +3,8 @@
 //! Chaque rejet est comparé au message complet de l'erreur : le test vaut en
 //! Debug comme en Release. Rites synthétiques sous `CARGO_TARGET_TMPDIR`.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -40,6 +42,7 @@ fn rite(name: &str, when: &str) -> PathBuf {
         &rite.join("generale/i18n/la/f.yaml"),
         "version: 1\nhistory:\n  - label: \"Festum\"\n",
     );
+    common::install_baptisma(&rite);
     base
 }
 

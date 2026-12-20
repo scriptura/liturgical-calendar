@@ -1,6 +1,8 @@
 //! Réservations strictes des `variant_id` : `--reserve-variants` alloue, la
 //! compilation lit seulement.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -28,6 +30,7 @@ impl Sandbox {
             fs::remove_dir_all(&base).unwrap();
         }
         let sb = Self { base };
+        common::install_baptisma(&sb.rite());
         sb.write("generale/sanctorale/sanctus_g.yaml", FEAST);
         sb.write("generale/i18n/la/sanctus_g.yaml", LABEL);
         sb.write("alia/zz/sanctorale/sanctus_z.yaml", "");

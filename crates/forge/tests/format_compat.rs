@@ -1,5 +1,7 @@
 //! Identité portée par les formats : rite explicite, cible, reproductibilité.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -33,6 +35,7 @@ fn corpus(name: &str) -> PathBuf {
         &base.join("source/generale/i18n/la/f.yaml"),
         "version: 1\nhistory:\n  - label: \"Festum\"\n",
     );
+    common::install_baptisma(&base.join("source"));
     base
 }
 

@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-20 03:09:08
+**Généré le:** 2026-12-20 13:44:02
 
 ## Racine du Workspace
 
@@ -27,6 +27,7 @@
 │   │   │   ├── resolution
 │   │   │   │   └── tests
 │   │   │   │       └── lot3d
+│   │   │   │           ├── christmas_end.rs
 │   │   │   │           └── p2.rs
 │   │   │   ├── artifacts.rs
 │   │   │   ├── canonicalization.rs
@@ -48,6 +49,8 @@
 │   │   │   ├── resolution.rs
 │   │   │   └── variant_lock.rs
 │   │   ├── tests
+│   │   │   ├── common
+│   │   │   │   └── mod.rs
 │   │   │   ├── fixtures
 │   │   │   │   └── lot3d_rite
 │   │   │   │       ├── conferentiarum
@@ -68,6 +71,7 @@
 │   │   │   │               ├── in_epiphania_domini.yaml
 │   │   │   │               ├── sacratissimi_cordis_iesu.yaml
 │   │   │   │               └── sanctissimi_corporis_et_sanguinis_christi.yaml
+│   │   │   ├── christmas_boundary.rs
 │   │   │   ├── cli_emit.rs
 │   │   │   ├── cli_lot0.rs
 │   │   │   ├── cli_lot5.rs
@@ -101,7 +105,7 @@
 ├── Cargo.toml
 └── rust-toolchain.toml
 
-25 directories, 70 files
+26 directories, 73 files
 ```
 
 ## Documentation du projet

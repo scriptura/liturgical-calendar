@@ -123,3 +123,26 @@ fn displaced_baptism_ends_christmas_time_on_its_effective_date() {
     // Dominica II per annum : semaine 2, base `sb.epiphania` = 7 janvier.
     assert_eq!(at(1, 14), (ord, 2));
 }
+
+/// Mécanisme générique : une célébration ancrée sur `epiphania_dominica` avec
+/// `offset: 7` est résolue sept jours après le dimanche du 2 au 8 janvier
+/// (cas pris en charge, non utilisé par le corpus actuel).
+#[test]
+fn epiphania_dominica_anchor_supports_offset_7() {
+    let reg = registry(&[feast(
+        "dimanche_suivant",
+        Temporality::Mobile {
+            anchor: MobileAnchor::EpiphaniaDominica,
+            offset: 7,
+        },
+        4,
+        Dominus,
+        Festum,
+        0,
+    )]);
+    // 2024 : dimanche 7 janvier → 14 janvier ; 2025 : 5 → 12 janvier.
+    for (year, expected) in [(2024, doy(1, 14)), (2025, doy(1, 12))] {
+        let cal = resolve_in(year, &reg).unwrap();
+        assert_eq!(days_of(&cal, "dimanche_suivant"), vec![expected], "{year}");
+    }
+}

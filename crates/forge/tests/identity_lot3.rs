@@ -6,6 +6,8 @@
 //! seule : il n'écrit aucun lock et vérifie que les locks réels sont
 //! inchangés octet pour octet.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -573,6 +575,7 @@ fn real_corpus_inventory_is_read_only() {
 #[test]
 fn compiles_deterministically_with_global_ids() {
     let r = Rite::new("compile");
+    common::install_baptisma(&r.root);
     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
         .write(
             "generale/i18n/la/dominica_resurrectionis.yaml",

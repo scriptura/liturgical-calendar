@@ -7,6 +7,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
+mod common;
+
 struct Sandbox {
     base: PathBuf,
     corpus: PathBuf,
@@ -29,6 +31,7 @@ impl Sandbox {
             base,
         };
         sb.feast("generale", "sanctus_g", 10);
+        common::install_baptisma(&sb.corpus.join("romanus"));
         sb.label("generale", "la", "sanctus_g", "Sanctus G");
         sb.label("generale", "fr_FR", "sanctus_g", "Saint G");
         sb

@@ -3,6 +3,8 @@
 //! Accès par date et par position, sources conventionnelle et explicite,
 //! contrôles des artefacts, formats, couverture temporelle, codes de retour.
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -38,6 +40,7 @@ fn minimal_rite(base: &Path) -> PathBuf {
             "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: {offset}\n    precedence: {precedence}\n    nature: {nature}\n    color: albus\n"
         )
     };
+    common::install_baptisma(&rite);
     let memoria = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: { month: 6, day: 10 }\n    precedence: 11\n    nature: memoria\n    color: rubeus\n";
     write(
         "temporale/dominica_resurrectionis.yaml",
@@ -442,11 +445,17 @@ fn list_omits_empty_days() {
     let dates: Vec<&str> = all.lines().map(|l| &l[..10]).collect();
     assert_eq!(
         dates,
-        ["2025-04-20", "2025-04-27", "2025-06-10", "2025-06-10"],
+        [
+            "2025-01-12",
+            "2025-04-20",
+            "2025-04-27",
+            "2025-06-10",
+            "2025-06-10"
+        ],
         "{all}"
     );
     assert_eq!(
-        ok(&["list", "--from", "2025-01-01", "--to", "2025-03-31"]),
+        ok(&["list", "--from", "2025-01-13", "--to", "2025-03-31"]),
         ""
     );
 }

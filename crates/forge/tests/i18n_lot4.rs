@@ -13,6 +13,8 @@
 //! la table), déterminisme octet pour octet, repli latin par enregistrement,
 //! chemin effectif sans lecture hors composition.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,6 +40,7 @@ impl Rite {
             fs::remove_dir_all(&root).unwrap();
         }
         fs::create_dir_all(root.join("generale")).unwrap();
+        common::install_baptisma(&root);
         Rite { root }
     }
 

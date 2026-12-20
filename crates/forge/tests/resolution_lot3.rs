@@ -12,6 +12,8 @@
 //! spécificité recalculée quand la chaîne change entre époques, sortie
 //! déterministe et indépendante de la table FeastID.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,6 +38,7 @@ impl Rite {
             fs::remove_dir_all(&root).unwrap();
         }
         fs::create_dir_all(root.join("generale")).unwrap();
+        common::install_baptisma(&root);
         Rite { root }
     }
 

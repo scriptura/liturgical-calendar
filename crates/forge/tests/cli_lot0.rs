@@ -11,6 +11,8 @@
 //! Les corpus sont des copies synthétiques sous `CARGO_TARGET_TMPDIR` : les locks
 //! lus et écrits par le CLI sont ceux de cette copie, jamais ceux du dépôt.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,6 +57,7 @@ impl Sandbox {
             "generale/temporale/dominica_resurrectionis.yaml",
             YAML_PASCHA,
         );
+        common::install_baptisma(&sandbox.rite());
         sandbox.label("generale", "la", "dominica_resurrectionis");
         sandbox.label("generale", "fr_FR", "dominica_resurrectionis");
         sandbox
@@ -178,7 +181,10 @@ fn locks_keep_their_own_entries_and_stay_stable() {
     assert!(variant.tombstones.is_empty());
 
     let feast = sb.feast_lock();
-    assert_eq!(keys(&feast.entries), ["dominica_resurrectionis"]);
+    assert_eq!(
+        keys(&feast.entries),
+        ["dominica_resurrectionis", "in_baptismate_domini"]
+    );
     assert!(feast.tombstones.is_empty());
 
     let read = |name: &str| fs::read(sb.rite().join(name)).unwrap();
@@ -226,7 +232,11 @@ fn batch_shares_one_global_feast_table_across_targets() {
     let feast = sb.feast_lock();
     assert_eq!(
         keys(&feast.entries),
-        ["dominica_resurrectionis", "sanctus_aa"]
+        [
+            "dominica_resurrectionis",
+            "in_baptismate_domini",
+            "sanctus_aa"
+        ]
     );
     let variant = sb.variant_lock();
     assert_eq!(
