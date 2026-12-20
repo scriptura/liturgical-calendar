@@ -50,7 +50,7 @@ corpus YAML ──► Forge (compilation AOT) ──► .kald + .lits ──► 
 ## Le corpus
 
 ```
-corpus/<rite>/
+corpus/romanus/
 ├── feast_registry.lock       identifiants de célébrations (versionné)
 ├── variant_registry.lock     identifiants de cibles (versionné)
 ├── generale/                 calendrier général du rite (toujours présent implicitement)
@@ -59,7 +59,7 @@ corpus/<rite>/
 └── alia/<slug>/              propres particuliers et traditions distinctes
 ```
 
-- Le chemin relatif sous `corpus/<rite>/` identifie une source (`SourceId`), par exemple `dioecesana/sancti_stephani`.
+- Le chemin relatif sous `corpus/romanus/` identifie une source (`SourceId`), par exemple `dioecesana/sancti_stephani`.
 - Ces répertoires classent des propres ; ils n'expriment aucune hiérarchie canonique ni géographique.
 - Un propre diocésain ou `alia/` déclare sa composition dans `composition.yaml` : une `history` de périodes, chacune pouvant inclure au plus un propre intermédiaire (`include`). La Forge évalue la chaîne pour chaque année de compilation ; la source la plus spécifique surcharge la plus générale, par célébration puis par champ.
 - Une célébration est un fichier YAML dont le nom (sans extension) est le slug. Les libellés sont externalisés dans `i18n/` ; le latin est obligatoire, les autres langues se rabattent sur le latin à la compilation.
