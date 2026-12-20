@@ -1,22 +1,43 @@
-// Intégration de `www/` : le binaire WASM et les artefacts livrés forment un
-// ensemble cohérent. Aucune dépendance : node:test + exports bruts.
+// Intégration de `www/` : le binaire WASM livré dans `www/` et les artefacts
+// générés par la Forge dans `./artifacts/` forment un ensemble cohérent.
+// Aucune dépendance : node:test + exports bruts.
 //
+//   cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
+//     -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
 //   node --test bindings/wasm/tests/www_integration.test.mjs
 //
-// Ce test n'ouvre pas de navigateur : il exerce le WASM livré et les fichiers
-// que `app.js` charge, pas le rendu DOM. KAL_WASM désigne un autre binaire
-// (CI : celui qui vient d'être compilé, pour détecter un `www/` périmé).
-import { readFileSync, readdirSync } from "node:fs";
+// Prérequis : les artefacts (non versionnés) doivent exister dans `./artifacts/`.
+// Leur emplacement n'est pas une constante de ce test : il est extrait de
+// `ARTIFACTS_ROOT` dans `www/app.js`, pour ne pas diverger silencieusement.
+//
+// Ce test n'ouvre pas de navigateur et ne sert aucun HTTP : il exerce le WASM
+// livré et les fichiers que `app.js` déclare, pas le rendu DOM ni le serveur.
+// KAL_WASM désigne un autre binaire (CI : celui qui vient d'être compilé, pour
+// détecter un `www/` périmé).
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const WWW = new URL("../../../www/", import.meta.url);
-const read = (name) => readFileSync(new URL(name, WWW));
+const APP = readFileSync(new URL("app.js", WWW), "utf8");
+
+// Emplacement canonique des artefacts : lu dans `www/app.js`
+// (`const ARTIFACTS_ROOT = `${APP_ROOT}<relatif>`;`), résolu depuis `www/`.
+const ROOT_DECL = /^const ARTIFACTS_ROOT = `\$\{APP_ROOT\}([^`$]+)`;$/m.exec(APP);
+assert.ok(ROOT_DECL, "ARTIFACTS_ROOT introuvable ou de forme inattendue dans www/app.js");
+const ARTIFACTS = new URL(ROOT_DECL[1], WWW);
+assert.ok(
+	existsSync(ARTIFACTS),
+	`${ARTIFACTS.pathname} absent : générer les artefacts avec kal-forge (voir bindings/wasm/README.md)`,
+);
+
+const readWww = (name) => readFileSync(new URL(name, WWW));
+const read = (name) => readFileSync(new URL(name, ARTIFACTS));
 
 const MODULE = await WebAssembly.compile(
 	process.env.KAL_WASM
 		? readFileSync(process.env.KAL_WASM)
-		: read("liturgical_calendar_wasm.wasm"),
+		: readWww("liturgical_calendar_wasm.wasm"),
 );
 
 const OK = 0;
@@ -25,10 +46,11 @@ const LITS_CHECKSUM = -34;
 const LOCALES = ["la", "fr_FR", "en_EN"];
 const DECODER = new TextDecoder("utf-8", { fatal: true });
 
-// Calendriers livrés : chaque `.kald` du dossier, sans liste en dur.
-const KALDS = readdirSync(WWW)
-	.filter((f) => f.endsWith(".kald"))
-	.sort();
+// Calendriers déclarés par `app.js` (noms entre guillemets), sans liste en dur ;
+// leur présence effective dans `./artifacts/` est vérifiée par les tests.
+const DECLARED = [...APP.matchAll(/"([^"/]+\.(?:kald|lits))"/g)].map((m) => m[1]);
+const KALDS = DECLARED.filter((f) => f.endsWith(".kald")).sort();
+const PRESENT = readdirSync(ARTIFACTS).filter((f) => /\.(kald|lits)$/.test(f));
 
 function instance() {
 	const { exports } = new WebAssembly.Instance(MODULE, {});
@@ -63,7 +85,7 @@ function label(exports) {
 
 const litsName = (kald, locale) => kald.replace(/\.kald$/, `_${locale}.lits`);
 
-test("www/ contient les trois calendriers attendus, en v7", () => {
+test("app.js déclare les trois calendriers attendus, produits par la Forge, en v7", () => {
 	assert.deepEqual(KALDS, [
 		"romanus_conferentiarum_galliae.kald",
 		"romanus_dioecesana_sancti_stephani.kald",
@@ -74,7 +96,7 @@ test("www/ contient les trois calendriers attendus, en v7", () => {
 		assert.equal(b.subarray(0, 4).toString(), "KALD");
 		assert.equal(b.readUInt16LE(4), 7, `${name} : version`);
 	}
-	for (const name of readdirSync(WWW).filter((f) => f.endsWith(".lits"))) {
+	for (const name of DECLARED.filter((f) => f.endsWith(".lits"))) {
 		const b = read(name);
 		assert.equal(b.subarray(0, 4).toString(), "LITS");
 		assert.equal(b.readUInt16LE(4), 2, `${name} : version`);
@@ -82,17 +104,24 @@ test("www/ contient les trois calendriers attendus, en v7", () => {
 });
 
 test("chaque .kald a un .lits par locale, et app.js les déclare tous", () => {
-	const app = readFileSync(new URL("app.js", WWW), "utf8");
-	const files = readdirSync(WWW).filter((f) => /\.(kald|lits)$/.test(f));
 	for (const kald of KALDS) {
 		for (const file of [kald, ...LOCALES.map((l) => litsName(kald, l))]) {
-			assert.ok(files.includes(file), `fichier absent : ${file}`);
-			assert.ok(app.includes(`"${file}"`), `app.js ne déclare pas ${file}`);
+			assert.ok(PRESENT.includes(file), `fichier absent de ./artifacts/ : ${file}`);
+			assert.ok(DECLARED.includes(file), `app.js ne déclare pas ${file}`);
 		}
 	}
-	// Aucun artefact orphelin : tout ce qui est livré est déclaré.
-	for (const file of files) {
-		assert.ok(app.includes(`"${file}"`), `artefact non déclaré : ${file}`);
+	// Tout ce qui est déclaré est produit.
+	for (const file of DECLARED) {
+		assert.ok(PRESENT.includes(file), `déclaré mais non produit : ${file}`);
+	}
+	// Aucun artefact orphelin d'un calendrier déclaré : `./artifacts/` peut
+	// contenir d'autres cibles (usage local), jamais une variante non déclarée
+	// d'un calendrier que `app.js` charge.
+	for (const file of PRESENT) {
+		const owner = KALDS.map((k) => k.replace(/\.kald$/, "")).find(
+			(stem) => file === `${stem}.kald` || file.startsWith(`${stem}_`),
+		);
+		if (owner) assert.ok(DECLARED.includes(file), `artefact non déclaré : ${file}`);
 	}
 });
 

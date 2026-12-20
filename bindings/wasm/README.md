@@ -107,6 +107,24 @@ cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
 
 Seul le binaire `.wasm` est copié dans `www/`. Les artefacts restent dans `./artifacts/`.
 
+### Test d'intégration `www/` (Node)
+
+Prérequis : les artefacts (non versionnés) doivent avoir été générés par la Forge dans `./artifacts/`. Sans eux, le test échoue en le signalant. La CI exécute la même séquence (job `wasm32-unknown-unknown`), depuis la racine du dépôt :
+
+```sh
+# 1. Artefacts depuis le corpus réel (Forge hôte, jamais wasm32)
+cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
+    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
+
+# 2. Binaire WASM livré dans www/
+node --test bindings/wasm/tests/www_integration.test.mjs
+
+# 3. Binaire fraîchement compilé (détecte un www/ périmé)
+cargo build-wasm
+KAL_WASM=target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wasm \
+    node --test bindings/wasm/tests/www_integration.test.mjs
+```
+
 ### État transitoire de `www/`
 
 > **État transitoire, pas le comportement cible.** La démonstration `www/` n'est actuellement **pas fonctionnelle**.
@@ -115,7 +133,7 @@ Seul le binaire `.wasm` est copié dans `www/`. Les artefacts restent dans `./ar
 - `www/app.js` n'est pas encore raccordé à cet emplacement. Il construit ses URL d'artefacts à partir de `../artifacts/` relativement à la page, alors que `www/server.py` ne sert que le contenu de `www/` : ces URL ne résolvent vers aucun fichier.
 - Lancer le serveur HTTP seul (voir « Lancement ») ne suffit donc pas à obtenir une démo opérationnelle.
 - Ne pas recopier ni régénérer les artefacts dans `www/` pour contourner cet état : ce n'est pas le fonctionnement visé.
-- Le test `bindings/wasm/tests/www_integration.test.mjs` lit encore les artefacts dans `www/` ; il ne peut pas aboutir tant que le raccordement n'est pas fait.
+- Le test `bindings/wasm/tests/www_integration.test.mjs` lit le binaire WASM dans `www/` (ou celui désigné par `KAL_WASM`) et les artefacts dans `./artifacts/`, chemin extrait de `ARTIFACTS_ROOT` dans `www/app.js`. Il ne sert aucun HTTP : il ne valide ni `www/server.py` ni le déploiement GitHub Pages, et ne prouve donc pas que la démo est de nouveau opérationnelle.
 
 Le raccordement de la démo à `./artifacts/` fera l'objet d'un chantier séparé.
 
