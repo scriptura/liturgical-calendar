@@ -20,18 +20,18 @@ La période appartient au jour, non à la célébration. Elle n'est pas déclara
 | 5 | `TempusPaschale` | Pâques à la Pentecôte |
 | 3 | `TempusQuadragesimae` | mercredi des Cendres à la veille des Rameaux |
 | 1 | `TempusAdventus` | premier dimanche de l'Avent au 24 décembre |
-| 2 | `TempusNativitatis` | 25 au 31 décembre ; 1er janvier à l'ancre `epiphania` incluse |
+| 2 | `TempusNativitatis` | 25 au 31 décembre ; 1er janvier au jour du Baptême du Seigneur inclus |
 | 0 | `TempusOrdinarium` | tous les autres jours |
 
 La valeur 7 est réservée et rejetée au décodage.
 
-La borne de janvier du Temps de Noël est l'ancre `epiphania` (premier dimanche après le 6 janvier), indépendamment des célébrations de la cible. Ce tableau décrit le mécanisme ; il n'établit pas la borne liturgique des propres qui déplacent l'Épiphanie ou le Baptême du Seigneur.
+La borne de janvier du Temps de Noël est la **date effective du Baptême du Seigneur** (slug `in_baptismate_domini`) dans le calendrier résolu de la cible, après composition et transferts. Elle dépend donc de la cible et de l'année : sans déplacement elle coïncide avec l'ancre `epiphania` (premier dimanche après le 6 janvier) ; si l'Épiphanie de la cible occupe l'ancre, le Baptême est transféré et la borne le suit (ex. `galliae`, 2024 : Épiphanie le 7, Baptême et fin de Noël le 8). La Forge repère le Baptême par son slug : une absence, une multiplicité ou une position hors de janvier est une erreur de compilation, sans repli sur l'ancre. Ce tableau n'établit pas les dates des célébrations, qui relèvent de la résolution ([ADR-001](ADR-001-doy-resolution-season-independence.md)).
 
 ## Semaine
 
 | Période | `liturgical_week` |
 | --- | --- |
-| Temps Ordinaire avant le Carême | comptée en avant depuis l'ancre `epiphania` |
+| Temps Ordinaire avant le Carême | comptée en avant depuis l'ancre `epiphania`, dimanche générique, et non depuis la borne de Noël |
 | Temps Ordinaire après la Pentecôte | comptée à rebours depuis l'Avent, dernière semaine = 34 |
 | Avent, Carême, Temps pascal | comptée depuis le début de la période (Carême : depuis les Cendres) |
 | Temps de Noël | 1 |
@@ -53,3 +53,4 @@ Les intervalles se comptent en jours civils.
 ## Conséquences
 
 - La résolution des conflits consomme la période (déclassement saisonnier, [ADR-012](ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md)) ; le calcul des dates ne la consomme pas ([ADR-001](ADR-001-doy-resolution-season-independence.md)).
+- La borne de Noël n'est connue qu'après la résolution. Le déclassement saisonnier ne distingue pas `TempusNativitatis` de `TempusOrdinarium` : la résolution n'en dépend pas, et seule la matérialisation applique la borne effective.

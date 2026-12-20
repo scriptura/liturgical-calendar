@@ -258,6 +258,16 @@ pub enum ForgeError {
         year: u16,
         slug: String,
     },
+    /// La fin du Temps de Noël se déduit de l'occurrence unique du Baptême du
+    /// Seigneur dans le calendrier résolu de la cible. `doys` : positions
+    /// (pseudo-DOY) des occurrences trouvées — vide si absent, plusieurs si
+    /// multiple, une seule si elle sort de janvier. Aucun repli sur la borne
+    /// dominicale générique.
+    ChristmasEndInvalid {
+        year: u16,
+        slug: &'static str,
+        doys: Vec<u16>,
+    },
     /// Une règle de transfert applicable désigne un jour hors de l'année
     /// civile de la collision. `origin_doy` : date naturelle de la
     /// célébration ; `collision_doy` : jour où la règle s'applique.

@@ -241,12 +241,18 @@ pub(crate) fn build_feast_registry<'a>(
 /// pour les jours sans fête propre (`primary_index = 0`).
 /// Le DOY 59 des années non-bissextiles reste entièrement nul (sentinel Padding pur).
 ///
+/// `christmas_end` : dernier jour du Temps de Noël de la cible, dérivé de la
+/// date effective du Baptême résolu ([`crate::resolution::christmas_end_doy`]).
+/// Il ne sert qu'à la période ; `liturgical_week` garde pour base l'ancre
+/// dominicale `season_boundaries.epiphania`.
+///
 /// `occurrence_flags[1:0]` (vesperae_i, vigilia) sont laissés à 0 ici ;
 /// `vespers_lookahead_pass` les positionne en passe ultérieure (OR-safe).
 pub(crate) fn generate_year(
     resolved: &ResolvedCalendar,
     pool: &mut PoolBuilder,
     season_boundaries: &SeasonBoundaries,
+    christmas_end: u16,
     feast_registry: &FeastRegistryBuilder,
 ) -> Result<[TimelineEntry; 366], ForgeError> {
     let year = resolved.year;
@@ -262,7 +268,7 @@ pub(crate) fn generate_year(
             continue;
         }
 
-        let period = season_boundaries.period_of(doy);
+        let period = season_boundaries.period_of(doy, christmas_end);
         let week = liturgical_week_of(year, doy, period, season_boundaries);
         let period_bits = (period as u8 & 0x07) << 2;
 

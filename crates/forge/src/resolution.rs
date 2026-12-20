@@ -15,7 +15,7 @@ use liturgical_calendar_core::{
 
 use crate::{
     canonicalization::{
-        CanonicalizedYear, LEAP_DAY_DOY, MONTH_STARTS, is_leap_year,
+        CanonicalizedYear, LEAP_DAY_DOY, MONTH_STARTS, SeasonBoundaries, is_leap_year,
         resolve_tempus_ordinarium_dispatch, resolve_tempus_ordinarium_post_epiphaniam,
         shift_civil_days,
     },
@@ -155,6 +155,54 @@ pub(crate) struct ResolvedDay {
 pub(crate) struct ResolvedCalendar {
     pub year: u16,
     pub days: BTreeMap<u16, ResolvedDay>,
+}
+
+// ─── Fin du Temps de Noël ────────────────────────────────────────────────────
+
+/// Identité canonique du Baptême du Seigneur dans la Forge (slug du registre).
+pub(crate) const BAPTISMA_DOMINI_SLUG: &str = "in_baptismate_domini";
+
+/// Dernier jour du Temps de Noël : date effective du Baptême du Seigneur dans
+/// le calendrier résolu de la cible, après composition et transferts.
+///
+/// Le Baptême est reconnu par son slug, jamais par ses propriétés. Il doit
+/// apparaître exactement une fois, en janvier : une absence, une multiplicité
+/// ou une position hors de janvier est une erreur, sans repli sur la borne
+/// dominicale générique (`SeasonBoundaries::epiphania`).
+pub(crate) fn christmas_end_doy(resolved: &ResolvedCalendar) -> Result<u16, ForgeError> {
+    let doys: Vec<u16> = resolved
+        .days
+        .iter()
+        .flat_map(|(&doy, day)| {
+            std::iter::once(&day.primary)
+                .chain(&day.secondary_feasts)
+                .filter(|f| f.slug == BAPTISMA_DOMINI_SLUG)
+                .map(move |_| doy)
+        })
+        .collect();
+    match doys.as_slice() {
+        &[doy] if doy < MONTH_STARTS[1] => Ok(doy),
+        _ => Err(ForgeError::ChristmasEndInvalid {
+            year: resolved.year,
+            slug: BAPTISMA_DOMINI_SLUG,
+            doys,
+        }),
+    }
+}
+
+/// Période du jour consommée par l'élection (déclassement saisonnier, §3.4).
+///
+/// La fin du Temps de Noël dépend du calendrier résolu et n'existe donc pas
+/// encore pendant les Passes 3 et 4. Elle n'a aucune influence ici :
+/// `should_demote_to_commemoratio` est constant sur `TempusNativitatis` et
+/// `TempusOrdinarium`, seules périodes que cette borne départage ; la
+/// résolution ne dépend que de périodes indépendantes d'elle. Le test
+/// `demotion_is_blind_to_christmas_end` établit cette indépendance pour toute
+/// borne possible, de sorte que la période matérialisée
+/// (`period_of(doy, christmas_end_doy(..))`) et celle de l'élection ne
+/// peuvent diverger que sur ces deux valeurs.
+fn election_period(sb: &SeasonBoundaries, doy: u16) -> CorePeriod {
+    sb.period_of(doy, sb.epiphania)
 }
 
 // ─── TransferQueue ────────────────────────────────────────────────────────────
@@ -676,7 +724,7 @@ pub(crate) fn resolve_year(
             continue;
         }
 
-        let period = canonicalized.season_boundaries.period_of(doy);
+        let period = election_period(&canonicalized.season_boundaries, doy);
         let Election {
             primary,
             secondaries: secondary_feasts,
@@ -769,7 +817,7 @@ pub(crate) fn resolve_year(
         (*da, fa.slug.as_str()).cmp(&(*db, fb.slug.as_str()))
     });
     for (doy_dst, depth, feast) in retrograde_inserts {
-        let period = canonicalized.season_boundaries.period_of(doy_dst);
+        let period = election_period(&canonicalized.season_boundaries, doy_dst);
         let dropped = apply_retrograde_insert(
             &mut resolved_days,
             &mut transfer_queue,
@@ -806,7 +854,7 @@ pub(crate) fn resolve_year(
                 continue;
             }
 
-            let period = canonicalized.season_boundaries.period_of(doy_dst);
+            let period = election_period(&canonicalized.season_boundaries, doy_dst);
             let mut all = vec![feast.clone()];
             if let Some(existing) = resolved_days.remove(&doy_dst) {
                 all.push(existing.primary);
@@ -1941,6 +1989,7 @@ mod tests {
             }
         }
 
+        mod christmas_end;
         mod p2;
 
         // ── YAML réels (tests/fixtures/lot3d_rite) ────────────────────────────

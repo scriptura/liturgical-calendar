@@ -166,7 +166,11 @@ pub fn resolve_epiphania(year: u16) -> u16 {
 /// le plus proche du 6 janvier dans la tradition romaine revisitée
 /// (France, Italie, Allemagne, Autriche, Suisse…).
 ///
-/// `in_baptismate_domini` pour ces propres utilise `anchor: epiphania_dominica, offset: 7`.
+/// Une célébration mobile ancrée sur `epiphania_dominica` avec `offset: 7`
+/// (ex. un Baptême au dimanche suivant) est un cas pris en charge par la
+/// résolution des ancres ; le corpus actuel ne l'utilise pas (`galliae` ne
+/// surcharge pas `in_baptismate_domini`). La fin du Temps de Noël ne dépend
+/// pas de cette ancre : elle suit la date effective du Baptême résolu.
 pub fn resolve_epiphania_dominica(year: u16) -> u16 {
     // Jan 2 = DOY 1. On cherche le premier dimanche dans DOY [1, 7].
     let wd = weekday_of_doy(year, 1); // jour de la semaine du 2 janvier
@@ -284,7 +288,14 @@ impl SeasonBoundaries {
         }
     }
 
-    pub fn period_of(&self, doy: u16) -> LiturgicalPeriod {
+    /// Période du jour.
+    ///
+    /// `christmas_end` : pseudo-DOY du dernier jour du Temps de Noël en
+    /// janvier, soit la date effective du Baptême du Seigneur dans le
+    /// calendrier résolu de la cible. Pour un propre sans déplacement, elle
+    /// coïncide avec `self.epiphania`. Les autres bornes sont communes à
+    /// toutes les cibles.
+    pub fn period_of(&self, doy: u16, christmas_end: u16) -> LiturgicalPeriod {
         // Nativitas Domini : pseudo-DOY fixe = MONTH_STARTS[11] + 24 = 335 + 24 = 359.
         // Indépendant de la bissextilité — Dec 25 est toujours DOY 359.
         const NAT_DOMINI: u16 = 359;
@@ -320,9 +331,9 @@ impl SeasonBoundaries {
 
         // Tempus Nativitatis (deux segments, pas de condition intermédiaire) :
         //   Segment I  — Nativitas Domini (25 déc, DOY 359) → fin d'année civile.
-        //   Segment II — 1er janvier (DOY 0) → Baptisma Domini (self.epiphania, inclus).
-        // Dominica II per annum = self.epiphania + 7 → TempusOrdinarium (exclus).
-        if doy >= NAT_DOMINI || doy <= self.epiphania {
+        //   Segment II — 1er janvier (DOY 0) → Baptisma Domini (`christmas_end`, inclus).
+        // Le jour suivant le Baptême → TempusOrdinarium.
+        if doy >= NAT_DOMINI || doy <= christmas_end {
             return LiturgicalPeriod::TempusNativitatis;
         }
 
@@ -823,22 +834,22 @@ mod tests {
         for year in 1969u16..=2399 {
             let sb = SeasonBoundaries::compute(year);
             assert_eq!(
-                sb.period_of(sb.palm_sunday),
+                sb.period_of(sb.palm_sunday, sb.epiphania),
                 LiturgicalPeriod::DiesSancti,
                 "{year}"
             );
             assert_eq!(
-                sb.period_of(sb.palm_sunday - 1),
+                sb.period_of(sb.palm_sunday - 1, sb.epiphania),
                 LiturgicalPeriod::TempusQuadragesimae,
                 "{year}"
             );
             assert_eq!(
-                sb.period_of(sb.easter - 3),
+                sb.period_of(sb.easter - 3, sb.epiphania),
                 LiturgicalPeriod::TriduumPaschale,
                 "{year}"
             );
             assert_eq!(
-                sb.period_of(sb.easter),
+                sb.period_of(sb.easter, sb.epiphania),
                 LiturgicalPeriod::TempusPaschale,
                 "{year}"
             );
@@ -853,7 +864,7 @@ mod tests {
         for year in 1969u16..=2399 {
             let sb = SeasonBoundaries::compute(year);
             assert_eq!(
-                sb.period_of(359),
+                sb.period_of(359, sb.epiphania),
                 LiturgicalPeriod::TempusNativitatis,
                 "year {}: DOY 359 (25 déc) doit être TempusNativitatis",
                 year
@@ -869,7 +880,7 @@ mod tests {
             let sb = SeasonBoundaries::compute(year);
             let dominica_ii = sb.epiphania + 7;
             assert_eq!(
-                sb.period_of(dominica_ii),
+                sb.period_of(dominica_ii, sb.epiphania),
                 LiturgicalPeriod::TempusOrdinarium,
                 "year {}: Dominica II per annum (DOY {}) doit être TempusOrdinarium",
                 year,
@@ -883,7 +894,7 @@ mod tests {
         for year in 1969u16..=2399 {
             let sb = SeasonBoundaries::compute(year);
             assert_eq!(
-                sb.period_of(sb.ash_wednesday),
+                sb.period_of(sb.ash_wednesday, sb.epiphania),
                 LiturgicalPeriod::TempusQuadragesimae,
                 "year {}: ash_wednesday DOY {} doit être TempusQuadragesimae",
                 year,
@@ -898,7 +909,7 @@ mod tests {
         for year in 1969u16..=2399 {
             let sb = SeasonBoundaries::compute(year);
             assert_eq!(
-                sb.period_of(sb.epiphania),
+                sb.period_of(sb.epiphania, sb.epiphania),
                 LiturgicalPeriod::TempusNativitatis,
                 "year {}: epiphania DOY {} doit être TempusNativitatis",
                 year,

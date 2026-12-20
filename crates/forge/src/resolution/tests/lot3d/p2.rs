@@ -284,7 +284,7 @@ fn materialization_refuses_content_in_the_common_year_slot_59() {
     };
     let fr = build_feast_registry(&[(&empty, &sb)]).unwrap();
     assert!(matches!(
-        generate_year(&tampered, &mut PoolBuilder::new(), &sb, &fr),
+        generate_year(&tampered, &mut PoolBuilder::new(), &sb, sb.epiphania, &fr),
         Err(ForgeError::LeapSlotOccupied { year: COMMON, slug }) if slug == "a"
     ));
 }
@@ -299,7 +299,7 @@ fn common_year_slot_59_materializes_as_all_zero() {
     let cal = resolve_in(COMMON, &reg).unwrap();
     let sb = SeasonBoundaries::compute(COMMON);
     let fr = build_feast_registry(&[(&cal, &sb)]).unwrap();
-    let entries = generate_year(&cal, &mut PoolBuilder::new(), &sb, &fr).unwrap();
+    let entries = generate_year(&cal, &mut PoolBuilder::new(), &sb, sb.epiphania, &fr).unwrap();
 
     let raw = |e: &TimelineEntry| format!("{e:?}");
     assert_eq!(raw(&entries[59]), raw(&TimelineEntry::zeroed()));

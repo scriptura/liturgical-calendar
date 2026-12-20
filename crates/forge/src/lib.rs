@@ -134,11 +134,14 @@ fn compile_core(
         resolution::ResolvedCalendar,
         canonicalization::SeasonBoundaries,
     )> = Vec::with_capacity(431);
+    // Fin du Temps de Noël de chaque année, dérivée du Baptême résolu.
+    let mut christmas_ends: Vec<u16> = Vec::with_capacity(431);
 
     for year in 1969u16..=2399 {
         let canon = canonicalize_year(year, &registry)?;
         let sb = canon.season_boundaries.clone();
         let resolved = resolve_year(canon, &registry, feast_ids)?;
+        christmas_ends.push(resolution::christmas_end_doy(&resolved)?);
         all_resolved.push((resolved, sb));
     }
 
@@ -156,8 +159,8 @@ fn compile_core(
     let mut pool = PoolBuilder::new();
     let mut all_entries: Vec<[TimelineEntry; 366]> = Vec::with_capacity(431);
 
-    for (resolved, sb) in &all_resolved {
-        let entries = generate_year(resolved, &mut pool, sb, &feast_registry)?;
+    for ((resolved, sb), &christmas_end) in all_resolved.iter().zip(&christmas_ends) {
+        let entries = generate_year(resolved, &mut pool, sb, christmas_end, &feast_registry)?;
         all_entries.push(entries);
     }
 
