@@ -77,6 +77,5 @@ La numérotation identifie une décision ; elle n'est ni continue ni réutilisé
 | [ADR](adr/) | décisions d'architecture en vigueur |
 | [Contrat YAML](../contracts/liturgical-scheme.md) | syntaxe, validation et sémantique du corpus |
 | READMEs des crates, [guide](../guides/getting-started.md) | usage |
-| [`docs/specifications`](../specifications/), [`docs/notes`](../notes/) | conception et notes de travail ; peuvent décrire des états antérieurs et ne font pas foi sur l'architecture actuelle |
 
 Le code et les tests décrivent le comportement implémenté ; les ADR exposent les invariants adoptés. Toute divergence appelle un arbitrage explicite.

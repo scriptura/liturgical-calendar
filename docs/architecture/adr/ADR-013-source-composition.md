@@ -64,6 +64,24 @@ La **spécificité** d'une tranche effective d'une célébration est déterminé
 
 Composition, fusion et préséance sont trois notions distinctes : l'ordre de la chaîne décide qui surcharge un champ ; il ne remplace pas la préséance entre deux célébrations ([ADR-012](ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md)).
 
+## Fondement canonique
+
+Le modèle de composition s'appuie sur les textes suivants :
+
+- **Instruction *Calendaria particularia* du 24 juin 1970, nn. 13 à 16** : un calendrier particulier résulte de l'insertion de célébrations propres dans le calendrier général (n. 13). Le calendrier diocésain est préparé à partir du calendrier général en y insérant d'abord les célébrations propres de la nation, de la région ou d'un territoire plus étendu, puis celles du diocèse (n. 15 b). Le calendrier d'une famille religieuse est préparé à partir du calendrier général et des célébrations propres de cette famille (n. 16 a-c).
+- ***Normae universales de anno liturgico et de calendario*, n. 52 c** : le calendrier d'une église particulière reprend les célébrations propres du diocèse ou de la famille religieuse dont elle relève, puis ajoute les siennes.
+- **Canon 368** : les Églises particulières sont d'abord les diocèses ; leur sont assimilés, sauf indication contraire, les prélatures et abbayes territoriales, les vicariats et préfectures apostoliques et les administrations apostoliques érigées de façon stable.
+- **Décret du 22 octobre 2021 (canon 838)** : disposent d'un calendrier particulier les diocèses, les instituts de vie consacrée, les sociétés de vie apostolique et les autres ayants droit (*alii ius peculiare habentes*) ; le calendrier diocésain tient compte des calendriers nationaux et régionaux.
+
+Principes retenus :
+
+- Un calendrier diocésain intègre les propres nationaux, régionaux ou plus étendus avant les propres diocésains.
+- Le calendrier d'une famille religieuse est une composition distincte : il ne reçoit pas automatiquement le calendrier diocésain des lieux où résident ses membres.
+- Une inclusion exprime la contribution complète du propre amont visé, non une sélection de ses célébrations.
+- La catégorie `dioecesana/` n'est pas limitée aux diocèses au sens étroit ; `alia/` reçoit les propres qui ne relèvent d'aucune des autres catégories. Ces dossiers classent des sources ; ils ne reproduisent pas le droit canonique.
+
+Ces textes fondent le principe de composition. Les contraintes de modélisation — un seul `include` par période, chaîne transitive, granularité annuelle — sont des choix du projet, non des prescriptions canoniques.
+
 ## Registre effectif
 
 Résultat entièrement résolu de la fusion pour une cible et son horizon temporel. Chaque période active possède temporalité, `precedence`, `nature`, `color` ; chaque célébration possède une `class`. Les références de transfert et les combinaisons de champs y sont vérifiées à nouveau. C'est la seule entrée de la résolution.

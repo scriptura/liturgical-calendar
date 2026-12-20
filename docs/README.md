@@ -45,7 +45,7 @@ corpus YAML ──► Forge (compilation AOT) ──► .kald + .lits ──► 
 | [`crates/liturgical-calendar`](/crates/liturgical-calendar) — `liturgical-calendar` | Façade Rust : réexporte la surface du Core pour les intégrateurs. |
 | [`bindings/wasm`](/bindings/wasm), [`bindings/flutter`](/bindings/flutter) | Ponts WebAssembly et Flutter/Dart au-dessus du Core. |
 | [`corpus/`](/corpus) | Source de vérité liturgique (YAML), par rite. |
-| [`docs/`](/) | Contrats, ADR, spécifications, notes. |
+| [`docs/`](/) | Contrats, ADR, guides. |
 
 ## Le corpus
 
@@ -162,7 +162,6 @@ Pour lire le `.kald` seul : `kal_validate_header(kald_data, kald_len, NULL)`. `k
 - [`docs/guides/getting-started.md`](/docs/guides/getting-started.md) — prise en main de la ligne de commande.
 - [`docs/contracts/liturgical-scheme.md`](/docs/contracts/liturgical-scheme.md) — contrat de données YAML de la Forge (composition, célébrations, i18n).
 - [`docs/architecture`](/docs/architecture/README.md) — index architectural et décisions en vigueur (ADR).
-- [`docs/specifications`](/docs/specifications) — spécifications et notes de conception.
 
 Pour la syntaxe exacte de la ligne de commande, `kal-forge --help` et `kal-read --help` font foi.
 

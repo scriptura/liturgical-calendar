@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-18 04:04:07
+**Généré le:** 2026-12-20 02:20:16
 
 ## Racine du Workspace
 
@@ -130,12 +130,6 @@
 │   └── tree.md
 ├── guides
 │   └── getting-started.md
-├── notes
-│   ├── i18n-yaml.md
-│   ├── lits-layout-mutation.md
-│   ├── note-arch-001-corpus-temporal-scope.md
-│   ├── note-ops-001-feast-registry-lock-rename-risk.md
-│   └── pivot-v1-v2.md
 ├── post-mortem
 │   ├── country-ranking-dead-end-fix.md
 │   └── declarative-yaml-migration.md
@@ -181,16 +175,13 @@
 │   │   └── notitiae-597-NS-005-2020.pdf
 │   ├── hollidays-were-modified-after-1969.md
 │   └── table-of-precedence-of-liturgical-days.md
-├── specifications
-│   ├── architecture-document-liturgical-compilation-pipeline-(AOT).md
-│   ├── domain-model-arbitrations-v0.7.md
-│   ├── forge-roadmap-v0.1.md
-│   ├── segments-separation-kald.md
-│   ├── specification.md
-│   ├── wrapper-flutter-specification.md
-│   └── wrapper-wasm-secification.md
+├── workflows
+│   └── llm-assisted-corpus-authoring
+│       ├── 01-source-extraction.md
+│       ├── 02-liturgical-analysis.md
+│       └── 03-corpus-reconciliation.md
 └── README.md
 
-13 directories, 70 files
+13 directories, 61 files
 ```
 
