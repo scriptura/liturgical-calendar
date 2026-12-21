@@ -28,7 +28,7 @@ const APP_ROOT = new URL(".", import.meta.url).pathname;
 
 const WASM_URL = `${APP_ROOT}liturgical_calendar_wasm.wasm`;
 
-const ARTIFACTS_ROOT = `${APP_ROOT}../artifacts/`;
+const ARTIFACTS_ROOT = `${APP_ROOT}artifacts/`;
 
 // ── Catalogues statiques des datasets ────────────────────────────────────────
 

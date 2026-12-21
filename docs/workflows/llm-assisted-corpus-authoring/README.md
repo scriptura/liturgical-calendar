@@ -4,7 +4,7 @@
 
 Ce workflow aide un rédacteur à transformer un document de calendrier propre en contributions YAML pour le corpus.
 
-Il est volontairement simple et tolérant aux imperfections : le LLM prépare une première extraction, propose une analyse, rapproche les identités et génère des fichiers candidats. Le rédacteur relit, corrige les points utiles et valide avec Forge.
+Il est volontairement simple et tolérant aux imperfections : le LLM prépare une première extraction, propose une analyse, rapproche les identités et génère des fichiers candidats. Le rédacteur relit, corrige les points utiles et valide avec la Forge.
 
 **Le pipeline n'est pas un système de validation liturgique automatique.** Il n'a pas besoin de résoudre chaque ambiguïté pour être utile. Une correction manuelle ponctuelle est normale.
 
