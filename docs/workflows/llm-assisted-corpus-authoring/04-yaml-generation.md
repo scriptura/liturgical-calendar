@@ -11,6 +11,7 @@ Le résultat recherché est simple : créer uniquement les fichiers nécessaires
 - le relevé de phase 1 ;
 - l'analyse de phase 2 ;
 - le rapprochement final de phase 3 ;
+- le fichier `corpus/romanus/feast_registry.lock`, comme référence en lecture seule pour confirmer les slugs actifs ou tombstonés ;
 - le contrat `docs/contracts/liturgical-scheme.md` ;
 - ADR-007 sur la neutralité du slug ;
 - le contenu des YAML/i18n existants pour les slugs réutilisés ;
@@ -68,7 +69,9 @@ Pour chaque YAML de célébration :
 - le slug est porté par le nom de fichier, pas par une clé YAML ;
 - `class` est une propriété de l'identité, pas une propriété locale librement modifiable.
 
-Pour un slug existant, reprends exactement la `category` existante. Ne modifie jamais sa `class` ; si elle est héritée d'une autre source, ne la redéclare pas inutilement.
+Pour un slug existant, reprends exactement la `category` existante. Ne modifie jamais sa `class` ; si elle est héritée d'une autre source, ne la redéclare pas inutilement. Le registre `feast_registry.lock` confirme seulement le slug et son FeastID : il ne contient pas les champs `category` ou `class`. Lis les YAML réels pour reprendre ces valeurs ; ne tente jamais de les déduire du nombre FeastID.
+
+Si le slug est présent dans `[[tombstones]]`, vérifie dans la décision de phase 3 qu'il s'agit bien de la même identité réintroduite. Réutilise alors exactement le slug tombstoné ; Forge est responsable de retrouver l'identifiant réservé. Ne génère ni FeastID ni modification du registre.
 
 Pour un nouveau slug, n'invente pas `category`. Ne reprends pas automatiquement une valeur uniforme observée ailleurs et ne déduis pas la valeur du type de célébration, de sa classe ou de sa provenance. Si le mainteneur ne l'a pas fournie, ne produis pas un fichier présenté comme prêt à copier : place l'entrée dans la liste « à compléter » et indique la décision attendue.
 
@@ -126,7 +129,7 @@ Si la période d'effet du dictionnaire est inconnue, applique le défaut contrac
 
 - Respecte ADR-007 pour chaque nouveau slug.
 - Pour un slug existant, conserve exactement le nom de fichier existant.
-- Ne génère aucun FeastID, `variant_id`, `feast_registry.lock` ou `variant_registry.lock`.
+- Ne génère aucun FeastID, `variant_id`, `feast_registry.lock` ou `variant_registry.lock`. Le `feast_registry.lock` fourni est une référence en lecture seule ; ne le modifie jamais et ne recopie jamais ses valeurs numériques dans les YAML.
 - Ne génère ni ne modifie `composition.yaml`. Pour une source `conferentiarum/`, son absence est normale : la source est rattachée au calendrier général par défaut.
 - Ne réécris pas les fichiers sans changement.
 - Ne déplace pas un fichier existant uniquement pour harmoniser son répertoire avec une date différente.

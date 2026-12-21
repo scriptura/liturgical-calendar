@@ -1,0 +1,11 @@
+version: 1
+category: 2
+class: sanctus
+history:
+  - from: 1969
+    date:
+      month: 7
+      day: 10
+    precedence: 12 # Dans l'archidiocèse d'Alger : mémoire obligatoire (précédence 11).
+    nature: memoria
+    color: rubeus

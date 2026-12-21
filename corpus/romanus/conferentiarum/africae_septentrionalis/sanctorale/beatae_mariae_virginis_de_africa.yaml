@@ -1,0 +1,12 @@
+# Célébration applicable dans tous les diocèses d'Afrique du Nord, excepté le diocèse de Tanger.
+version: 1
+category: 2
+class: virgo
+history:
+  - from: 1969
+    date:
+      month: 4
+      day: 30
+    precedence: 4
+    nature: sollemnitas
+    color: albus

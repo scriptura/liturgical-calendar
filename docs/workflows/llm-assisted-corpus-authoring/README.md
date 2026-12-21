@@ -18,7 +18,7 @@ Appliquez les prompts dans cet ordre :
 |---:|---|---|---|
 | 1 | [`01-source-extraction.md`](01-source-extraction.md) | Document source | Relevé exhaustif des célébrations, avec provenance |
 | 2 | [`02-liturgical-analysis.md`](02-liturgical-analysis.md) | Résultat 1 | Analyse et propositions liturgiques |
-| 3 | [`03-corpus-reconciliation.md`](03-corpus-reconciliation.md) | Résultats 1 et 2 + inventaires + contenus YAML ciblés | Identités existantes, nouveaux slugs candidats et différences |
+| 3 | [`03-corpus-reconciliation.md`](03-corpus-reconciliation.md) | Résultats 1 et 2 + `feast_registry.lock` + contenus YAML ciblés | Identités existantes, nouveaux slugs candidats et différences |
 | 4 | [`04-yaml-generation.md`](04-yaml-generation.md) | Résultats 1 à 3 + fichiers existants utiles + décisions humaines | Fichiers YAML candidats |
 
 Chaque étape utilise le résultat précédent. Ne commencez pas par le prompt 4.
@@ -58,8 +58,6 @@ Le répertoire contiendra les fichiers suivants :
 ├── source.pdf                  # ou autre document source, si vous le copiez ici
 ├── 01-extraction.md
 ├── 02-analysis.md
-├── feast-inventory.txt
-├── i18n-inventory.txt
 ├── existing-data.txt
 ├── 03-reconciliation.md
 ├── 04-yaml-generation.md
@@ -107,44 +105,28 @@ La date d'effet peut rester `INCONNU` dans cette analyse. La génération YAML a
 
 ## 3. Rapprocher les entrées avec le corpus
 
-### 3.1 Produire les inventaires
+### 3.1 Fournir le registre des identités
 
-Les commandes suivantes produisent des **listes de chemins**, pas le contenu du corpus. Elles permettent au LLM de repérer les fichiers susceptibles de correspondre aux célébrations.
+Le dépôt contient déjà le registre global des identités du rite :
 
-Copiez et exécutez le premier bloc :
-
-```bash
-find corpus/romanus \
-    -type f \
-    \( -path '*/temporale/*' -o -path '*/sanctorale/*' \) \
-    \( -name '*.yaml' -o -name '*.yml' \) \
-    -printf '%P\n' |
-    sort > ~/Téléchargements/liturgical-calendar-work/mon-propre/feast-inventory.txt
+```text
+corpus/romanus/feast_registry.lock
 ```
 
-Attendez le retour de l'invite du terminal. Copiez ensuite le second bloc, séparément :
+Ce fichier recense les slugs et leurs FeastID. Il remplace les deux inventaires complets qu'il aurait fallu produire avec `find` : **ne tapez aucune commande pour construire `feast-inventory.txt` ou `i18n-inventory.txt`**.
 
-```bash
-find corpus/romanus \
-    -type f \
-    -path '*/i18n/*/*.yaml' \
-    -printf '%P\n' |
-    sort > ~/Téléchargements/liturgical-calendar-work/mon-propre/i18n-inventory.txt
-```
+Joignez directement `corpus/romanus/feast_registry.lock` au LLM avec les résultats des phases 1 et 2. Le fichier est déjà dans le dépôt ; il n'est pas nécessaire de le copier dans le répertoire de travail.
 
-Vérifiez que les deux fichiers ont été créés et qu'ils contiennent des lignes :
+Deux parties doivent être distinguées :
 
-```bash
-wc -l ~/Téléchargements/liturgical-calendar-work/mon-propre/feast-inventory.txt ~/Téléchargements/liturgical-calendar-work/mon-propre/i18n-inventory.txt
-```
+- `[entries]` contient les slugs enregistrés actuellement et leur FeastID numérique ;
+- `[[tombstones]]` contient des slugs retirés, dont les FeastID restent réservés.
 
-Pour afficher un aperçu de l'inventaire des célébrations :
+Un slug tombstoné n'est pas une identité actuellement définie dans le corpus. Il peut néanmoins être réutilisé si la célébration à introduire est bien la même identité : la Forge retrouvera alors l'identifiant réservé. Ne réutilisez jamais un tombstone pour une célébration différente.
 
-```bash
-sed -n '1,30p' ~/Téléchargements/liturgical-calendar-work/mon-propre/feast-inventory.txt
-```
+**Limite importante :** `feast_registry.lock` permet de vérifier si un slug est déjà enregistré ou réservé, mais ne donne pas le chemin de ses YAML, leur contenu, ni les champs `category` et `class`. Pour confirmer un rapprochement et comparer les données, il faut lire les fichiers réels. Le FeastID numérique ne permet pas de déduire `category`.
 
-Joignez ensuite ces deux inventaires au LLM. Ne lui présentez pas ces listes comme le contenu des fichiers : elles ne contiennent que des chemins.
+Vérifiez simplement que vous joignez le fichier du même checkout que celui dans lequel vous réaliserez ensuite la contribution. Ne modifiez pas ce fichier à la main.
 
 **Important pour les sources de conférence :** l'absence de `composition.yaml` dans `conferentiarum/<slug>/` est normale. Les propres de conférence sont rattachés au calendrier général par défaut. Ne créez pas de `composition.yaml` et ne demandez pas au LLM de résoudre un fichier prétendument manquant.
 
@@ -154,22 +136,33 @@ Joignez au LLM :
 
 - `01-extraction.md` ;
 - `02-analysis.md` ;
-- `feast-inventory.txt` ;
-- `i18n-inventory.txt` ;
+- `corpus/romanus/feast_registry.lock` ;
 - [`03-corpus-reconciliation.md`](03-corpus-reconciliation.md) ;
 - `docs/contracts/liturgical-scheme.md` et ADR-007 du dépôt, si disponibles.
 
 Demandez-lui d'appliquer le prompt 03.
 
-Le rapport doit distinguer les correspondances exactes, probables, ambiguës et absentes. Une correspondance fondée uniquement sur un nom de fichier reste provisoire. Le LLM doit également indiquer les fichiers dont le contenu est nécessaire pour conclure.
+Le rapport doit distinguer les correspondances dans `[entries]`, les correspondances dans `[[tombstones]]`, les correspondances ambiguës et les identités absentes du registre. Une correspondance fondée uniquement sur le slug reste provisoire. Le LLM doit également indiquer les fichiers dont le contenu est nécessaire pour conclure.
 
-**Un fichier existant peut être un placeholder.** Sa présence dans l'inventaire ne prouve ni que son historique est complet, ni que sa temporalité ou ses champs liturgiques sont valides. Il faut lire le contenu avant de le prendre comme référence ou de conclure qu'aucune contribution n'est nécessaire.
+**Un fichier existant peut être un placeholder.** La présence d'un slug dans `[entries]` ne prouve ni que son fichier YAML est complet, ni que sa temporalité ou ses champs liturgiques sont valides. Il faut lire le contenu avant de le prendre comme référence ou de conclure qu'aucune contribution n'est nécessaire.
 
 ### 3.3 Fournir le contenu des fichiers existants
 
 Cette étape évite d'envoyer tout le corpus au LLM : fournissez uniquement les fichiers cités comme nécessaires dans le rapport de rapprochement.
 
-Pour un petit nombre de fichiers, la méthode la plus simple consiste à copier leurs chemins depuis le rapport de phase 3 et à les insérer dans le bloc suivant. Remplacez les deux chemins d'exemple par les chemins réels. Ajoutez une paire `printf` / `cat` pour chaque fichier à transmettre :
+Pour retrouver un fichier à partir de son slug, copiez cette commande dans le terminal. Remplacez `SLUG_A_RECHERCHER` par le slug exact indiqué dans le rapport de phase 3 :
+
+```bash
+find corpus/romanus \
+    -type f \
+    \( -path '*/temporale/*' -o -path '*/sanctorale/*' -o -path '*/i18n/*' \) \
+    \( -name 'SLUG_A_RECHERCHER.yaml' -o -name 'SLUG_A_RECHERCHER.yml' \) \
+    -print
+```
+
+Cette recherche ne construit pas un nouvel inventaire : elle retrouve uniquement les fichiers portant ce slug, dans toutes les sources et locales. Répétez-la pour chaque slug à vérifier. Vous pouvez aussi ouvrir directement ces fichiers depuis votre explorateur de fichiers ou votre éditeur, sans utiliser le terminal.
+
+Une fois les chemins exacts connus, fournissez leur contenu au LLM. Pour un petit nombre de fichiers, la méthode la plus simple consiste à copier leurs chemins depuis le rapport de phase 3 et à les insérer dans le bloc suivant. Remplacez les deux chemins d'exemple par les chemins réels. Ajoutez une paire `printf` / `cat` pour chaque fichier à transmettre :
 
 ```bash
 {
@@ -181,7 +174,7 @@ Pour un petit nombre de fichiers, la méthode la plus simple consiste à copier 
 } > ~/Téléchargements/liturgical-calendar-work/mon-propre/existing-data.txt
 ```
 
-Les chemins des exemples ne sont pas des fichiers à rechercher : remplacez-les par les chemins exacts relevés dans l'inventaire et confirmés par le rapport. Vous pouvez inclure des YAML de célébration et des dictionnaires i18n. Les en-têtes `===== ... =====` permettent de retrouver le chemin de chaque contenu.
+Les chemins des exemples ne sont pas des fichiers à rechercher : remplacez-les par les chemins exacts obtenus avec la recherche ciblée ci-dessus ou repérés dans votre éditeur. Vous pouvez inclure des YAML de célébration et des dictionnaires i18n. Les en-têtes `===== ... =====` permettent de retrouver le chemin de chaque contenu.
 
 Vérifiez le fichier produit :
 
@@ -189,7 +182,7 @@ Vérifiez le fichier produit :
 sed -n '1,240p' ~/Téléchargements/liturgical-calendar-work/mon-propre/existing-data.txt
 ```
 
-Joignez `existing-data.txt` au LLM et demandez-lui de compléter le rapprochement avec le même prompt 03. Enregistrez le résultat final sous `03-reconciliation.md`.
+Joignez `existing-data.txt` au LLM et demandez-lui de compléter le rapprochement avec le même prompt 03. Le registre reste la référence pour distinguer les slugs actifs des tombstones ; les YAML apportent les informations sémantiques et liturgiques absentes du registre. Enregistrez le résultat final sous `03-reconciliation.md`.
 
 Il n'est pas nécessaire d'auditer toute la chaîne de composition ou toutes les périodes du rite. Pour une source de conférence, l'absence de `composition.yaml` est attendue. Pour une autre source, joignez un fichier de composition uniquement s'il existe et si son contenu est réellement utile à la décision.
 
@@ -210,6 +203,7 @@ Joignez au LLM :
 - `02-analysis.md` ;
 - `03-reconciliation.md` ;
 - `existing-data.txt` s'il existe ;
+- `corpus/romanus/feast_registry.lock` pour vérifier une dernière fois les slugs actifs ou tombstonés ;
 - `docs/contracts/liturgical-scheme.md` ;
 - ADR-007 ;
 - les décisions humaines prises.
@@ -253,9 +247,9 @@ corpus/romanus/<source>/i18n/fr_FR/<slug>.yaml
 
 Respectez l'organisation réellement utilisée par la source. Certaines sources rangent le `sanctorale` par mois ; d'autres propres utilisent un répertoire `sanctorale/` plat. Ne déplacez pas un fichier uniquement pour harmoniser son chemin avec le mois.
 
-Pour une source de conférence, conservez le cas général dans le fichier de conférence. Si une exception territoriale est réservée à un futur propre diocésain, ajoutez un commentaire YAML bref qui documente cette exception et son traitement futur. Ce commentaire est documentaire : il n'est pas interprété par Forge et ne retire pas la célébration du calendrier d'un territoire.
+Pour une source de conférence, conservez le cas général dans le fichier de conférence. Si une exception territoriale est réservée à un futur propre diocésain, ajoutez un commentaire YAML bref qui documente cette exception et son traitement futur. Ce commentaire est documentaire : il n'est pas interprété par la Forge et ne retire pas la célébration du calendrier d'un territoire.
 
-Ne modifiez pas manuellement `feast_registry.lock` ou `variant_registry.lock`. Ne créez pas de `composition.yaml` pour une source de conférence. Les identifiants sont gérés par Forge.
+Ne modifiez pas manuellement `feast_registry.lock` ou `variant_registry.lock`. Le premier sert de référence en lecture seule pour le rapprochement des slugs ; la Forge gère les FeastID lors de la validation. Ne créez pas de `composition.yaml` pour une source de conférence. Les identifiants sont gérés par la Forge.
 
 Avant la compilation, exécutez séparément :
 
@@ -288,7 +282,7 @@ cargo run -p liturgical-calendar-forge --bin kal-forge -- \
 
 Si plusieurs cibles doivent être compilées ensemble, l'option `-t` peut être répétée avec chaque identifiant exact.
 
-Si la compilation échoue, lisez le premier message d'erreur, corrigez la donnée concernée puis relancez la commande. Une erreur sur un ancien placeholder ou sur une autre célébration ne prouve pas automatiquement que le nouveau fichier est fautif ; vérifiez le chemin et le fichier indiqués par Forge.
+Si la compilation échoue, lisez le premier message d'erreur, corrigez la donnée concernée puis relancez la commande. Une erreur sur un ancien placeholder ou sur une autre célébration ne prouve pas automatiquement que le nouveau fichier est fautif ; vérifiez le chemin et le fichier indiqués par la Forge.
 
 Examinez ensuite les modifications :
 
@@ -298,12 +292,13 @@ git diff --stat
 git diff -- corpus/romanus
 ```
 
-La réussite de Forge valide la cohérence structurelle et les contraintes couvertes par la compilation. Elle ne remplace pas la relecture liturgique et linguistique.
+La réussite de la Forge valide la cohérence structurelle et les contraintes couvertes par la compilation. Elle ne remplace pas la relecture liturgique et linguistique.
 
 ### Deux erreurs de terminal fréquentes
 
-- `Permission non accordée` avec un chemin tel que `/feast-inventory.txt` signifie généralement que le chemin de sortie a été développé comme un chemin absolu à la racine. Cela arrive notamment lorsqu'une variable de répertoire n'a pas été définie. Les commandes de ce guide utilisent des chemins directs pour éviter ce problème.
-- Une erreur de `sort` mentionnant des arguments inattendus indique souvent que deux commandes ont été collées bout à bout. Copiez un bloc de commande à la fois et attendez le retour de l'invite du terminal avant de passer au bloc suivant.
+- Les anciens inventaires globaux `feast-inventory.txt` et `i18n-inventory.txt` ne sont plus nécessaires : `corpus/romanus/feast_registry.lock` fournit déjà le registre complet des slugs. N'utilisez `find` que pour retrouver les fichiers réels d'un slug précis.
+- `Permission non accordée` avec un chemin tel que `/feast-inventory.txt` signifie généralement que le chemin de sortie a été développé comme un chemin absolu à la racine. Cela arrive notamment lorsqu'une variable de répertoire vide a été utilisée. Les commandes de ce guide utilisent des chemins directs pour éviter ce problème.
+- Une erreur de commande mentionnant des arguments inattendus peut indiquer que deux commandes ont été collées bout à bout. Copiez un bloc de commande à la fois et attendez le retour de l'invite du terminal avant de passer au bloc suivant.
 
 ## 6. Gérer les imperfections sans alourdir le pipeline
 

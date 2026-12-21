@@ -14,11 +14,19 @@ Tu disposes potentiellement de :
 
 - l'extraction de phase 1 ;
 - l'analyse de phase 2 ;
-- un inventaire des chemins YAML du corpus ;
+- le fichier complet `corpus/romanus/feast_registry.lock` ;
 - le contenu de certains fichiers YAML de célébration et i18n ;
 - éventuellement un `composition.yaml`, uniquement s'il existe et si son contenu est utile à la décision.
 
+Le fichier `corpus/romanus/feast_registry.lock` est le registre global des identités du rite. Il remplace l'inventaire manuel des slugs : ne demande pas au rédacteur de construire un `feast-inventory.txt` avec `find`.
+
+Dans `[entries]`, chaque clé est un slug enregistré et sa valeur est le FeastID numérique. Dans `[[tombstones]]`, le slug correspond à une identité retirée dont le FeastID reste réservé. Distingue impérativement les deux catégories : une entrée de `entries` est enregistrée comme identité active ; un tombstone n'est pas une définition actuellement active, mais peut permettre de réintroduire la même identité avec le même slug si son identité sémantique est confirmée.
+
+Le registre ne fournit ni le chemin des YAML, ni leur contenu, ni `category` ou `class`. Il ne prouve donc pas qu'un fichier existant est complet ou exploitable. Ces champs doivent être lus dans les YAML réels. N'infère jamais `category` à partir de la valeur numérique du FeastID.
+
 **Cas des sources de conférence :** une source `conferentiarum/<slug>` est rattachée au calendrier général par défaut. L'absence de `composition.yaml` dans cette source est normale : ne la signale pas comme un fichier manquant, ne bloque pas le rapprochement et ne demande pas sa création.
+
+Si le registre complet n'est pas fourni, indique que le rapprochement global n'est pas exhaustif ; ne présente pas un slug comme nouveau avant vérification. Ne demande pas de reconstruire un inventaire complet avec `find` : demande simplement le fichier `corpus/romanus/feast_registry.lock`.
 
 Utilise uniquement les éléments fournis. N'effectue aucune recherche externe.
 
@@ -26,14 +34,17 @@ Utilise uniquement les éléments fournis. N'effectue aucune recherche externe.
 
 Pour chaque entrée `E###` :
 
-- recherche d'abord un slug existant dans toutes les sources inventoriées, pas seulement dans `generale/` ;
-- distingue une correspondance exacte, probable, plusieurs candidats ou aucune correspondance identifiée ;
+- recherche d'abord les slugs correspondants dans l'intégralité de `[entries]` et de `[[tombstones]]` du registre fourni, sans limiter la recherche à `generale/` ;
+- distingue une correspondance avec une entrée active de `[entries]`, une correspondance avec un slug réservé dans `[[tombstones]]`, plusieurs candidats ou aucune correspondance identifiée ;
+- ne propose un nouveau slug que si aucun slug actif ou tombstoné ne correspond à la même identité ;
 - ne réutilise pas un slug simplement parce que le nom ressemble : une célébration collective et une célébration individuelle sont deux identités différentes ;
 - conserve chaque célébration collective comme une seule identité ;
 - ne confonds pas deux personnes portant un nom semblable ;
-- indique le chemin du fichier trouvé lorsqu'il est disponible.
+- indique le chemin exact du fichier lorsqu'il est connu ; le registre ne donnant pas les chemins, ne fabrique pas un chemin conventionnel. Si le chemin manque, fournis le slug exact à rechercher et demande les fichiers précis nécessaires lorsque leur contenu n'a pas été fourni.
 
-Si tu ne disposes que des chemins, la correspondance est provisoire. Un nom de fichier est un indice d'identité, pas une preuve suffisante. Ne prétends pas avoir vérifié `category`, `class`, la temporalité ou le contenu liturgique sans avoir lu le YAML.
+Une correspondance dans le registre confirme qu'un slug est enregistré ou réservé, pas que sa définition actuelle est complète ou exploitable. Un rapprochement fondé uniquement sur le nom du slug reste provisoire. Ne prétends pas avoir vérifié `category`, `class`, la temporalité ou le contenu liturgique sans avoir lu le YAML.
+
+Pour un slug présent dans `[[tombstones]]`, ne le traite pas comme une définition active. Si l'entrée semble désigner exactement la même identité retirée, recommande la réutilisation de ce slug tombstoné après confirmation humaine ; ne propose pas un nouveau slug concurrent par simple précaution. Si l'identité est différente ou incertaine, conserve cette réserve et demande l'arbitrage.
 
 La présence d'un fichier ne prouve pas qu'il s'agit d'une définition complète ou exploitable : il peut s'agir d'un squelette, d'un placeholder ou d'un travail inachevé. Vérifie son contenu avant de conclure qu'il constitue une donnée de référence ou qu'aucune contribution n'est nécessaire. Si le fichier est incomplet, signale-le comme tel sans prendre ses champs provisoires pour des données validées.
 
@@ -89,9 +100,12 @@ Produis une matrice compacte, une ligne par entrée, avec :
 
 Puis fournis :
 
-1. la liste des slugs existants à réutiliser ;
-2. la liste des nouveaux slugs proposés ;
-3. les chemins des fichiers existants à fournir à la phase 4 ;
-4. un court relevé des décisions humaines indispensables (notamment `category` des nouveaux slugs, `class` ambiguë, année d'effet inconnue).
+1. la liste des slugs correspondants dans `[entries]` (identités enregistrées) ;
+2. la liste des slugs correspondants dans `[[tombstones]]` (identités retirées mais réservées), avec la recommandation de réutilisation ou l'arbitrage nécessaire ;
+3. la liste des nouveaux slugs proposés, absents des deux sections du registre ;
+4. les chemins exacts des fichiers de célébration et i18n dont le contenu doit être fourni pour conclure ;
+5. un court relevé des décisions humaines indispensables (notamment `category` des nouveaux slugs, `class` ambiguë, identité tombstonée à réintroduire, année d'effet inconnue).
+
+Dans la colonne « Statut du rapprochement », précise explicitement `entries`, `tombstone`, `ambigu` ou `absent du registre` lorsque le registre est fourni. Ne présente pas un chemin de fichier supposé comme vérifié.
 
 Reste orienté vers la préparation de la rédaction. Un rapprochement probable est acceptable s'il est clairement marqué comme tel.
