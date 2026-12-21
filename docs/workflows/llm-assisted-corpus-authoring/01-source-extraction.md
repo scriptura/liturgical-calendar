@@ -16,8 +16,8 @@ Travaille uniquement à partir du document fourni. N'effectue aucune recherche e
 
 1. Repère la structure réelle du document : titres, sections mensuelles, paragraphes, listes, tableaux, notes, légendes, renvois et pieds de page. Ne transforme pas artificiellement tout le document en tableau.
 2. Extrais chaque célébration dans l'ordre du document. Attribue un identifiant temporaire stable `E001`, `E002`, etc. Ne fusionne pas deux entrées et ne décompose jamais une célébration collective en plusieurs célébrations.
-3. Conserve l'intitulé original, les abréviations, la langue, l'orthographe et la ponctuation. Une normalisation utile peut être ajoutée dans un champ séparé, jamais à la place du texte original.
-4. Relève les dates, qualificatifs explicites (par exemple « Solennité », « Fête », « Mémorial »), mentions complémentaires, notes et indications de déplacement. Ne transforme pas ces mentions en règles techniques.
+3. Conserve l'intitulé original, les abréviations, la langue, l'orthographe, la casse et la ponctuation. Ne convertis pas le texte source en minuscules. Une normalisation utile peut être ajoutée dans un champ séparé, jamais à la place du texte original.
+4. Relève les dates, qualificatifs explicites (par exemple « Solennité », « Fête », « Mémorial »), mentions complémentaires, notes, appels de note et indications de déplacement. Transcris intégralement les notes de bas de page ou de fin de document qui définissent une règle générale ; précise leur champ d'application lorsqu'il est identifiable. Ne transforme pas ces mentions en règles techniques.
 5. Attache une mention complémentaire à une célébration seulement si le document établit clairement ce lien. Sinon, indique que le rattachement est incertain.
 6. Pour les tableaux, conserve les associations entre lignes et colonnes. Si les en-têtes ou l'association d'une cellule ne sont pas sûrs, signale-le sans interrompre l'extraction.
 7. Pour un PDF ou un document visuel, utilise la présentation visuelle des pages lorsqu'elle est disponible, particulièrement pour les tableaux. Si tu n'as accès qu'au texte extrait, indique-le.
@@ -43,6 +43,7 @@ Puis donne un relevé numéroté. Pour chaque entrée :
 - **Date structurée** : jour/mois uniquement si l'association est claire ;
 - **Qualificatifs explicites** : mots réellement présents dans la source ;
 - **Mentions complémentaires** : patronage, titulaire, transfert, note, etc. ;
+- **Notes et renvois** : marqueur exact (astérisque, chiffre, lettre), texte complet de la note et portée explicite ou incertaine ;
 - **Observation** : uniquement les réserves utiles.
 
 Termine par :

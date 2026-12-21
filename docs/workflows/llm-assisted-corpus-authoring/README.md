@@ -4,7 +4,7 @@
 
 Ce workflow aide un rédacteur à transformer un document de calendrier propre en contributions YAML pour le corpus.
 
-Il est volontairement simple et tolérant aux imperfections : le LLM prépare une première extraction, propose une analyse, rapproche les identités et génère des fichiers candidats. Le rédacteur relit, corrige les points utiles et valide avec la Forge.
+Il est volontairement simple et tolérant aux imperfections : le LLM prépare une extraction, propose une analyse, rapproche les identités et génère des fichiers candidats. Le rédacteur relit, corrige les points utiles et valide avec la Forge.
 
 **Le pipeline n'est pas un système de validation liturgique automatique.** Il n'a pas besoin de résoudre chaque ambiguïté pour être utile. Une correction manuelle ponctuelle est normale.
 
@@ -18,7 +18,7 @@ Appliquez les prompts dans cet ordre :
 |---:|---|---|---|
 | 1 | [`01-source-extraction.md`](01-source-extraction.md) | Document source | Relevé exhaustif des célébrations, avec provenance |
 | 2 | [`02-liturgical-analysis.md`](02-liturgical-analysis.md) | Résultat 1 | Analyse et propositions liturgiques |
-| 3 | [`03-corpus-reconciliation.md`](03-corpus-reconciliation.md) | Résultats 1 et 2 + inventaire du corpus | Slugs existants, nouveaux slugs candidats et différences |
+| 3 | [`03-corpus-reconciliation.md`](03-corpus-reconciliation.md) | Résultats 1 et 2 + inventaires + contenus YAML ciblés | Identités existantes, nouveaux slugs candidats et différences |
 | 4 | [`04-yaml-generation.md`](04-yaml-generation.md) | Résultats 1 à 3 + fichiers existants utiles + décisions humaines | Fichiers YAML candidats |
 
 Chaque étape utilise le résultat précédent. Ne commencez pas par le prompt 4.
@@ -27,61 +27,65 @@ Chaque étape utilise le résultat précédent. Ne commencez pas par le prompt 4
 
 Effectuez les opérations depuis la racine du dépôt `liturgical-calendar`.
 
-Vérifiez que vous êtes au bon endroit et que votre arbre de travail ne contient pas de modifications que vous pourriez confondre avec celles de cette contribution :
+Ouvrez un terminal dans le dépôt. Si votre dépôt se trouve à l'emplacement utilisé dans l'exemple ci-dessous, tapez :
 
 ```bash
+cd ~/Development/GitHub/liturgical-calendar
 pwd
 git status --short
 ```
 
-Choisissez ensuite un identifiant simple pour le propre et créez un répertoire de travail **hors du corpus**. Remplacez `mon-propre` par un nom court :
+La première commande vous place dans le dépôt ; `pwd` affiche le répertoire courant. Vérifiez qu'il se termine bien par `liturgical-calendar`. `git status --short` montre les modifications déjà présentes : ne les confondez pas avec celles de la contribution en cours.
+
+Si votre dépôt se trouve ailleurs, adaptez uniquement le chemin de la commande `cd`.
+
+### Créer un répertoire de travail
+
+Les fichiers intermédiaires doivent rester **hors de `corpus/`** et, de préférence, hors du dépôt. Nous utilisons ici un répertoire sous `Téléchargements`.
+
+Copiez cette commande :
 
 ```bash
-WORKDIR="$HOME/liturgical-calendar-work/mon-propre"
-mkdir -p "$WORKDIR"
-printf 'Répertoire de travail : %s\n' "$WORKDIR"
+mkdir -p ~/Téléchargements/liturgical-calendar-work/mon-propre
 ```
 
-Conservez dans ce répertoire les résultats intermédiaires :
+Remplacez `mon-propre` par un identifiant court, sans espace, par exemple `galliae` ou `africae_septentrionalis`. Gardez exactement le même nom dans les commandes suivantes. Le caractère `~` désigne votre dossier personnel ; vous n'avez rien à déclarer ni à exporter dans le terminal.
+
+Le répertoire contiendra les fichiers suivants :
 
 ```text
-$WORKDIR/
+~/Téléchargements/liturgical-calendar-work/mon-propre/
 ├── source.pdf                  # ou autre document source, si vous le copiez ici
 ├── 01-extraction.md
 ├── 02-analysis.md
 ├── feast-inventory.txt
 ├── i18n-inventory.txt
-├── existing-slugs.txt
 ├── existing-data.txt
 ├── 03-reconciliation.md
 ├── 04-yaml-generation.md
 └── artifacts/                  # sortie de kal-forge
 ```
 
-Les noms de fichiers sont des suggestions pratiques ; vous pouvez les adapter.
+Dans tous les blocs de commandes ci-dessous, remplacez `mon-propre` par le même identifiant choisi. Les chemins sont écrits directement : il n'est pas nécessaire de définir une variable `WORKDIR` ou `TARGET_SOURCE`.
 
 Avant de lancer les prompts, identifiez si possible :
 
 - la source cible exacte, par exemple `conferentiarum/galliae` ;
 - la langue du document source ;
-- l'année à partir de laquelle le propre ou sa révision s'applique, si elle est connue ;
-- les locales à produire, si d'autres langues que le latin et la langue source sont nécessaires.
+- l'année d'effet si elle est réellement connue ;
+- les locales à produire, notamment `la` et la langue du document source lorsqu'elle est prise en charge par le projet.
 
-Une date de publication ou de dernière mise à jour n'est pas une année d'effet.
+Une date de publication, d'édition ou de dernière mise à jour n'est pas une année d'effet.
 
 ## 1. Extraire le document source
 
-Joignez le document original au LLM, puis joignez ou copiez le contenu de [`01-source-extraction.md`](01-source-extraction.md) et demandez-lui d'appliquer ce prompt.
+Joignez au LLM le document original, puis le contenu de [`01-source-extraction.md`](01-source-extraction.md). Demandez-lui d'appliquer ce prompt.
 
 Le document peut être un PDF, une page enregistrée, un document bureautique, un tableur ou du texte. Il n'est pas nécessaire de le convertir préalablement en tableau.
 
-Enregistrez le résultat du LLM sous :
+Enregistrez le résultat du LLM dans le fichier `01-extraction.md` du répertoire de travail. Vous pouvez le créer avec votre éditeur de texte habituel ; il n'est pas nécessaire d'utiliser le terminal pour cela.
 
-```text
-$WORKDIR/01-extraction.md
-```
-
-Vérifiez principalement que le nombre d'entrées paraît cohérent et que les dates ou les lignes de tableaux n'ont pas été décalées. Ne corrigez pas encore toutes les incertitudes de fond.
+Vérifiez principalement que le nombre d'entrées paraît cohérent, que les dates ou les lignes de tableaux n'ont pas été décalées et que les notes de bas de page ont été intégralement relevées. Le texte original doit conserver sa casse et sa ponctuation. Ne corrigez pas encore toutes les incertitudes de fond.
 
 ## 2. Faire l'analyse liturgique
 
@@ -93,19 +97,21 @@ Joignez au même LLM :
 
 Demandez-lui d'appliquer le prompt 02 au relevé de phase 1.
 
-Enregistrez le résultat sous :
+Enregistrez le résultat sous `02-analysis.md` dans le répertoire de travail.
 
-```text
-$WORKDIR/02-analysis.md
-```
+Le résultat de phase 2 est volontairement compact : un tableau principal pour les données liturgiques, un second tableau seulement pour les variantes territoriales, puis quelques notes d'arbitrage. Le relevé détaillé de phase 1 reste la référence pour retrouver le texte source.
 
-À ce stade, acceptez les propositions raisonnables. Retenez surtout les champs manifestement incorrects ou les inconnues qui empêchent la génération. Une entrée sans qualificatif explicite ne devient pas automatiquement un mémorial.
+Une mention sans degré ne devient pas automatiquement un mémorial. En revanche, une note générale de la source doit être appliquée à toutes les entrées couvertes par son libellé.
+
+La date d'effet peut rester `INCONNU` dans cette analyse. La génération YAML appliquera ensuite le défaut du contrat lorsque aucune autre borne n'a été fournie.
 
 ## 3. Rapprocher les entrées avec le corpus
 
 ### 3.1 Produire les inventaires
 
-Les commandes suivantes produisent des listes de chemins, pas le contenu du corpus. Elles permettent au LLM de voir les noms de fichiers disponibles dans toutes les sources du rite :
+Les commandes suivantes produisent des **listes de chemins**, pas le contenu du corpus. Elles permettent au LLM de repérer les fichiers susceptibles de correspondre aux célébrations.
+
+Copiez et exécutez le premier bloc :
 
 ```bash
 find corpus/romanus \
@@ -113,20 +119,34 @@ find corpus/romanus \
     \( -path '*/temporale/*' -o -path '*/sanctorale/*' \) \
     \( -name '*.yaml' -o -name '*.yml' \) \
     -printf '%P\n' |
-    sort > "$WORKDIR/feast-inventory.txt"
+    sort > ~/Téléchargements/liturgical-calendar-work/mon-propre/feast-inventory.txt
+```
 
+Attendez le retour de l'invite du terminal. Copiez ensuite le second bloc, séparément :
+
+```bash
 find corpus/romanus \
     -type f \
     -path '*/i18n/*/*.yaml' \
     -printf '%P\n' |
-    sort > "$WORKDIR/i18n-inventory.txt"
+    sort > ~/Téléchargements/liturgical-calendar-work/mon-propre/i18n-inventory.txt
 ```
 
-Vérifiez rapidement les fichiers produits :
+Vérifiez que les deux fichiers ont été créés et qu'ils contiennent des lignes :
 
 ```bash
-wc -l "$WORKDIR/feast-inventory.txt" "$WORKDIR/i18n-inventory.txt"
+wc -l ~/Téléchargements/liturgical-calendar-work/mon-propre/feast-inventory.txt ~/Téléchargements/liturgical-calendar-work/mon-propre/i18n-inventory.txt
 ```
+
+Pour afficher un aperçu de l'inventaire des célébrations :
+
+```bash
+sed -n '1,30p' ~/Téléchargements/liturgical-calendar-work/mon-propre/feast-inventory.txt
+```
+
+Joignez ensuite ces deux inventaires au LLM. Ne lui présentez pas ces listes comme le contenu des fichiers : elles ne contiennent que des chemins.
+
+**Important pour les sources de conférence :** l'absence de `composition.yaml` dans `conferentiarum/<slug>/` est normale. Les propres de conférence sont rattachés au calendrier général par défaut. Ne créez pas de `composition.yaml` et ne demandez pas au LLM de résoudre un fichier prétendument manquant.
 
 ### 3.2 Premier rapprochement
 
@@ -137,46 +157,41 @@ Joignez au LLM :
 - `feast-inventory.txt` ;
 - `i18n-inventory.txt` ;
 - [`03-corpus-reconciliation.md`](03-corpus-reconciliation.md) ;
-- `docs/contracts/liturgical-scheme.md` et l'ADR-007 du dépôt, si disponibles.
+- `docs/contracts/liturgical-scheme.md` et ADR-007 du dépôt, si disponibles.
 
 Demandez-lui d'appliquer le prompt 03.
 
-Il doit fournir une liste des slugs existants à réutiliser et une liste des nouveaux slugs proposés. Les correspondances basées uniquement sur un nom de fichier restent provisoires ; c'est acceptable à ce stade.
+Le rapport doit distinguer les correspondances exactes, probables, ambiguës et absentes. Une correspondance fondée uniquement sur un nom de fichier reste provisoire. Le LLM doit également indiquer les fichiers dont le contenu est nécessaire pour conclure.
 
-### 3.3 Fournir le contenu des identités existantes
+**Un fichier existant peut être un placeholder.** Sa présence dans l'inventaire ne prouve ni que son historique est complet, ni que sa temporalité ou ses champs liturgiques sont valides. Il faut lire le contenu avant de le prendre comme référence ou de conclure qu'aucune contribution n'est nécessaire.
 
-Cette sous-étape est utile lorsqu'une ou plusieurs correspondances existantes ont été trouvées. Elle évite d'envoyer tout le corpus au LLM.
+### 3.3 Fournir le contenu des fichiers existants
 
-Créez `existing-slugs.txt` et copiez-y uniquement les slugs existants identifiés par la phase 3, un par ligne. Exemple :
+Cette étape évite d'envoyer tout le corpus au LLM : fournissez uniquement les fichiers cités comme nécessaires dans le rapport de rapprochement.
 
-```text
-sanctissimi_nominis_iesu
-pauli_miki_et_sociorum
-aloisii_gonzaga
-```
-
-Puis exécutez :
+Pour un petit nombre de fichiers, la méthode la plus simple consiste à copier leurs chemins depuis le rapport de phase 3 et à les insérer dans le bloc suivant. Remplacez les deux chemins d'exemple par les chemins réels. Ajoutez une paire `printf` / `cat` pour chaque fichier à transmettre :
 
 ```bash
-while IFS= read -r slug; do
-    [ -n "$slug" ] || continue
-    find corpus/romanus \
-        -type f \
-        \( -path '*/temporale/*' -o -path '*/sanctorale/*' -o -path '*/i18n/*' \) \
-        \( -name "$slug.yaml" -o -name "$slug.yml" \) \
-        -exec sh -c 'for f do printf "\n===== %s =====\n" "$f"; cat "$f"; done' sh {} +
-done < "$WORKDIR/existing-slugs.txt" > "$WORKDIR/existing-data.txt"
+{
+    printf '\n===== corpus/romanus/conferentiarum/galliae/sanctorale/exemple.yaml =====\n'
+    cat corpus/romanus/conferentiarum/galliae/sanctorale/exemple.yaml
+
+    printf '\n===== corpus/romanus/generale/sanctorale/05/exemple.yaml =====\n'
+    cat corpus/romanus/generale/sanctorale/05/exemple.yaml
+} > ~/Téléchargements/liturgical-calendar-work/mon-propre/existing-data.txt
 ```
 
-Le fichier rassemble les YAML de célébration et les dictionnaires i18n trouvés pour ces slugs, dans toutes les sources. Si aucun slug existant n'a été identifié, cette sous-étape peut être ignorée.
+Les chemins des exemples ne sont pas des fichiers à rechercher : remplacez-les par les chemins exacts relevés dans l'inventaire et confirmés par le rapport. Vous pouvez inclure des YAML de célébration et des dictionnaires i18n. Les en-têtes `===== ... =====` permettent de retrouver le chemin de chaque contenu.
 
-Joignez `existing-data.txt` au LLM et demandez-lui de compléter le rapprochement avec le même prompt 03. Enregistrez son résultat final sous :
+Vérifiez le fichier produit :
 
-```text
-$WORKDIR/03-reconciliation.md
+```bash
+sed -n '1,240p' ~/Téléchargements/liturgical-calendar-work/mon-propre/existing-data.txt
 ```
 
-Il n'est pas nécessaire d'auditer toutes les compositions ou toutes les périodes du rite. Si le `composition.yaml` de la source cible est disponible et que l'héritage effectif est utile à la décision, vous pouvez également le joindre.
+Joignez `existing-data.txt` au LLM et demandez-lui de compléter le rapprochement avec le même prompt 03. Enregistrez le résultat final sous `03-reconciliation.md`.
+
+Il n'est pas nécessaire d'auditer toute la chaîne de composition ou toutes les périodes du rite. Pour une source de conférence, l'absence de `composition.yaml` est attendue. Pour une autre source, joignez un fichier de composition uniquement s'il existe et si son contenu est réellement utile à la décision.
 
 ## 4. Générer les fichiers YAML candidats
 
@@ -184,10 +199,10 @@ Avant cette étape, le rédacteur ou le mainteneur doit fournir les décisions q
 
 - la source cible exacte ;
 - la `category` (0 à 3) de chaque nouvelle identité ;
-- l'année d'effet si elle est connue ;
+- une année d'effet différente de 1969, si elle est connue ;
 - les arbitrages indispensables sur la classe ou les données liturgiques lorsque les phases précédentes les ont laissés ouverts.
 
-La `category` est un compartiment technique du FeastID, pas une classification liturgique. Le LLM ne doit pas la deviner.
+La `category` est un compartiment technique du FeastID, pas une classification liturgique. Le LLM ne doit ni la deviner, ni appliquer une même valeur à toutes les nouvelles identités par commodité. Si le mainteneur ne l'a pas fournie, les fichiers concernés restent « à compléter ».
 
 Joignez au LLM :
 
@@ -201,52 +216,81 @@ Joignez au LLM :
 
 Demandez-lui d'appliquer [`04-yaml-generation.md`](04-yaml-generation.md).
 
-Enregistrez le résultat sous :
+Enregistrez le résultat sous `04-yaml-generation.md` dans le répertoire de travail. Le résultat doit distinguer les fichiers prêts à copier après relecture, les entrées à compléter et les entrées sans contribution nécessaire.
 
-```text
-$WORKDIR/04-yaml-generation.md
+### Règle de date par défaut
+
+Le contrat du corpus donne **1969 par défaut** lorsque l'historique ne comporte qu'une seule entrée et que `from` est absent. Le YAML doit donc généralement omettre `from` dans ce cas :
+
+```yaml
+history:
+  - date:
+      month: 3
+      day: 14
+    precedence: 12
+    nature: memoria
+    color: albus
 ```
 
-Le résultat est divisé entre fichiers prêts à copier après relecture, entrées à compléter et entrées sans contribution nécessaire. Ne copiez dans le corpus que les fichiers complets et relus.
+N'écrivez pas `from: 1969` pour ce cas simple. L'absence de `from` signifie déjà 1969 selon le contrat. Ce défaut est une convention technique du corpus ; il ne prétend pas prouver la date historique d'entrée en vigueur de la célébration.
 
-**Ne laissez pas le champ `from` absent pour masquer une année d'effet inconnue : avec une seule entrée d'historique, son absence signifie 1969.** Une année d'effet inconnue doit rester une décision visible.
+Si une autre année d'effet est connue, écrivez-la explicitement. Si l'historique comporte plusieurs entrées, `from` doit être explicite sur chacune d'elles, y compris la première. N'utilisez jamais l'année d'édition ou de publication du document comme année d'effet par déduction.
+
+La même règle de bornes s'applique aux dictionnaires i18n, dont l'historique reste indépendant de celui de la célébration. Ne créez pas de dictionnaire local redondant si le libellé nécessaire est déjà hérité et correct.
 
 ## 5. Appliquer et valider
 
-Créez ou modifiez les fichiers indiqués par le prompt 04, dans la source cible exacte. Les chemins attendus sont généralement :
+Créez ou modifiez uniquement les fichiers complets et relus indiqués par le prompt 04.
+
+Les chemins possibles sont notamment :
 
 ```text
+corpus/romanus/<source>/sanctorale/<slug>.yaml
 corpus/romanus/<source>/sanctorale/<mois>/<slug>.yaml
 corpus/romanus/<source>/i18n/la/<slug>.yaml
 corpus/romanus/<source>/i18n/fr_FR/<slug>.yaml
 ```
 
-Adaptez les chemins aux répertoires réellement utilisés par le corpus. Le dossier mensuel est une organisation documentaire ; la date effective est déclarée dans `history`.
+Respectez l'organisation réellement utilisée par la source. Certaines sources rangent le `sanctorale` par mois ; d'autres propres utilisent un répertoire `sanctorale/` plat. Ne déplacez pas un fichier uniquement pour harmoniser son chemin avec le mois.
 
-Ne modifiez pas manuellement `feast_registry.lock` ou `variant_registry.lock`. Ne créez pas de `composition.yaml` à partir d'une supposition. Les identifiants sont gérés par Forge.
+Pour une source de conférence, conservez le cas général dans le fichier de conférence. Si une exception territoriale est réservée à un futur propre diocésain, ajoutez un commentaire YAML bref qui documente cette exception et son traitement futur. Ce commentaire est documentaire : il n'est pas interprété par Forge et ne retire pas la célébration du calendrier d'un territoire.
 
-Avant compilation :
+Ne modifiez pas manuellement `feast_registry.lock` ou `variant_registry.lock`. Ne créez pas de `composition.yaml` pour une source de conférence. Les identifiants sont gérés par Forge.
+
+Avant la compilation, exécutez séparément :
 
 ```bash
 git diff --check
+```
+
+Puis :
+
+```bash
 git status --short
 ```
 
-Puis compilez la cible concernée. Remplacez la valeur de `TARGET_SOURCE` par l'identifiant exact de la cible :
+Créez le répertoire de sortie :
 
 ```bash
-TARGET_SOURCE='conferentiarum/galliae' # À adapter
-mkdir -p "$WORKDIR/artifacts"
+mkdir -p ~/Téléchargements/liturgical-calendar-work/mon-propre/artifacts
+```
 
+Compilez ensuite la cible concernée. Dans la commande suivante, remplacez `conferentiarum/galliae` par l'identifiant exact de votre cible. N'ajoutez pas le préfixe `corpus/romanus/` : l'option `-t` attend le chemin relatif à la racine du corpus du rite.
+
+```bash
 cargo run -p liturgical-calendar-forge --bin kal-forge -- \
     -r romanus \
-    -t "$TARGET_SOURCE" \
+    -t conferentiarum/galliae \
     -c ./corpus \
-    -o "$WORKDIR/artifacts" \
+    -o ~/Téléchargements/liturgical-calendar-work/mon-propre/artifacts \
     --emit all
 ```
 
-Si la compilation échoue, corrigez les fichiers concernés puis relancez-la. Examinez ensuite les modifications, notamment celles des fichiers `.lock` :
+Si plusieurs cibles doivent être compilées ensemble, l'option `-t` peut être répétée avec chaque identifiant exact.
+
+Si la compilation échoue, lisez le premier message d'erreur, corrigez la donnée concernée puis relancez la commande. Une erreur sur un ancien placeholder ou sur une autre célébration ne prouve pas automatiquement que le nouveau fichier est fautif ; vérifiez le chemin et le fichier indiqués par Forge.
+
+Examinez ensuite les modifications :
 
 ```bash
 git status --short
@@ -256,13 +300,19 @@ git diff -- corpus/romanus
 
 La réussite de Forge valide la cohérence structurelle et les contraintes couvertes par la compilation. Elle ne remplace pas la relecture liturgique et linguistique.
 
+### Deux erreurs de terminal fréquentes
+
+- `Permission non accordée` avec un chemin tel que `/feast-inventory.txt` signifie généralement que le chemin de sortie a été développé comme un chemin absolu à la racine. Cela arrive notamment lorsqu'une variable de répertoire n'a pas été définie. Les commandes de ce guide utilisent des chemins directs pour éviter ce problème.
+- Une erreur de `sort` mentionnant des arguments inattendus indique souvent que deux commandes ont été collées bout à bout. Copiez un bloc de commande à la fois et attendez le retour de l'invite du terminal avant de passer au bloc suivant.
+
 ## 6. Gérer les imperfections sans alourdir le pipeline
 
 Le bon usage n'est pas de recommencer toutes les phases pour chaque détail.
 
 - **Erreur isolée dans une entrée** : corrigez-la directement ou demandez au LLM de corriger uniquement l'entrée concernée.
 - **Petit doute de traduction ou de translittération** : conservez une proposition marquée à relire et faites-la vérifier par le rédacteur compétent.
-- **Correspondance probable** : réutilisez-la provisoirement si elle est convaincante, en conservant la réserve dans le compte rendu.
+- **Correspondance probable** : réutilisez-la provisoirement si elle est convaincante, mais vérifiez le contenu YAML avant de conclure qu'aucune modification n'est nécessaire.
+- **Fichier existant incomplet** : traitez-le comme un placeholder, pas comme une preuve de temporalité ou de données liturgiques validées.
 - **Erreur de structure, entrée oubliée ou décalage de dates** : revenez à la phase qui a produit le relevé concerné.
 - **Décision liturgique inconnue** : laissez-la visible. N'inventez pas une valeur uniquement pour obtenir un YAML complet.
 

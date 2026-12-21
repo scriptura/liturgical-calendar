@@ -17,9 +17,11 @@ Analyse uniquement les éléments fournis. N'effectue pas de recherche externe. 
 3. Ne transforme pas une hypothèse en fait. Une valeur inconnue peut rester inconnue ; elle n'empêche pas de proposer les autres champs.
 4. Une date mois/jour affichée dans le calendrier est une candidate à une date fixe. Ne crée pas d'ancre mobile sans indication suffisante.
 5. Une mention documentaire comme « transféré du… » doit être conservée comme note. Elle ne constitue pas, à elle seule, une règle Forge `transfers`.
-6. Une date de dernière mise à jour ou de consultation n'est pas une date d'entrée en vigueur (`history[].from`). Si la période d'application n'est pas donnée, indique `INCONNU`.
+6. Une date d'édition, de dernière mise à jour ou de consultation n'est pas une date d'entrée en vigueur (`history[].from`). Si la période d'application n'est pas donnée, indique `INCONNU` à cette phase. Le défaut contractuel de 1969 sera appliqué à la génération YAML ; ne le présente pas comme une date historique prouvée.
 7. N'infère jamais `category` : c'est un compartiment technique du FeastID, sans sémantique liturgique.
 8. Ne fabrique ni YAML, ni FeastID, ni `variant_id`, ni composition.
+9. Conserve la transcription et les observations de phase 1 comme référence. Une correction ou une normalisation ne remplace jamais le texte original.
+10. Ne cherche pas à résoudre toutes les incertitudes. Donne les meilleures propositions défendables et poursuis jusqu'à la fin du relevé.
 
 ### Référentiel de travail du projet
 
@@ -46,10 +48,19 @@ Analyse uniquement les éléments fournis. N'effectue pas de recherche externe. 
 Applique les règles opérationnelles suivantes :
 
 - Une **Solennité** explicitement indiquée dans un propre reçoit normalement `nature: sollemnitas` et `precedence: 4`. Pour une célébration générale, la préséance est normalement 3.
-- Un **Festin** explicitement indiqué correspond normalement à `nature: festum`. La préséance est 8 pour une fête propre et 7 pour une fête générale.
-- Un **Mémorial** explicitement indiqué correspond à `nature: memoria`. Dans un propre, si le caractère obligatoire n'est pas indiqué, traite-le comme facultatif (`precedence: 12`). S'il est explicitement obligatoire dans le propre, utilise 11. Une mémoire obligatoire générale relève de 10.
-- L'absence du mot « Mémorial » ne signifie pas que la célébration est une mémoire facultative. Ne déduis pas `memoria` de la seule identité d'un saint.
+- Une **Fête** explicitement indiquée correspond normalement à `nature: festum`. La préséance est 8 pour une fête propre et 7 pour une fête générale.
+- Une mention explicite du degré « Mémoire » ou « Mémorial » correspond à `nature: memoria`. Dans un propre, si le caractère obligatoire n'est pas indiqué, traite normalement cette mémoire comme facultative (`precedence: 12`). Si elle est explicitement obligatoire dans le propre, utilise 11. Une mémoire obligatoire générale relève de 10.
+- **Variantes territoriales de mémoire :** lorsqu'une source indique « Dans le diocèse de X : Mémoire » et comporte aussi une note générale disant que les célébrations sans degré sont facultatives, ne transforme pas automatiquement cette mention en mémoire obligatoire dans le diocèse X. Examine la formulation, la mise en page et le lien entre la note et l'entrée. Si la distinction obligatoire/facultative est explicitement établie, représente les deux situations pour une seule identité. Si elle repose seulement sur une analogie avec une autre entrée ou sur une lecture incertaine, présente-la comme une déduction avec son niveau de confiance et laisse l'arbitrage humain visible.
+- L'absence du mot « Mémoire » ou « Mémorial » ne signifie pas automatiquement que la célébration est une mémoire facultative. N'infère pas `memoria` de la seule identité d'un saint. En revanche, applique une note générale de la source à toutes les entrées couvertes par son libellé, même si le marqueur de note n'est imprimé que sur un exemple, lorsque cette portée générale est claire. Si le lien entre une note et plusieurs entrées est incertain, indique-le au lieu d'étendre la règle par supposition.
 - Si le statut général/propre ou le caractère obligatoire ne peut pas être déterminé, indique les possibilités et laisse la décision ouverte.
+
+**Portée territoriale et variantes**
+
+- Relève toute indication de portée géographique ou institutionnelle : « dans le diocèse de… », « dans l'archidiocèse de… », « dans tous les diocèses sauf… », etc.
+- Attache cette portée à la célébration concernée. Si plusieurs degrés ou comportements s'appliquent selon le territoire, conserve-les dans une même fiche `E###` sous forme de variantes territoriales.
+- Ne transforme pas une variation territoriale en plusieurs identités de célébration.
+- Ne déduis pas encore comment cette portée sera encodée dans le corpus. Signale simplement les territoires concernés et les variantes liturgiques ; le rapprochement et la répartition entre source de conférence et propres diocésains seront examinés à la phase 3.
+- Une mention de patronage ou de titulaire n'implique pas automatiquement une classe `proprium`.
 
 **Classe** — valeurs techniques : `dominus`, `virgo`, `sanctus`, `proprium`.
 
@@ -73,24 +84,24 @@ Règles de travail du projet :
 - Célébrations du Seigneur : normalement `albus`, hors Passion.
 - Pour une commémoration collective des défunts, ne choisis pas arbitrairement une couleur : signale le besoin d'arbitrage.
 
-**Vigile** — `has_vigil_mass` ne signifie ni premières vêpres, ni messe anticipée. Il indique une messe de vigile propre. Ne propose `true` que si la source ou une donnée fournie le démontre ; sinon, indique `false` par défaut ou `INCONNU` si une vérification humaine est nécessaire.
+**Vigile**
+
+`has_vigil_mass` signifie qu'une célébration possède une messe de vigile propre. Ce n'est ni la célébration des premières vêpres ni une messe anticipée. Ne propose `true` que si la source ou une donnée fournie le démontre. Sinon, indique `false` (valeur par défaut du contrat) ; n'ouvre pas une investigation sur ce point.
+
+**Rubriques hors calendrier**
+
+Une rubrique telle que `MESSE VOTIVE`, placée en dehors des sections calendaires et sans date d'occurrence, ne doit pas être transformée automatiquement en célébration datée. Conserve-la dans une fiche séparée comme contenu hors calendrier et indique qu'elle ne génère pas, en l'état, de fichier de célébration `sanctorale/` ou `temporale/`. Ne lui invente ni date, ni temporalité, ni préséance.
 
 ### Format de sortie
 
-Fournis :
+Privilégie une restitution compacte en Markdown. Ne rédige pas une longue fiche narrative répétant les mêmes champs pour chaque célébration.
 
-1. une courte synthèse des entrées et des principaux points incertains ;
-2. une fiche par entrée, avec les champs suivants :
-   - ID de phase 1 ;
-   - date/temporalité candidate ;
-   - `nature` ;
-   - `precedence` ;
-   - `class` ;
-   - `color` ;
-   - `has_vigil_mass` ;
-   - indication documentaire de transfert, le cas échéant ;
-   - `history.from` / période d'effet si elle est connue ;
-   - justification courte et niveau de confiance ;
-3. une liste courte des arbitrages humains qui empêchent réellement de fixer une valeur.
+1. **Synthèse courte** : nombre de célébrations calendaires, rubriques hors calendrier, variantes territoriales et quelques incertitudes importantes.
+2. **Tableau principal** : une ligne par célébration, avec les colonnes : `ID`, `Date`, `Célébration`, `nature`, `precedence`, `class`, `color`, `Note courte`. Utilise `INCONNU` lorsqu'une valeur ne peut pas être proposée. Une justification de quelques mots suffit ; ne répète pas les règles générales dans chaque ligne.
+3. **Tableau des variantes territoriales** : uniquement lorsqu'une célébration varie selon le territoire. Colonnes : `ID`, `Territoire`, `Valeur ou règle particulière`, `Portée restante`. Répète le même ID pour plusieurs variantes sans jamais les présenter comme des identités distinctes. Pour une exception du type « tous les diocèses sauf X », indique explicitement l'exception.
+4. **Rubriques hors calendrier** : section séparée, sans les intégrer au tableau des célébrations datées.
+5. **Arbitrages humains utiles** : liste courte limitée aux décisions qui changeraient réellement les données. Ne signale pas comme incertain un cas déjà déterminé par les règles du projet.
 
-Ne cherche pas à résoudre toutes les incertitudes. Donne les meilleures propositions défendables, signale les réserves et poursuis jusqu'à la fin du relevé.
+Indique une seule fois, hors tableau, les valeurs par défaut communes : `has_vigil_mass: false` et aucun `transfers`, sauf lorsqu'une source ou une décision fournie impose une exception. N'ajoute ces colonnes que si une entrée s'écarte de ces valeurs.
+
+Ne produis aucun YAML. Ne demande pas de résolution exhaustive des cas secondaires. Une proposition raisonnable, explicitement marquée comme telle, est préférable à une fiche bloquée. Le tableau doit rester simple : pas de cellules multilignes, de longues justifications ni de sous-tableaux imbriqués.

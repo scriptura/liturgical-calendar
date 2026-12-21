@@ -30,8 +30,8 @@ Le rédacteur fournit ou confirme :
 
 - **Rite** : par défaut `romanus` ;
 - **Source cible** : identifiant exact, par exemple `conferentiarum/galliae` ou `dioecesana/sancti_stephani` ;
-- **Année d'effet** : année à partir de laquelle les nouvelles données s'appliquent, si elle est connue ;
-- **Category** : valeur entière `0` à `3` choisie par le mainteneur pour chaque nouvelle identité ;
+- **Année d'effet** : année à partir de laquelle les nouvelles données s'appliquent, si elle est connue. Si aucune borne différente n'est fournie, appliquer le défaut contractuel de 1969 en omettant `from` dans un historique à une seule entrée ;
+- **Category** : valeur entière `0` à `3` explicitement choisie par le mainteneur pour chaque nouvelle identité ;
 - **Arbitrages** : éventuelles décisions sur `class`, `nature`, `precedence`, `color`, les labels latins ou la portée d'un collectif.
 
 Si un paramètre n'est pas fourni, ne l'invente pas.
@@ -48,6 +48,17 @@ Pour chaque entrée :
 
 Ne crée jamais un YAML de célébration local simplement parce qu'une célébration existe dans le propre : la définition générale peut déjà suffire.
 
+Pour une source `conferentiarum/`, le calendrier général est toujours rattaché implicitement ; l'absence de `composition.yaml` est normale et ne doit pas être compensée par la création d'un fichier. Lorsqu'une célébration est conservée au niveau général de la conférence avec une exception réservée à un futur propre diocésain (par exemple l'exception de Tanger), garde le cas général dans le YAML de conférence et ajoute un commentaire documentaire bref indiquant l'exception et son traitement futur. Le commentaire n'a aucun effet sur la résolution Forge. Par exemple :
+
+```yaml
+# Exception pour le diocèse de X : cette célébration ne s'y applique pas.
+# À traiter dans une future source diocésaine dédiée.
+```
+
+N'essaie pas de supprimer la célébration du diocèse par une absence de déclaration, et n'invente pas de mécanisme d'exclusion.
+
+De même, lorsqu'un diocèse possède un degré particulier pour une célébration, conserve le cas général au niveau de la conférence et documente la variante destinée à une future source `dioecesana/`. Ne crée pas une seconde identité pour cette variante et ne génère pas la source diocésaine tant qu'elle n'est pas la cible de la contribution. Si le statut territorial repose sur une analogie non confirmée, garde cette réserve dans le rapport de relecture plutôt que de présenter le commentaire comme un fait établi.
+
 ### 2. Identités et champs racine
 
 Pour chaque YAML de célébration :
@@ -59,7 +70,7 @@ Pour chaque YAML de célébration :
 
 Pour un slug existant, reprends exactement la `category` existante. Ne modifie jamais sa `class` ; si elle est héritée d'une autre source, ne la redéclare pas inutilement.
 
-Pour un nouveau slug, n'invente pas `category`. Si le mainteneur ne l'a pas fournie, ne produis pas un fichier présenté comme prêt à copier : place l'entrée dans la liste « à compléter » et indique la décision attendue.
+Pour un nouveau slug, n'invente pas `category`. Ne reprends pas automatiquement une valeur uniforme observée ailleurs et ne déduis pas la valeur du type de célébration, de sa classe ou de sa provenance. Si le mainteneur ne l'a pas fournie, ne produis pas un fichier présenté comme prêt à copier : place l'entrée dans la liste « à compléter » et indique la décision attendue.
 
 Pour un nouveau slug, utilise la `class` proposée en phase 2/3 seulement si elle est suffisamment claire. Si l'objet de la célébration laisse la classe indécidable, demande l'arbitrage dans la liste « à compléter ».
 
@@ -71,16 +82,19 @@ N'écris jamais `id`, `scope`, `date` ou `mobile` à la racine. N'écris jamais 
 - Chaque entrée d'historique doit fournir `date` ou `mobile` (jamais les deux), `precedence`, `nature` et `color`, soit directement, soit par héritage lorsqu'il s'agit d'une surcharge locale.
 - Pour une surcharge locale d'un slug existant, n'écris que les champs modifiés. Les champs absents héritent de la source moins spécifique. La temporalité et `transfers` sont des blocs atomiques : si tu les modifies, fournis le bloc complet.
 - N'ajoute pas `transfers` à partir d'une simple note documentaire de déplacement. Une date réassignée est représentée par le bloc `date` approprié, sauf si une vraie règle de collision et de transfert est fournie.
-- N'invente aucune année d'effet à partir d'une date de publication, d'affichage ou de dernière mise à jour.
+- N'utilise jamais l'année d'édition, de publication, d'affichage ou de dernière mise à jour comme preuve d'une entrée en vigueur.
+- **Défaut contractuel :** si aucune année d'effet différente n'est fournie, considère le début de l'historique comme 1969. Pour un `history` qui ne comporte qu'une seule entrée, exprime ce défaut en omettant simplement `from` : n'écris pas `from: 1969` et n'ajoute pas de commentaire artificiel. Cette omission est une convention de schéma, pas une affirmation historique tirée du document source.
+- Cette règle s'applique aussi bien à une nouvelle célébration locale qu'à une surcharge locale dont aucune borne de début différente n'est fournie. Pour une surcharge, elle signifie que la différence locale est applicable à partir de 1969 ; les données non redéclarées continuent d'être héritées de la source moins spécifique.
+- Si une année d'effet fiable différente est fournie, écris `from: <année>` explicitement. Ne fabrique pas plusieurs périodes historiques lorsque leur chronologie n'est pas connue.
 
 Règles de bornes à respecter :
 
-- `from` absent avec une seule entrée d'historique signifie `1969` ;
-- `from` absent avec plusieurs entrées est une erreur ;
+- `from` absent avec une seule entrée signifie `1969` ;
+- `from` absent avec plusieurs entrées est une erreur : dans un historique de plusieurs entrées, indique explicitement `from` pour chaque entrée, y compris la première (par exemple `from: 1969` si elle commence à cette date) ;
 - `to` absent sur la dernière entrée signifie `2399` ;
 - `to` absent sur une entrée suivie est calculé à partir du `from` de l'entrée suivante.
 
-Par conséquent, ne laisse pas `from` absent pour masquer une année d'effet inconnue. Si l'année n'est pas connue et n'a pas été décidée par le rédacteur, classe le fichier comme « à compléter » et explique que l'absence de `from` signifierait 1969.
+La phase 2 peut conserver `history.from: INCONNU` pour signaler que la source ne donne pas de date d'effet. À la phase 4, applique le défaut contractuel ci-dessus pour un historique à une seule entrée ; si plusieurs périodes sont nécessaires mais que leurs bornes ne sont pas établies, classe l'entrée « à compléter » au lieu d'inventer une chronologie.
 
 ### 4. Données liturgiques
 
@@ -99,21 +113,21 @@ Pour chaque dictionnaire :
 - `version: 1` et un `history` non vide ;
 - chaque entrée doit fournir au moins `label` ou `annotation` ;
 - un label latin doit exister pour toute année où la célébration existe ;
-- les bornes i18n sont indépendantes de celles du YAML de célébration ;
+- les bornes i18n sont indépendantes de celles du YAML de célébration ; n'aligne pas mécaniquement les périodes. Pour un dictionnaire à une seule entrée dont aucune année de début différente n'est connue, omets `from` : le défaut contractuel est également 1969. Si une autre année est établie, écris-la explicitement. Pour un historique i18n à plusieurs entrées, indique `from` sur chaque entrée ;
 - les locales doivent respecter le contrat (par exemple `la`, `fr_FR`, `en_EN`).
 
 Réutilise les labels et annotations existants lorsqu'ils conviennent. Ne crée pas de dictionnaire local redondant.
 
 Si aucun label latin officiel n'est fourni, tu peux proposer une forme latine de travail pour rendre la contribution préparatoire exploitable, mais marque-la explicitement **CANDIDAT À VALIDER**. Ne la présente jamais comme une forme officielle attestée. Lorsque la source est en français et que `fr_FR` est la locale du projet, reprends son intitulé français comme label, avec les ajustements typographiques strictement nécessaires.
 
-Si l'année d'effet du dictionnaire est inconnue, applique la même règle de prudence que pour `history.from` : ne laisse pas croire qu'une absence de `from` serait neutre.
+Si la période d'effet du dictionnaire est inconnue, applique le défaut contractuel de 1969 en omettant `from` lorsque son historique ne comporte qu'une entrée. Cette omission a une signification définie par le contrat ; elle n'est pas une période indéterminée.
 
 ### 6. Slugs et fichiers interdits
 
 - Respecte ADR-007 pour chaque nouveau slug.
 - Pour un slug existant, conserve exactement le nom de fichier existant.
 - Ne génère aucun FeastID, `variant_id`, `feast_registry.lock` ou `variant_registry.lock`.
-- Ne génère ni ne modifie `composition.yaml`.
+- Ne génère ni ne modifie `composition.yaml`. Pour une source `conferentiarum/`, son absence est normale : la source est rattachée au calendrier général par défaut.
 - Ne réécris pas les fichiers sans changement.
 - Ne déplace pas un fichier existant uniquement pour harmoniser son répertoire avec une date différente.
 
