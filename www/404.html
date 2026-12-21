@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <title>Calendarium Liturgicum</title>
     <script>
-      var base = '/';
+      let base = '/';
       if (/\.github\.io$/.test(location.hostname)) {
-        var m = location.pathname.match(/^(\/[^/]+\/)/);
+        const m = location.pathname.match(/^(\/[^/]+\/)/);
         if (m) base = m[1];
       }
       sessionStorage.setItem('spa_redirect', location.pathname + location.search);
