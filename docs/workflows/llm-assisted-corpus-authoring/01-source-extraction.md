@@ -29,7 +29,7 @@ Travaille uniquement à partir du document fourni. N'effectue aucune recherche e
 
 ### Interdictions
 
-Ne produis aucun slug, FeastID, `variant_id`, `category`, `class`, `precedence`, `nature`, `color`, `has_vigil_mass`, `transfers`, ni fichier YAML. Ne déduis pas qu'une entrée est une mémoire ou une fête à partir du seul nom d'une personne.
+Ne produis aucun slug, FeastID, `variant_id`, `class`, `precedence`, `nature`, `color`, `has_vigil_mass`, `transfers`, ni fichier YAML. Ne déduis pas qu'une entrée est une mémoire ou une fête à partir du seul nom d'une personne.
 
 ### Format de sortie
 

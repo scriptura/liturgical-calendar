@@ -518,7 +518,7 @@ fn parse_transfers(
 // ---------------------------------------------------------------------------
 //
 // Disposition :
-// - racine : `version` (= 1), `category`, `class` (facultative), `history`
+// - racine : `version` (= 1), `class` (facultative), `history`
 //   (facultatif ; jamais vide s'il est présent) ;
 // - chaque entrée de `history` : `from`, `to`, temporalité (`date` XOR
 //   `mobile`, `ordinal` au sein de `mobile`), `precedence`, `nature`, `color`,
@@ -554,7 +554,6 @@ pub struct SourceHistoryEntry {
 pub struct SourceFeast {
     /// Identité déclarative unique : nom du fichier.
     pub slug: String,
-    pub category: u8,
     /// `None` = héritée ; une valeur explicite doit être identique partout.
     pub class: Option<LiturgicalClass>,
     /// `None` = clé absente (delta de métadonnées racine) ; jamais `Some(vec![])`.
@@ -565,7 +564,6 @@ pub struct SourceFeast {
 #[serde(deny_unknown_fields)]
 struct YamlSourceFeast {
     version: u32,
-    category: u8,
     #[serde(default)]
     class: Option<String>,
     #[serde(default)]
@@ -684,7 +682,6 @@ pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, Forg
 
     Ok(SourceFeast {
         slug: slug.to_string(),
-        category: yaml.category,
         class,
         history,
     })
@@ -724,7 +721,7 @@ mod tests {
 
     // --- Champ `period` supprimé : clé inconnue (schéma fermé) ---
 
-    const FEAST_HEAD: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n";
+    const FEAST_HEAD: &str = "version: 1\nclass: dominus\nhistory:\n";
 
     #[test]
     fn period_key_is_rejected_as_unknown_field() {
@@ -837,7 +834,7 @@ mod tests {
     fn color_rejection_reaches_the_yaml_boundary_with_exact_value() {
         for bad in ["aureus", "gold", "white", "Albus"] {
             let yaml = format!(
-                "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: {bad}\n"
+                "version: 1\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: {bad}\n"
             );
             let err = parse_source_feast("test_slug", &yaml).unwrap_err();
             assert!(
@@ -854,7 +851,6 @@ mod tests {
     fn precedence_yaml_zero_rejected() {
         let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -877,7 +873,6 @@ history:
     fn precedence_yaml_fourteen_rejected() {
         let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -899,7 +894,6 @@ history:
     fn precedence_yaml_thirteen_accepted() {
         let yaml = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - date:
@@ -913,20 +907,21 @@ history:
         assert_eq!(def.history.unwrap()[0].precedence, Some(12)); // 13 − 1 = 12 interne
     }
 
-    /// Le champ numérique `id` n'est pas accepté
-    /// (`deny_unknown_fields`) et la catégorie déclarée est portée.
+    /// Les clés `id` et `category` ne sont pas acceptées
+    /// (`deny_unknown_fields`).
     #[test]
-    fn id_rejected_and_category_preserved() {
-        let base = "version: 1\ncategory: 1\nhistory:\n  - date:\n      month: 5\n      day: 1\n    precedence: 13\n    nature: feria\n    color: viridis\n";
-        let def = parse_source_feast("test_slug", base).unwrap();
-        assert_eq!(def.category, 1);
+    fn id_and_category_are_rejected() {
+        let base = "version: 1\nhistory:\n  - date:\n      month: 5\n      day: 1\n    precedence: 13\n    nature: feria\n    color: viridis\n";
+        assert!(parse_source_feast("test_slug", base).is_ok());
 
-        let with_id = format!("id: 12\n{base}");
-        let err = parse_source_feast("test_slug", &with_id).unwrap_err();
-        assert!(
-            matches!(&err, ForgeError::Parse(ParseError::MalformedYaml(m)) if m.contains("id")),
-            "{err:?}"
-        );
+        for (line, key) in [("id: 12", "id"), ("category: 1", "category")] {
+            let yaml = format!("{line}\n{base}");
+            let err = parse_source_feast("test_slug", &yaml).unwrap_err();
+            assert!(
+                matches!(&err, ForgeError::Parse(ParseError::MalformedYaml(m)) if m.contains(key)),
+                "{err:?}"
+            );
+        }
     }
 
     /// La valeur limite basse YAML 1 (→ 0 interne) doit être acceptée.
@@ -934,7 +929,6 @@ history:
     fn precedence_yaml_one_maps_to_zero_internal() {
         let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -952,7 +946,6 @@ history:
     fn precedence_yaml_thirteen_maps_to_twelve_internal() {
         let yaml = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - date:
@@ -970,7 +963,6 @@ history:
     fn v4a_offset_on_ordinal_anchor() {
         let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -992,7 +984,6 @@ history:
     fn v4a_ordinal_on_non_ordinal_anchor() {
         let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -1016,7 +1007,6 @@ history:
     fn v_natura_memoria_invalid_precedence() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1041,7 +1031,6 @@ history:
     fn v_natura_memoria_valid_obligatoria_generales() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1059,7 +1048,6 @@ history:
     fn v_natura_memoria_valid_obligatoria_propria() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1077,7 +1065,6 @@ history:
     fn v_natura_memoria_valid_ad_libitum() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1097,7 +1084,6 @@ history:
     fn v_vigilia_non_sollemnitas() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1121,7 +1107,6 @@ history:
     fn desugaring_pentecostes_temporality() {
         let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -1151,7 +1136,6 @@ history:
     fn transfer_ambiguous() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1176,7 +1160,7 @@ history:
 
     // --- V-T8 : `collides` non vide ---
 
-    const TRANSFER_HEAD: &str = "version: 1\ncategory: 1\nclass: dominus\nhistory:\n  - date: { month: 3, day: 19 }\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n    transfers:\n";
+    const TRANSFER_HEAD: &str = "version: 1\nclass: dominus\nhistory:\n  - date: { month: 3, day: 19 }\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n    transfers:\n";
 
     #[test]
     fn transfer_collides_empty_list_rejected() {
@@ -1237,7 +1221,6 @@ history:
     fn transfer_mobile_invalid_anchor_tempus_ordinarium() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1265,7 +1248,6 @@ history:
     fn transfer_offset_zero_rejected() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1291,7 +1273,6 @@ history:
     fn desugaring_pentecostes_in_transfer_mobile() {
         let yaml = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -1323,7 +1304,6 @@ history:
     fn unsupported_schema_version() {
         let yaml = r#"
 version: 2
-category: 1
 class: dominus
 history:
   - date:
@@ -1346,7 +1326,6 @@ history:
     fn class_dominus_parsed() {
         let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -1364,7 +1343,6 @@ history:
     fn class_sanctus_parsed() {
         let yaml = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - date:
@@ -1391,7 +1369,6 @@ history:
             assert_eq!(class as u8, weight, "{raw}");
             let yaml = format!(
                 "version: 1
-category: 1
 class: {raw}
 "
             );
@@ -1413,7 +1390,6 @@ class: {raw}
             );
             let yaml = format!(
                 "version: 1
-category: 1
 class: \"{raw}\"
 "
             );
@@ -1425,7 +1401,6 @@ class: \"{raw}\"
     fn class_absent_yields_none() {
         let yaml = r#"
 version: 1
-category: 1
 history:
   - date:
       month: 5
@@ -1442,7 +1417,6 @@ history:
     fn class_unknown_rejected() {
         let yaml = r#"
 version: 1
-category: 1
 class: angel
 history:
   - date:
@@ -1465,7 +1439,6 @@ history:
 
     const YAML_IOSEPHI: &str = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - date:
@@ -1562,7 +1535,6 @@ history:
     fn v1_full_feast_parsed() {
         let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - from: 1969
@@ -1580,7 +1552,6 @@ history:
 "#;
         let f = parse_source_feast("in_epiphania_domini", yaml).unwrap();
         assert_eq!(f.slug, "in_epiphania_domini");
-        assert_eq!(f.category, 0);
         assert_eq!(f.class, Some(LiturgicalClass::Dominus));
         let h = f.history.unwrap();
         assert_eq!((h[0].from, h[0].to), (1969, 1999));
@@ -1606,7 +1577,6 @@ history:
     fn v1_presence_explicit_false_and_empty_list_preserved() {
         let yaml = r#"
 version: 1
-category: 1
 history:
   - has_vigil_mass: false
     transfers: []
@@ -1625,7 +1595,6 @@ history:
     fn v1_null_equals_absence() {
         let yaml = r#"
 version: 1
-category: 1
 class: ~
 history:
   - precedence: ~
@@ -1643,20 +1612,20 @@ history:
         assert_eq!(e.transfers, None);
         assert_eq!(e.temporality, None);
 
-        let f = parse_source_feast("x", "version: 1\ncategory: 1\nhistory: ~\n").unwrap();
+        let f = parse_source_feast("x", "version: 1\nhistory: ~\n").unwrap();
         assert_eq!(f.history, None);
     }
 
     #[test]
     fn v1_history_absent_is_none() {
-        let f = parse_source_feast("x", "version: 1\ncategory: 3\nclass: sanctus\n").unwrap();
+        let f = parse_source_feast("x", "version: 1\nclass: sanctus\n").unwrap();
         assert_eq!(f.history, None);
         assert_eq!(f.class, Some(LiturgicalClass::Sanctus));
     }
 
     #[test]
     fn v1_empty_history_rejected() {
-        let err = parse_source_feast("x", "version: 1\ncategory: 1\nhistory: []\n").unwrap_err();
+        let err = parse_source_feast("x", "version: 1\nhistory: []\n").unwrap_err();
         assert!(matches!(
             err,
             ForgeError::Parse(ParseError::EmptyFeastHistory { .. })
@@ -1665,8 +1634,7 @@ history:
 
     #[test]
     fn v1_root_date_rejected() {
-        let yaml =
-            "version: 1\ncategory: 1\ndate: { month: 1, day: 1 }\nhistory:\n  - precedence: 3\n";
+        let yaml = "version: 1\ndate: { month: 1, day: 1 }\nhistory:\n  - precedence: 3\n";
         assert!(malformed_mentions(
             parse_source_feast("x", yaml).unwrap_err(),
             "date"
@@ -1675,7 +1643,8 @@ history:
 
     #[test]
     fn v1_root_mobile_rejected() {
-        let yaml = "version: 1\ncategory: 0\nmobile: { anchor: pascha, offset: 0 }\nhistory:\n  - precedence: 3\n";
+        let yaml =
+            "version: 1\nmobile: { anchor: pascha, offset: 0 }\nhistory:\n  - precedence: 3\n";
         assert!(malformed_mentions(
             parse_source_feast("x", yaml).unwrap_err(),
             "mobile"
@@ -1684,7 +1653,7 @@ history:
 
     #[test]
     fn v1_id_rejected() {
-        let yaml = "version: 1\ncategory: 1\nid: 12\nhistory:\n  - precedence: 3\n";
+        let yaml = "version: 1\nid: 12\nhistory:\n  - precedence: 3\n";
         assert!(malformed_mentions(
             parse_source_feast("x", yaml).unwrap_err(),
             "id"
@@ -1693,7 +1662,7 @@ history:
 
     #[test]
     fn v1_scope_rejected() {
-        let yaml = "version: 1\ncategory: 1\nscope: universal\nhistory:\n  - precedence: 3\n";
+        let yaml = "version: 1\nscope: universal\nhistory:\n  - precedence: 3\n";
         assert!(malformed_mentions(
             parse_source_feast("x", yaml).unwrap_err(),
             "scope"
@@ -1702,7 +1671,7 @@ history:
 
     #[test]
     fn v1_unknown_entry_field_rejected() {
-        let yaml = "version: 1\ncategory: 1\nhistory:\n  - precedence: 3\n    season: x\n";
+        let yaml = "version: 1\nhistory:\n  - precedence: 3\n    season: x\n";
         assert!(malformed_mentions(
             parse_source_feast("x", yaml).unwrap_err(),
             "season"
@@ -1711,7 +1680,7 @@ history:
 
     #[test]
     fn v1_unsupported_version_rejected() {
-        let err = parse_source_feast("x", "version: 2\ncategory: 1\n").unwrap_err();
+        let err = parse_source_feast("x", "version: 2\n").unwrap_err();
         assert!(matches!(
             err,
             ForgeError::Parse(ParseError::UnsupportedSchemaVersion(2))
@@ -1720,7 +1689,7 @@ history:
 
     #[test]
     fn v1_entry_date_and_mobile_ambiguous() {
-        let yaml = "version: 1\ncategory: 1\nhistory:\n  - date: { month: 1, day: 1 }\n    mobile: { anchor: pascha, offset: 1 }\n";
+        let yaml = "version: 1\nhistory:\n  - date: { month: 1, day: 1 }\n    mobile: { anchor: pascha, offset: 1 }\n";
         let err = parse_source_feast("x", yaml).unwrap_err();
         assert!(matches!(
             err,
@@ -1732,7 +1701,6 @@ history:
     fn v1_entry_ordinal_and_pentecostes_desugaring() {
         let yaml = r#"
 version: 1
-category: 0
 history:
   - from: 1969
     to: 1999
@@ -1758,7 +1726,7 @@ history:
 
     #[test]
     fn v1_entry_invalid_date_rejected() {
-        let yaml = "version: 1\ncategory: 1\nhistory:\n  - date: { month: 2, day: 30 }\n";
+        let yaml = "version: 1\nhistory:\n  - date: { month: 2, day: 30 }\n";
         let err = parse_source_feast("x", yaml).unwrap_err();
         assert!(matches!(
             err,
@@ -1768,8 +1736,7 @@ history:
 
     #[test]
     fn v1_overlap_rejected() {
-        let yaml =
-            "version: 1\ncategory: 1\nhistory:\n  - from: 1969\n    to: 2000\n  - from: 2000\n";
+        let yaml = "version: 1\nhistory:\n  - from: 1969\n    to: 2000\n  - from: 2000\n";
         let err = parse_source_feast("x", yaml).unwrap_err();
         assert!(matches!(
             err,
@@ -1779,7 +1746,7 @@ history:
 
     #[test]
     fn v1_range_out_of_domain_rejected() {
-        let yaml = "version: 1\ncategory: 1\nhistory:\n  - from: 1968\n";
+        let yaml = "version: 1\nhistory:\n  - from: 1968\n";
         let err = parse_source_feast("x", yaml).unwrap_err();
         assert!(matches!(
             err,
@@ -1789,7 +1756,7 @@ history:
 
     #[test]
     fn v1_memoria_with_local_precedence_checked_at_parse() {
-        let yaml = "version: 1\ncategory: 1\nhistory:\n  - precedence: 8\n    nature: memoria\n";
+        let yaml = "version: 1\nhistory:\n  - precedence: 8\n    nature: memoria\n";
         let err = parse_source_feast("x", yaml).unwrap_err();
         assert!(matches!(
             err,
@@ -1799,7 +1766,7 @@ history:
 
     #[test]
     fn v1_invalid_slug_rejected() {
-        let err = parse_source_feast("Bad", "version: 1\ncategory: 1\n").unwrap_err();
+        let err = parse_source_feast("Bad", "version: 1\n").unwrap_err();
         assert!(matches!(
             err,
             ForgeError::Parse(ParseError::InvalidSlugSyntax(_))
@@ -1853,7 +1820,7 @@ history:
         let pure = classify(resolve_history_bounds("s", raw));
         let body = entries_yaml(raw);
         let source = classify(
-            parse_source_feast("s", &format!("version: 1\ncategory: 1\nhistory:\n{body}"))
+            parse_source_feast("s", &format!("version: 1\nhistory:\n{body}"))
                 .map(|f| f.history.unwrap().iter().map(|e| (e.from, e.to)).collect()),
         );
         assert_eq!(pure, source, "parse_source_feast diverge : {raw:?}");
@@ -1965,7 +1932,7 @@ history:
     /// `TemporalOverlap`.
     #[test]
     fn migrated_two_entry_history_infers_to() {
-        let yaml = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - from: 1969\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n  - from: 2008\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n";
+        let yaml = "version: 1\nclass: sanctus\nhistory:\n  - from: 1969\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n  - from: 2008\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n";
         let f = parse_source_feast("ioseph", yaml).unwrap();
         let b: Vec<(u16, u16)> = f.history.unwrap().iter().map(|e| (e.from, e.to)).collect();
         assert_eq!(b, vec![(1969, 2007), (2008, 2399)]);
@@ -1986,7 +1953,7 @@ history:
 
     fn parse_with_transfer(target: &str) -> Result<(), ForgeError> {
         let yaml = format!(
-            "version: 1\ncategory: 1\nclass: dominus\nhistory:\n  - date: {{ month: 3, day: 19 }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n    transfers:\n      - collides: other_slug\n        {target}\n"
+            "version: 1\nclass: dominus\nhistory:\n  - date: {{ month: 3, day: 19 }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n    transfers:\n      - collides: other_slug\n        {target}\n"
         );
         parse_source_feast("test_slug", &yaml).map(|_| ())
     }
@@ -2031,7 +1998,7 @@ history:
 
     fn parse_with_mobile(anchor: &str, offset: i32) -> Result<(), ForgeError> {
         let yaml = format!(
-            "version: 1\ncategory: 1\nclass: dominus\nhistory:\n  - mobile: {{ anchor: {anchor}, offset: {offset} }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n"
+            "version: 1\nclass: dominus\nhistory:\n  - mobile: {{ anchor: {anchor}, offset: {offset} }}\n    precedence: 2\n    nature: sollemnitas\n    color: albus\n"
         );
         parse_source_feast("test_slug", &yaml).map(|_| ())
     }
@@ -2065,7 +2032,7 @@ history:
 
     fn parse_mobile_block(mobile: &str) -> Result<Option<Temporality>, ForgeError> {
         let yaml = format!(
-            "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile: {{ {mobile} }}\n    precedence: 6\n    nature: dominica\n    color: viridis\n"
+            "version: 1\nclass: dominus\nhistory:\n  - mobile: {{ {mobile} }}\n    precedence: 6\n    nature: dominica\n    color: viridis\n"
         );
         parse_source_feast("test_slug", &yaml)
             .map(|f| f.history.expect("une entrée")[0].temporality.clone())

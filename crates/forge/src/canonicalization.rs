@@ -969,7 +969,6 @@ mod tests {
     fn pre_resolved_transfer_pascha_offset() {
         let yaml_iosephi = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date:
@@ -986,7 +985,6 @@ history:
 "#;
         let yaml_palmis = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -1025,7 +1023,6 @@ history:
     fn pre_resolved_transfer_uses_active_version_only_iosephi() {
         let yaml_iosephi = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - date:
@@ -1056,7 +1053,6 @@ history:
 "#;
         let yaml_sabbato = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:

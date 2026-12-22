@@ -37,11 +37,11 @@ fn minimal_rite(base: &Path) -> PathBuf {
     };
     let mobile = |offset: u16, precedence: u8, nature: &str| {
         format!(
-            "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: {offset}\n    precedence: {precedence}\n    nature: {nature}\n    color: albus\n"
+            "version: 1\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: {offset}\n    precedence: {precedence}\n    nature: {nature}\n    color: albus\n"
         )
     };
     common::install_baptisma(&rite);
-    let memoria = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: { month: 6, day: 10 }\n    precedence: 11\n    nature: memoria\n    color: rubeus\n";
+    let memoria = "version: 1\nclass: sanctus\nhistory:\n  - date: { month: 6, day: 10 }\n    precedence: 11\n    nature: memoria\n    color: rubeus\n";
     write(
         "temporale/dominica_resurrectionis.yaml",
         &mobile(0, 2, "sollemnitas"),

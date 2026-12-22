@@ -51,11 +51,11 @@ impl Rite {
         self
     }
 
-    fn feast(&self, source: &str, slug: &str, month: u8, day: u8, category: u8) -> &Self {
+    fn feast(&self, source: &str, slug: &str, month: u8, day: u8) -> &Self {
         self.write(
             &format!("{source}/sanctorale/{slug}.yaml"),
             &format!(
-                "version: 1\ncategory: {category}\nclass: sanctus\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n"
+                "version: 1\nclass: sanctus\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n"
             ),
         )
     }
@@ -120,15 +120,15 @@ fn lock_table(root: &Path) -> liturgical_calendar_forge::FeastIdTable {
     sync_feast_registry_lock(root, &dir.join("feast.lock")).unwrap()
 }
 
-const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n";
+const PASCHA: &str = "version: 1\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n";
 
 /// `generale` (alpha 10/07, beta 11/07, pascha), `conferentiarum/c`,
 /// `dioecesana/d` (inclut `c`).
 fn rite(name: &str) -> Rite {
     let r = Rite::new(name);
     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
-        .feast("generale", "alpha", 7, 10, 1)
-        .feast("generale", "beta", 7, 11, 1)
+        .feast("generale", "alpha", 7, 10)
+        .feast("generale", "beta", 7, 11)
         .i18n(
             "generale",
             "la",
@@ -413,7 +413,7 @@ fn outputs_are_deterministic_byte_for_byte() {
 #[test]
 fn missing_latin_label_fails_compilation() {
     let r = rite("no_latin");
-    r.feast("generale", "gamma", 7, 12, 1);
+    r.feast("generale", "gamma", 7, 12);
     let ids = r.ids("generale");
     let dir = r.root.join("out_err");
     fs::create_dir_all(&dir).unwrap();
@@ -442,7 +442,7 @@ fn mobile_date_outside_civil_year_is_not_placed_and_keeps_identity() {
         r.write(
             &format!("generale/temporale/{slug}.yaml"),
             &format!(
-                "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - mobile: {{ anchor: nativitas, offset: {offset} }}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
+                "version: 1\nclass: sanctus\nhistory:\n  - mobile: {{ anchor: nativitas, offset: {offset} }}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
             ),
         )
         .i18n("generale", "la", slug, &format!("  - label: \"{slug}\"\n"));

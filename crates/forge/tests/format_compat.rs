@@ -28,7 +28,7 @@ fn corpus(name: &str) -> PathBuf {
     }
     write(
         &base.join("source/generale/sanctorale/f.yaml"),
-        "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: { month: 7, day: 1 }\n\
+        "version: 1\nclass: sanctus\nhistory:\n  - date: { month: 7, day: 1 }\n\
          \x20   precedence: 11\n    nature: memoria\n    color: albus\n",
     );
     write(

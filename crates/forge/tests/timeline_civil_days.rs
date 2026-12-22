@@ -114,7 +114,7 @@ fn synthetic(name: &str, feasts: &[Feast]) -> Vec<u8> {
         fs::write(
             sanctorale.join(format!("{}.yaml", f.slug)),
             format!(
-                "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: {{ month: {}, day: {} }}\n    precedence: {}\n    nature: {nature}\n    color: albus\n    has_vigil_mass: {}\n",
+                "version: 1\nclass: sanctus\nhistory:\n  - date: {{ month: {}, day: {} }}\n    precedence: {}\n    nature: {nature}\n    color: albus\n    has_vigil_mass: {}\n",
                 f.month, f.day, f.prec, f.vigil
             ),
         )

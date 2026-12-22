@@ -160,7 +160,6 @@ Un fichier décrit ce qu'**une source** déclare pour un slug. La célébration 
 ```yaml
 # corpus/romanus/generale/sanctorale/12/stephani.yaml
 version: 1
-category: 1
 class: sanctus
 history:
   - date:
@@ -174,7 +173,6 @@ history:
 | Clé | Obligatoire dans le fichier | Valeurs | Rôle |
 | --- | --- | --- | --- |
 | `version` | oui | `1` | version du schéma |
-| `category` | oui | `0`–`3` | compartiment du FeastID (§7) |
 | `class` | non | `dominus`, `virgo`, `sanctus`, `proprium` | départage à préséance égale |
 | `history` | non | liste non vide | données historisées |
 
@@ -251,7 +249,6 @@ Cette liste est fermée et sensible à la casse. Toute autre valeur est une erre
 ```yaml
 # corpus/romanus/generale/temporale/dominica_x_per_annum.yaml
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:
@@ -311,7 +308,6 @@ Un bloc `transfers` appartient à une entrée de `history` et ne vaut que pour s
 ```yaml
 # corpus/romanus/generale/sanctorale/06/in_nativitate_ioannis_baptistae.yaml
 version: 1
-category: 1
 class: sanctus
 history:
   - date:
@@ -396,7 +392,6 @@ Surcharge partielle réelle : le propre de France redéfinit la temporalité (`p
 ```yaml
 # corpus/romanus/conferentiarum/galliae/temporale/sanctissimi_corporis_et_sanguinis_christi.yaml (extrait)
 version: 1
-category: 0
 history:
   - mobile:
       anchor: pascha
@@ -417,14 +412,14 @@ Les données peuvent être valides fichier par fichier et produire un conflit à
 
 Dans les autres cas, l'ordre est : `precedence`, puis `class`, puis spécificité décroissante, puis slug.
 
-## 7. Identité : slug, `category`, FeastID
+## 7. Identité : slug et FeastID
 
 L'identité d'une célébration est commune à toutes les cibles d'un rite. Elle est établie sur **toutes** les sources du rite, quelle que soit la cible compilée.
 
 ```
 FeastID (16 bits)
- 15 14 | 13 12 | 11 ........ 0
- rang  | cat.  | séquence (1–4095)
+ 15 14 | 13 ............... 0
+ rang  | séquence (1–16383)
 ```
 
 | Bits « rang » | Source introductrice la moins spécifique |
@@ -437,21 +432,17 @@ Une source **introduit** un slug lorsqu'elle le déclare avec un `history`. L'in
 
 Validation globale, appliquée à chaque fichier de célébration du rite :
 
-- schéma racine, `version`, `category`, `class` et forme de `history` ;
+- schéma racine, `version`, `class` et forme de `history` ;
 - au moins une source introductrice par slug ;
-- même `category` pour toutes les introductrices du rang le plus bas ; les déclarations de rang supérieur ne la remplacent pas ;
 - `class` identique partout où elle est déclarée.
 
 Persistance dans `feast_registry.lock` :
 
 - un slug conserve son FeastID, quelle que soit l'évolution de ses sources ;
 - un slug retiré de tout le rite garde son identifiant réservé (`[[tombstones]]`, avec `id` et `slug`) et le récupère s'il revient ;
-- renommer un fichier crée une nouvelle identité ;
-- changer la `category` d'un slug déjà enregistré est une erreur.
+- renommer un fichier crée une nouvelle identité.
 
-Le FeastID d'un compartiment (rang, `category`) est alloué à `max(séquences actives ∪ retirées du compartiment) + 1` : un identifiant déjà émis n'est jamais réémis.
-
-`category` est un nombre de compartiment : la Forge ne lui attache aucune signification liturgique.
+Le FeastID d'un compartiment (rang) est alloué à `max(séquences actives ∪ retirées du compartiment) + 1` : un identifiant déjà émis n'est jamais réémis.
 
 ### `variant_registry.lock`
 
@@ -537,7 +528,7 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 
 **Célébration**
 
-- [ ] `version: 1`, `category` de 0 à 3
+- [ ] `version: 1`
 - [ ] `class` déclarée par la source introductrice ou une autre source de la chaîne
 - [ ] Temporalité placée dans `history[]`
 - [ ] `from` explicite sur chaque entrée dès qu'il y en a plusieurs

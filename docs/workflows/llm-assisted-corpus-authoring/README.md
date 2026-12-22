@@ -135,7 +135,7 @@ Deux parties doivent être distinguées :
 
 Un slug tombstoné n'est pas une identité actuellement définie dans le corpus. Il peut néanmoins être réutilisé si la célébration à introduire est bien la même identité : Forge retrouvera alors l'identifiant réservé. Ne réutilisez jamais un tombstone pour une célébration différente.
 
-**Limite importante :** `feast_registry.lock` permet de vérifier si un slug est déjà enregistré ou réservé, mais ne donne pas le chemin de ses YAML, leur contenu, ni les champs `category` et `class`. Pour confirmer un rapprochement et comparer les données, il faut lire les fichiers réels. Le FeastID numérique ne permet pas de déduire `category`.
+**Limite importante :** `feast_registry.lock` permet de vérifier si un slug est déjà enregistré ou réservé, mais ne donne pas le chemin de ses YAML, leur contenu, ni le champ `class`. Pour confirmer un rapprochement et comparer les données, il faut lire les fichiers réels.
 
 Vérifiez simplement que vous joignez le fichier du même checkout que celui dans lequel vous réaliserez ensuite la contribution. Ne modifiez pas ce fichier à la main.
 
@@ -208,13 +208,10 @@ Enregistrez le résultat final sous `03-reconciliation.md`. Il n'est pas nécess
 Avant cette étape, le rédacteur ou le mainteneur doit fournir les décisions qui ne peuvent pas être déduites :
 
 - la source cible exacte ;
-- la `category` (0 à 3) de chaque nouvelle identité ;
 - une année d'effet différente de 1969, si elle est connue ;
 - les exclusions confirmées, avec les slugs et périodes exacts ;
 - les décisions d'applicabilité et d'`include` nécessaires si une nouvelle composition doit être créée ;
 - les arbitrages indispensables sur la classe ou les données liturgiques lorsque les phases précédentes les ont laissés ouverts.
-
-La `category` est un compartiment technique du FeastID, pas une classification liturgique. Le LLM ne doit ni la deviner, ni appliquer une même valeur à toutes les nouvelles identités par commodité. Si le mainteneur ne l'a pas fournie, les fichiers concernés restent « à compléter ».
 
 Joignez au LLM :
 

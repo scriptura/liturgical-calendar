@@ -113,12 +113,12 @@ impl Rite {
     }
 }
 
-const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n";
+const PASCHA: &str = "version: 1\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n";
 
 /// `prec` en précédence YAML (interne + 1).
-fn fixed(category: u8, class: &str, month: u8, day: u8, prec: u8, nature: &str) -> String {
+fn fixed(class: &str, month: u8, day: u8, prec: u8, nature: &str) -> String {
     format!(
-        "version: 1\ncategory: {category}\nclass: {class}\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: {prec}\n    nature: {nature}\n    color: albus\n"
+        "version: 1\nclass: {class}\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: {prec}\n    nature: {nature}\n    color: albus\n"
     )
 }
 
@@ -140,19 +140,19 @@ fn rite(name: &str) -> Rite {
     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
         .write(
             "generale/sanctorale/g_sol.yaml",
-            &fixed(1, "sanctus", 7, 10, 4, "sollemnitas"),
+            &fixed("sanctus", 7, 10, 4, "sollemnitas"),
         )
         .write(
             "generale/sanctorale/a_g_mem.yaml",
-            &fixed(1, "sanctus", 7, 20, 10, "memoria"),
+            &fixed("sanctus", 7, 20, 10, "memoria"),
         )
         .write(
             "conferentiarum/c/sanctorale/c_sol.yaml",
-            &fixed(3, "sanctus", 7, 10, 4, "sollemnitas"),
+            &fixed("sanctus", 7, 10, 4, "sollemnitas"),
         )
         .write(
             "conferentiarum/c/sanctorale/z_c_mem.yaml",
-            &fixed(3, "sanctus", 7, 20, 10, "memoria"),
+            &fixed("sanctus", 7, 20, 10, "memoria"),
         )
         .write(
             "dioecesana/d/composition.yaml",
@@ -160,7 +160,7 @@ fn rite(name: &str) -> Rite {
         )
         .write(
             "dioecesana/d/sanctorale/m_d.yaml",
-            &fixed(2, "sanctus", 7, 20, 10, "memoria"),
+            &fixed("sanctus", 7, 20, 10, "memoria"),
         );
     r
 }

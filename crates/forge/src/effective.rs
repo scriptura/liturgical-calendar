@@ -24,9 +24,8 @@
 //!   l'époque (`generale` = 0) de la source active la plus spécifique. Toute
 //!   entrée d'historique active contribue, même sans champ surchargé (D3d-2).
 //! - **Racine** : `class` immuable (déclarations explicites identiques
-//!   exigées). La catégorie d'identité n'est pas portée par le registre
-//!   effectif : identité globale dans `identity.rs` ; la spécificité est
-//!   portée par chaque tranche.
+//!   exigées). L'identité globale est établie dans `identity.rs` ; la
+//!   spécificité est portée par chaque tranche.
 //!
 //! # Responsabilités
 //!
@@ -205,10 +204,6 @@ fn merge_feast(
     // Par époque : la première source (général → spécifique) qui définit le
     // slug avec un historique l'introduit. Un delta sans historique doit être
     // précédé dans la chaîne d'une source introductrice.
-    //
-    // Aucune catégorie n'est calculée ni contrôlée ici. La catégorie
-    // d'identité relève exclusivement de l'univers global du rite
-    // (`identity.rs`, règle A3).
     let mut introduced_somewhere = false;
     for epoch in epochs {
         let mut introduced = false;
@@ -456,7 +451,6 @@ mod tests {
 
     const FULL_G: &str = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - date: { month: 5, day: 1 }
@@ -471,7 +465,6 @@ history:
     fn generale_only_reproduces_source() {
         let iosephi = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - from: 1969
@@ -502,8 +495,8 @@ history:
 
     #[test]
     fn chain_g_c_d_single_field_override_keeps_inherited() {
-        let c = "version: 1\ncategory: 3\nhistory:\n  - color: rubeus\n";
-        let d = "version: 1\ncategory: 2\nhistory:\n  - precedence: 11\n";
+        let c = "version: 1\nhistory:\n  - color: rubeus\n";
+        let d = "version: 1\nhistory:\n  - precedence: 11\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (C, &[("s", c)]), (D, &[("s", d)])]);
         let reg = merge_effective(&whole(&[G, C, D]), &srcs).unwrap();
         let e = &reg.get("s").unwrap().history[0];
@@ -519,7 +512,6 @@ history:
     fn feast_only_in_generale_and_feast_introduced_locally() {
         let local = r#"
 version: 1
-category: 2
 class: proprium
 history:
   - date: { month: 9, day: 9 }
@@ -539,7 +531,6 @@ history:
     fn explicit_false_and_empty_list_override_absence_inherits() {
         let g = r#"
 version: 1
-category: 1
 class: dominus
 history:
   - date: { month: 8, day: 15 }
@@ -551,9 +542,8 @@ history:
       - collides: s
         offset: 1
 "#;
-        let d_override =
-            "version: 1\ncategory: 1\nhistory:\n  - has_vigil_mass: false\n    transfers: []\n";
-        let d_absent = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
+        let d_override = "version: 1\nhistory:\n  - has_vigil_mass: false\n    transfers: []\n";
+        let d_absent = "version: 1\nhistory:\n  - color: rubeus\n";
 
         let srcs = sources(&[(G, &[("f", g), ("s", FULL_G)]), (D, &[("f", d_override)])]);
         let e = merge_effective(&whole(&[G, D]), &srcs)
@@ -580,8 +570,7 @@ history:
 
     #[test]
     fn deterministic_output() {
-        let c =
-            "version: 1\ncategory: 3\nhistory:\n  - from: 1980\n    to: 1990\n    color: rubeus\n";
+        let c = "version: 1\nhistory:\n  - from: 1980\n    to: 1990\n    color: rubeus\n";
         let srcs = sources(&[(G, &[("s", FULL_G), ("t", FULL_G)]), (C, &[("s", c)])]);
         let epochs = vec![ep(1969, 1975, &[G]), ep(1976, 2399, &[G, C])];
         let a = merge_effective(&epochs, &srcs).unwrap();
@@ -597,7 +586,7 @@ history:
 
     #[test]
     fn source_outside_chain_does_not_contribute() {
-        let c = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
+        let c = "version: 1\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (C, &[("s", c), ("c_only", FULL_G)])]);
         let reg = merge_effective(&whole(&[G]), &srcs).unwrap();
         assert_eq!(reg.get("s").unwrap().history[0].color, Some(Color::Albus));
@@ -610,7 +599,6 @@ history:
     fn example_1_temporal_field_merge() {
         let g = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - from: 1969
@@ -627,7 +615,6 @@ history:
 "#;
         let d = r#"
 version: 1
-category: 1
 history:
   - from: 1985
     to: 2009
@@ -668,7 +655,6 @@ history:
         // G : 1969–1979 et 1990–2399 (trou 1980–1989) ; D comble 1983–1985 seul.
         let g = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - from: 1969
@@ -685,7 +671,6 @@ history:
 "#;
         let d = r#"
 version: 1
-category: 1
 history:
   - from: 1983
     to: 1985
@@ -712,7 +697,7 @@ history:
     fn identical_values_with_different_active_set_not_merged() {
         // D redéclare exactement les valeurs de G à partir de 2000 :
         // ensemble actif différent → frontière conservée.
-        let d = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    color: albus\n";
+        let d = "version: 1\nhistory:\n  - from: 2000\n    color: albus\n";
         let srcs = sources(&[(G, &[("f", FULL_G)]), (D, &[("f", d)])]);
         let f = merge_effective(&whole(&[G, D]), &srcs)
             .unwrap()
@@ -727,7 +712,6 @@ history:
     fn temporality_can_change_and_come_back() {
         let g = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - from: 1969
@@ -774,7 +758,6 @@ history:
     fn example_2_composition_change() {
         let epi_g = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - date: { month: 1, day: 6 }
@@ -784,14 +767,12 @@ history:
 "#;
         let epi_c = r#"
 version: 1
-category: 0
 history:
   - mobile: { anchor: epiphania, offset: 0 }
 "#;
-        let ben_c = "version: 1\ncategory: 1\nhistory:\n  - precedence: 8\n    nature: festum\n";
+        let ben_c = "version: 1\nhistory:\n  - precedence: 8\n    nature: festum\n";
         let adal_g = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - from: 1996
@@ -840,7 +821,6 @@ history:
     fn composition_change_same_year_as_feast_version() {
         let g = r#"
 version: 1
-category: 1
 class: sanctus
 history:
   - from: 1969
@@ -855,7 +835,7 @@ history:
     nature: memoria
     color: albus
 "#;
-        let c = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
+        let c = "version: 1\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[(G, &[("f", g)]), (C, &[("f", c)])]);
         let epochs = vec![ep(1969, 1999, &[G]), ep(2000, 2399, &[G, C])];
         let f = merge_effective(&epochs, &srcs)
@@ -868,11 +848,11 @@ history:
         assert_eq!(f.history[1].color, Some(Color::Rubeus));
     }
 
-    // ── Racine : class, category, history absent ────────────────────────────
+    // ── Racine : class, history absent ────────────────────────────────────────
 
     #[test]
     fn class_absent_inherits_and_identical_is_accepted() {
-        let d_same = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - color: rubeus\n";
+        let d_same = "version: 1\nclass: sanctus\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d_same)])]);
         let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
         assert_eq!(reg.get("s").unwrap().class, Some(LiturgicalClass::Sanctus));
@@ -880,7 +860,7 @@ history:
 
     #[test]
     fn class_conflict_is_an_error() {
-        let d = "version: 1\ncategory: 1\nclass: dominus\nhistory:\n  - color: rubeus\n";
+        let d = "version: 1\nclass: dominus\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
         assert!(matches!(
@@ -897,7 +877,6 @@ history:
     fn new_slug_without_class_is_an_error() {
         let d = r#"
 version: 1
-category: 2
 history:
   - date: { month: 9, day: 9 }
     precedence: 4
@@ -912,48 +891,9 @@ history:
         ));
     }
 
-    /// Cas stephani : 1 dans generale et 2 dans le propre diocésain. Le
-    /// registre se construit (`FeastDef` ne porte aucune catégorie) ; le non-remplacement
-    /// de la catégorie de l'introductrice est prouvé globalement
-    /// (`identity::tests::min_rank_category_wins_over_more_specific_reintroduction`).
-    #[test]
-    fn delta_category_divergence_does_not_block_registry() {
-        let d = "version: 1\ncategory: 2\nhistory:\n  - precedence: 4\n    nature: sollemnitas\n";
-        let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d)])]);
-        let reg = merge_effective(&whole(&[G, D]), &srcs).unwrap();
-        assert!(reg.get("s").is_some());
-    }
-
-    /// La catégorie relève de la règle globale d'identité (A3), pas du registre
-    /// effectif : un changement d'introductrice entre époques ne produit pas, à
-    /// lui seul, d'erreur ici. Le même scénario (deux
-    /// introductrices de rang 1 aux catégories 3 et 1) est détecté par
-    /// l'univers global :
-    /// `identity::tests::former_epoch_conflict_scenario_is_detected_globally`.
-    #[test]
-    fn epoch_introducer_change_with_different_category_is_accepted() {
-        let c2 = "conferentiarum/c2";
-        let c_def = |cat: u8| {
-            format!(
-                "version: 1\ncategory: {cat}\nclass: sanctus\nhistory:\n  - date: {{ month: 4, day: 4 }}\n    precedence: 12\n    nature: memoria\n    color: albus\n"
-            )
-        };
-        let (a, b) = (c_def(3), c_def(1));
-        let srcs = sources(&[
-            (G, &[]),
-            (C, &[("x", a.as_str())]),
-            (c2, &[("x", b.as_str())]),
-            (D, &[]),
-        ]);
-        let epochs = vec![ep(1969, 1999, &[G, C, D]), ep(2000, 2399, &[G, c2, D])];
-        let reg = merge_effective(&epochs, &srcs).unwrap();
-        let f = reg.get("x").unwrap();
-        assert_eq!(bounds(f), vec![(1969, 1999), (2000, 2399)]);
-    }
-
     #[test]
     fn history_absent_delta_accepted_when_introduced_before() {
-        let d = "version: 1\ncategory: 3\nclass: sanctus\n";
+        let d = "version: 1\nclass: sanctus\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (D, &[("s", d)])]);
         let f = merge_effective(&whole(&[G, D]), &srcs)
             .unwrap()
@@ -966,7 +906,7 @@ history:
 
     #[test]
     fn new_slug_without_history_is_an_error() {
-        let d = "version: 1\ncategory: 3\nclass: sanctus\n";
+        let d = "version: 1\nclass: sanctus\n";
         let srcs = sources(&[(G, &[]), (D, &[("arcadii", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
         assert!(matches!(
@@ -979,7 +919,7 @@ history:
 
     #[test]
     fn missing_temporality_reports_segment_bounds() {
-        let g = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - from: 1990\n    precedence: 12\n    nature: memoria\n    color: albus\n";
+        let g = "version: 1\nclass: sanctus\nhistory:\n  - from: 1990\n    precedence: 12\n    nature: memoria\n    color: albus\n";
         let srcs = sources(&[(G, &[("f", g)])]);
         let err = merge_effective(&whole(&[G]), &srcs).unwrap_err();
         assert!(matches!(
@@ -1000,7 +940,7 @@ history:
             ("color", "    precedence: 12\n    nature: memoria\n"),
         ] {
             let g = format!(
-                "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - to: 2000\n    date: {{ month: 1, day: 2 }}\n{body}"
+                "version: 1\nclass: sanctus\nhistory:\n  - to: 2000\n    date: {{ month: 1, day: 2 }}\n{body}"
             );
             let srcs = sources(&[(G, &[("f", g.as_str())])]);
             let err = merge_effective(&whole(&[G]), &srcs).unwrap_err();
@@ -1016,8 +956,8 @@ history:
     #[test]
     fn local_only_segment_missing_fields_fails() {
         // Union : D actif seul (G inactif) sans couleur → erreur.
-        let g = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - to: 1999\n    date: { month: 1, day: 2 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
-        let d = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    date: { month: 1, day: 2 }\n    precedence: 12\n    nature: memoria\n";
+        let g = "version: 1\nclass: sanctus\nhistory:\n  - to: 1999\n    date: { month: 1, day: 2 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
+        let d = "version: 1\nhistory:\n  - from: 2000\n    date: { month: 1, day: 2 }\n    precedence: 12\n    nature: memoria\n";
         let srcs = sources(&[(G, &[("f", g)]), (D, &[("f", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
         assert!(matches!(
@@ -1032,8 +972,8 @@ history:
 
     #[test]
     fn memoria_with_inherited_precedence_rejected_after_merge() {
-        let g = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: { month: 1, day: 2 }\n    precedence: 7\n    nature: festum\n    color: albus\n";
-        let d = "version: 1\ncategory: 1\nhistory:\n  - nature: memoria\n";
+        let g = "version: 1\nclass: sanctus\nhistory:\n  - date: { month: 1, day: 2 }\n    precedence: 7\n    nature: festum\n    color: albus\n";
+        let d = "version: 1\nhistory:\n  - nature: memoria\n";
         let srcs = sources(&[(G, &[("f", g)]), (D, &[("f", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
         assert!(matches!(
@@ -1044,7 +984,7 @@ history:
 
     #[test]
     fn vigil_with_inherited_non_sollemnitas_rejected_after_merge() {
-        let d = "version: 1\ncategory: 1\nhistory:\n  - has_vigil_mass: true\n";
+        let d = "version: 1\nhistory:\n  - has_vigil_mass: true\n";
         let srcs = sources(&[(G, &[("f", FULL_G)]), (D, &[("f", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
         assert!(matches!(
@@ -1055,7 +995,8 @@ history:
 
     #[test]
     fn unknown_collides_target_rejected_on_effective_registry() {
-        let d = "version: 1\ncategory: 1\nhistory:\n  - transfers:\n      - collides: absent\n        offset: 1\n";
+        let d =
+            "version: 1\nhistory:\n  - transfers:\n      - collides: absent\n        offset: 1\n";
         let srcs = sources(&[(G, &[("f", FULL_G)]), (D, &[("f", d)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();
         assert!(matches!(
@@ -1080,8 +1021,7 @@ history:
     /// du contributeur le plus spécifique de chaque segment (E2).
     #[test]
     fn specificity_is_per_segment_max_chain_position() {
-        let d =
-            "version: 1\ncategory: 1\nhistory:\n  - from: 2050\n    to: 2060\n    color: rubeus\n";
+        let d = "version: 1\nhistory:\n  - from: 2050\n    to: 2060\n    color: rubeus\n";
         let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("f", d)])]);
         let f = merge_effective(&whole(&[G, C, D]), &srcs)
             .unwrap()
@@ -1100,7 +1040,7 @@ history:
     /// position de D passe de 1 à 2 ; le segment est coupé.
     #[test]
     fn chain_change_shifts_position_and_splits_segment() {
-        let delta = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
+        let delta = "version: 1\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[(G, &[("f", FULL_G)]), (C, &[]), (D, &[("f", delta)])]);
         let epochs = vec![ep(1969, 1999, &[G, D]), ep(2000, 2399, &[G, C, D])];
         let f = merge_effective(&epochs, &srcs)
@@ -1115,12 +1055,12 @@ history:
     }
 
     /// E4 — remplace `technical_scope_mapping` et `scope_same_rank_*` : deux
-    /// sources de même catégorie ont des spécificités distinctes, données par
-    /// leur position dans la chaîne (jamais par leur catégorie).
+    /// sources de même type ont des spécificités distinctes, données par
+    /// leur position dans la chaîne (jamais par leur type).
     #[test]
-    fn same_category_sources_have_distinct_specificity() {
+    fn sibling_sources_have_distinct_specificity() {
         let d2 = "dioecesana/d2";
-        let delta = "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n";
+        let delta = "version: 1\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[
             (G, &[("f", FULL_G), ("g", FULL_G)]),
             (D, &[("f", delta)]),
@@ -1130,7 +1070,7 @@ history:
         assert_eq!(spec(reg.get("f").unwrap()), vec![1]);
         assert_eq!(spec(reg.get("g").unwrap()), vec![2]);
 
-        // Même catégorie à des époques différentes : position de l'époque.
+        // Même type à des époques différentes : position de l'époque.
         let c2 = "conferentiarum/c2";
         let srcs = sources(&[
             (G, &[("f", FULL_G)]),
@@ -1155,7 +1095,7 @@ history:
     /// D3d-2 — une entrée active sans aucun champ surchargé contribue.
     #[test]
     fn empty_local_entry_counts_as_contribution() {
-        let empty = "version: 1\ncategory: 1\nhistory:\n  - from: 1990\n";
+        let empty = "version: 1\nhistory:\n  - from: 1990\n";
         let srcs = sources(&[(G, &[("f", FULL_G)]), (D, &[("f", empty)])]);
         let f = merge_effective(&whole(&[G, D]), &srcs)
             .unwrap()
@@ -1170,16 +1110,14 @@ history:
         );
     }
 
-    // ── Q1 — stabilité de category entre époques (règles 1 à 3) ─────────────
+    // ── Introductrices et surcharges entre époques ───────────────────────────
 
-    /// Règles 1 et 2 sur plusieurs époques : l'introductrice (generale) reste
-    /// la même, la divergence des sources plus spécifiques (cas stephani)
-    /// n'est jamais une erreur. Le registre effectif ne porte pas de catégorie ;
-    /// la catégorie globale est prouvée dans `identity.rs`.
+    /// L'introductrice (generale) reste la même ; les surcharges plus
+    /// spécifiques varient d'une époque à l'autre.
     #[test]
-    fn category_stephani_divergence_across_epochs_is_not_a_conflict() {
-        let d = "version: 1\ncategory: 2\nhistory:\n  - precedence: 4\n    nature: sollemnitas\n";
-        let c = "version: 1\ncategory: 3\nhistory:\n  - color: rubeus\n";
+    fn overrides_varying_across_epochs_build_one_entry() {
+        let d = "version: 1\nhistory:\n  - precedence: 4\n    nature: sollemnitas\n";
+        let c = "version: 1\nhistory:\n  - color: rubeus\n";
         let srcs = sources(&[(G, &[("s", FULL_G)]), (C, &[("s", c)]), (D, &[("s", d)])]);
         let epochs = vec![
             ep(1969, 1969, &[G]),
@@ -1190,13 +1128,12 @@ history:
         assert!(reg.get("s").is_some());
     }
 
-    /// Règle 3, cas négatif : l'introductrice change d'une époque à l'autre
-    /// mais déclare la même catégorie — aucune erreur. Pendant global :
-    /// `identity::tests::introducer_change_between_ranks_without_category_change_gives_one_identity`.
+    /// L'introductrice change d'une époque à l'autre. Pendant global :
+    /// `identity::tests::introducers_of_several_ranks_give_one_identity`.
     #[test]
-    fn category_introducer_change_with_same_category_is_accepted() {
+    fn introducer_change_between_epochs_builds_one_entry() {
         let c2 = "conferentiarum/c2";
-        let def = "version: 1\ncategory: 3\nclass: sanctus\nhistory:\n  - date: { month: 4, day: 4 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
+        let def = "version: 1\nclass: sanctus\nhistory:\n  - date: { month: 4, day: 4 }\n    precedence: 12\n    nature: memoria\n    color: albus\n";
         let srcs = sources(&[(G, &[]), (C, &[("x", def)]), (c2, &[("x", def)]), (D, &[])]);
         let epochs = vec![ep(1969, 1999, &[G, C, D]), ep(2000, 2399, &[G, c2, D])];
         let reg = merge_effective(&epochs, &srcs).unwrap();
@@ -1216,7 +1153,7 @@ history:
 
     fn with_rule(precedence: u8, nature: &str, transfers: &str) -> String {
         format!(
-            "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: {{ month: 8, day: 15 }}\n    \
+            "version: 1\nclass: sanctus\nhistory:\n  - date: {{ month: 8, day: 15 }}\n    \
              precedence: {precedence}\n    nature: {nature}\n    color: albus\n    transfers: {transfers}\n"
         )
     }
@@ -1269,8 +1206,9 @@ history:
     fn transfer_eligibility_is_checked_on_effective_segments() {
         let g = with_rule(3, "sollemnitas", RULE);
         // La surcharge rend la règle héritée inopérante, à partir de 2000.
-        let demoted = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    precedence: 8\n    nature: festum\n";
-        let neutralized = "version: 1\ncategory: 1\nhistory:\n  - from: 2000\n    precedence: 8\n    nature: festum\n    transfers: []\n";
+        let demoted =
+            "version: 1\nhistory:\n  - from: 2000\n    precedence: 8\n    nature: festum\n";
+        let neutralized = "version: 1\nhistory:\n  - from: 2000\n    precedence: 8\n    nature: festum\n    transfers: []\n";
 
         let srcs = sources(&[(G, &[("f", &g), ("s", FULL_G)]), (D, &[("f", demoted)])]);
         let err = merge_effective(&whole(&[G, D]), &srcs).unwrap_err();

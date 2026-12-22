@@ -46,7 +46,6 @@ fn minimal_rite(base: &Path) -> PathBuf {
 
     let yaml = r#"
 version: 1
-category: 0
 class: dominus
 history:
   - mobile:

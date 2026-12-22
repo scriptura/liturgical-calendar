@@ -4,39 +4,30 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 // ---------------------------------------------------------------------------
-// Layout FeastID — [ Rank: 2 bits | Category: 2 bits | Sequence: 12 bits ]
+// Layout FeastID — [ Rank: 2 bits | Sequence: 14 bits ]
 // ---------------------------------------------------------------------------
 
 /// Première séquence allouable dans un compartiment (0 est réservé :
 /// `0x0000` est la Padding Entry).
 pub const FIRST_SEQUENCE: u16 = 1;
 /// Dernière séquence allouable dans un compartiment (incluse).
-pub const LAST_SEQUENCE: u16 = 0x0FFF;
-/// Nombre de compartiments `(rank_bits, category)` : 4 × 4.
-pub const BUCKET_COUNT: usize = 16;
+pub const LAST_SEQUENCE: u16 = 0x3FFF;
+/// Nombre de compartiments : une case par valeur des bits Rank.
+pub const BUCKET_COUNT: usize = 4;
 
 /// Plus grande valeur admise des bits Rank (`11` n'est pas défini).
 pub const MAX_RANK_BITS: u8 = 2;
-/// Plus grande catégorie représentable sur deux bits.
-pub const MAX_CATEGORY: u8 = 3;
 
-/// Assemble un FeastID depuis ses trois champs.
+/// Assemble un FeastID depuis ses deux champs.
 ///
-/// Aucune troncature : un champ hors plage (`rank > 2`, `category > 3`,
-/// séquence hors `1..=4095`) est rejeté par
+/// Aucune troncature : un champ hors plage (`rank > 2`, séquence hors
+/// `1..=16383`) est rejeté par
 /// [`ForgeError::FeastIdComponentOutOfRange`].
-pub fn build_feast_id(rank: u8, category: u8, sequence: u16) -> Result<u16, ForgeError> {
-    if rank > MAX_RANK_BITS
-        || category > MAX_CATEGORY
-        || !(FIRST_SEQUENCE..=LAST_SEQUENCE).contains(&sequence)
-    {
-        return Err(ForgeError::FeastIdComponentOutOfRange {
-            rank,
-            category,
-            sequence,
-        });
+pub fn build_feast_id(rank: u8, sequence: u16) -> Result<u16, ForgeError> {
+    if rank > MAX_RANK_BITS || !(FIRST_SEQUENCE..=LAST_SEQUENCE).contains(&sequence) {
+        return Err(ForgeError::FeastIdComponentOutOfRange { rank, sequence });
     }
-    Ok(((rank as u16) << 14) | ((category as u16) << 12) | sequence)
+    Ok(((rank as u16) << 14) | sequence)
 }
 
 /// Bits 15..14.
@@ -44,20 +35,9 @@ pub fn rank_bits_of(id: u16) -> u8 {
     (id >> 14) as u8
 }
 
-/// Bits 13..12.
-pub fn category_of(id: u16) -> u8 {
-    ((id >> 12) & 0x3) as u8
-}
-
-/// Bits 11..0.
+/// Bits 13..0.
 pub fn sequence_of(id: u16) -> u16 {
-    id & 0x0FFF
-}
-
-/// Index du compartiment `(rank_bits, category)` dans une table de
-/// `BUCKET_COUNT` cases.
-pub fn bucket_index(rank: u8, category: u8) -> usize {
-    (((rank & 0x3) << 2) | (category & 0x3)) as usize
+    id & LAST_SEQUENCE
 }
 
 // ---------------------------------------------------------------------------
@@ -68,7 +48,7 @@ pub fn bucket_index(rank: u8, category: u8) -> usize {
 ///
 /// Invariants (vérifiés au chargement, maintenus par les opérations) :
 ///
-/// - **I1** — chaque ID a une séquence dans `1..=4095` et des bits Rank ≠ `11` ;
+/// - **I1** — chaque ID a une séquence dans `1..=16383` et des bits Rank ≠ `11` ;
 /// - **I2** — un ID apparaît au plus une fois dans `entries ∪ tombstones` ;
 /// - **I3** — un slug apparaît au plus une fois dans `entries ∪ tombstones`
 ///   (un slug n'a jamais qu'un seul FeastID au cours de sa vie) ;
@@ -235,30 +215,30 @@ impl FeastRegistryLock {
         Some(id)
     }
 
-    /// Hauts de compartiment : pour chaque `(rank_bits, category)`, la plus
+    /// Hauts de compartiment : pour chaque valeur des bits Rank, la plus
     /// grande séquence connue parmi les IDs actifs **et** retirés (0 si vide).
     pub fn high_water(&self) -> [u16; BUCKET_COUNT] {
         let mut hw = [0u16; BUCKET_COUNT];
         for &id in self.entries.values().chain(self.tombstones.keys()) {
-            let slot = &mut hw[bucket_index(rank_bits_of(id), category_of(id))];
+            let slot = &mut hw[usize::from(rank_bits_of(id))];
             *slot = (*slot).max(sequence_of(id));
         }
         hw
     }
 
-    /// Alloue un nouvel ID dans `(rank, category)` pour un slug inconnu du
+    /// Alloue un nouvel ID dans le compartiment `rank` pour un slug inconnu du
     /// lock (ni actif ni retiré) et l'enregistre.
     ///
     /// La séquence est `max(actifs ∪ retirés du compartiment) + 1` : allocation
     /// monotone, aucun ID déjà émis ne peut être réémis.
-    pub fn allocate_new(&mut self, slug: &str, rank: u8, category: u8) -> Result<u16, ForgeError> {
-        // Garde avant tout calcul d'index : `bucket_index` masque ses entrées.
-        build_feast_id(rank, category, FIRST_SEQUENCE)?;
-        let next = self.high_water()[bucket_index(rank, category)] + 1;
+    pub fn allocate_new(&mut self, slug: &str, rank: u8) -> Result<u16, ForgeError> {
+        // Garde avant tout accès au tableau des compartiments.
+        build_feast_id(rank, FIRST_SEQUENCE)?;
+        let next = self.high_water()[usize::from(rank)] + 1;
         if next > LAST_SEQUENCE {
-            return Err(ForgeError::FeastIDExhausted { rank, category });
+            return Err(ForgeError::FeastIDExhausted { rank });
         }
-        let id = build_feast_id(rank, category, next)?;
+        let id = build_feast_id(rank, next)?;
         self.pin(slug, id);
         Ok(id)
     }
@@ -290,39 +270,31 @@ mod tests {
 
     #[test]
     fn build_and_split_feast_id() {
-        let id = build_feast_id(2, 3, 0x0ABC).unwrap();
+        let id = build_feast_id(2, 0x3ABC).unwrap();
         assert_eq!(id, 0xBABC);
         assert_eq!(rank_bits_of(id), 2);
-        assert_eq!(category_of(id), 3);
-        assert_eq!(sequence_of(id), 0x0ABC);
+        assert_eq!(sequence_of(id), 0x3ABC);
     }
 
     #[test]
     fn build_feast_id_rejects_out_of_range_components() {
-        for category in [4u8, 255] {
-            assert!(matches!(
-                build_feast_id(0, category, 1),
-                Err(ForgeError::FeastIdComponentOutOfRange { category: c, .. }) if c == category
-            ));
-        }
-        assert!(build_feast_id(3, 0, 1).is_err());
-        assert!(build_feast_id(0, 0, 0).is_err());
-        assert!(build_feast_id(0, 0, 4096).is_err());
-        assert_eq!(build_feast_id(2, 3, 4095).unwrap(), 0xBFFF);
+        assert!(build_feast_id(3, 1).is_err());
+        assert!(build_feast_id(0, 0).is_err());
+        assert!(build_feast_id(0, 16384).is_err());
+        assert_eq!(build_feast_id(2, 16383).unwrap(), 0xBFFF);
     }
 
     #[test]
-    fn allocate_new_rejects_category_4_and_255_without_touching_the_lock() {
+    fn allocate_new_rejects_reserved_rank_without_touching_the_lock() {
         let mut lock = FeastRegistryLock::default();
-        lock.allocate_new("a", 0, 0).unwrap();
+        lock.allocate_new("a", 0).unwrap();
         let before = lock.clone();
-        for category in [4u8, 255] {
+        for rank in [3u8, 255] {
             assert!(matches!(
-                lock.allocate_new("x", 0, category),
-                Err(ForgeError::FeastIdComponentOutOfRange { .. })
+                lock.allocate_new("x", rank),
+                Err(ForgeError::FeastIdComponentOutOfRange { rank: r, .. }) if r == rank
             ));
         }
-        assert!(lock.allocate_new("x", 3, 0).is_err());
         assert_eq!(lock, before);
     }
 
@@ -336,9 +308,9 @@ mod tests {
     #[test]
     fn roundtrip_with_entries_and_tombstones_is_byte_stable() {
         let mut lock = FeastRegistryLock::default();
-        lock.allocate_new("b", 0, 1).unwrap();
-        lock.allocate_new("a", 0, 1).unwrap();
-        lock.allocate_new("c", 2, 2).unwrap();
+        lock.allocate_new("b", 0).unwrap();
+        lock.allocate_new("a", 0).unwrap();
+        lock.allocate_new("c", 2).unwrap();
         lock.tombstone("b");
         lock.tombstone("c");
         let text = lock.to_toml().unwrap();
@@ -346,8 +318,8 @@ mod tests {
         assert_eq!(back, lock);
         assert_eq!(back.to_toml().unwrap(), text);
         // Tombstones triés par ID et portant leur slug.
-        let first = text.find("id = 4097").unwrap();
-        let second = text.find("id = 40961").unwrap();
+        let first = text.find("id = 1\n").unwrap();
+        let second = text.find("id = 32769").unwrap();
         assert!(first < second, "{text}");
     }
 
@@ -410,7 +382,7 @@ mod tests {
 
     #[test]
     fn sequence_zero_and_rank_11_are_rejected() {
-        let zero = "tombstones = []\n[entries]\na = 4096\n"; // 0x1000
+        let zero = "tombstones = []\n[entries]\na = 16384\n"; // 0x4000
         assert!(matches!(parse(zero), Err(ForgeError::LockFileMalformed(_))));
         let padding = "tombstones = []\n[entries]\na = 0\n";
         assert!(matches!(
@@ -433,7 +405,7 @@ mod tests {
     #[test]
     fn retire_revive_retire_keeps_single_reserved_id() {
         let mut lock = FeastRegistryLock::default();
-        let id = lock.allocate_new("s", 0, 1).unwrap();
+        let id = lock.allocate_new("s", 0).unwrap();
         lock.tombstone("s");
         assert_eq!(lock.retired_id("s"), Some(id));
         assert_eq!(lock.revive("s"), Some(id));
@@ -448,10 +420,10 @@ mod tests {
     fn allocation_skips_retired_ids_even_when_bucket_has_no_active_entry() {
         // Ancien défaut : compteur initialisé sur le seul max des actifs.
         let mut lock = FeastRegistryLock::default();
-        let a = lock.allocate_new("a", 0, 1).unwrap();
+        let a = lock.allocate_new("a", 0).unwrap();
         lock.tombstone("a");
         assert!(lock.entries.is_empty());
-        let b = lock.allocate_new("b", 0, 1).unwrap();
+        let b = lock.allocate_new("b", 0).unwrap();
         assert_ne!(a, b);
         assert_eq!(sequence_of(b), sequence_of(a) + 1);
     }
@@ -460,31 +432,28 @@ mod tests {
     fn allocation_is_monotonic_per_bucket() {
         let mut lock = FeastRegistryLock::default();
         let ids: Vec<u16> = (0..5)
-            .map(|i| lock.allocate_new(&format!("s{i}"), 1, 2).unwrap())
+            .map(|i| lock.allocate_new(&format!("s{i}"), 1).unwrap())
             .collect();
-        assert_eq!(ids, vec![0x6001, 0x6002, 0x6003, 0x6004, 0x6005]);
+        assert_eq!(ids, vec![0x4001, 0x4002, 0x4003, 0x4004, 0x4005]);
         // Un autre compartiment est indépendant.
-        assert_eq!(lock.allocate_new("t", 0, 2).unwrap(), 0x2001);
+        assert_eq!(lock.allocate_new("t", 0).unwrap(), 0x0001);
     }
 
     #[test]
-    fn sequence_4095_is_allocatable_then_bucket_is_exhausted() {
+    fn sequence_16383_is_allocatable_then_bucket_is_exhausted() {
         let mut lock = FeastRegistryLock::default();
-        lock.pin("before", build_feast_id(2, 1, 4094).unwrap());
-        let last = lock.allocate_new("last", 2, 1).unwrap();
-        assert_eq!(sequence_of(last), 4095);
-        assert_eq!(last, 0x9FFF);
+        lock.pin("before", build_feast_id(2, 16382).unwrap());
+        let last = lock.allocate_new("last", 2).unwrap();
+        assert_eq!(sequence_of(last), 16383);
+        assert_eq!(last, 0xBFFF);
         assert!(matches!(
-            lock.allocate_new("over", 2, 1),
-            Err(ForgeError::FeastIDExhausted {
-                rank: 2,
-                category: 1
-            })
+            lock.allocate_new("over", 2),
+            Err(ForgeError::FeastIDExhausted { rank: 2 })
         ));
         // Un ID retiré au sommet du compartiment compte toujours.
         lock.tombstone("last");
         assert!(matches!(
-            lock.allocate_new("over", 2, 1),
+            lock.allocate_new("over", 2),
             Err(ForgeError::FeastIDExhausted { .. })
         ));
     }
@@ -496,8 +465,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("feast_registry.lock");
         let mut lock = FeastRegistryLock::default();
-        lock.allocate_new("a", 0, 0).unwrap();
-        lock.allocate_new("b", 0, 0).unwrap();
+        lock.allocate_new("a", 0).unwrap();
+        lock.allocate_new("b", 0).unwrap();
         lock.tombstone("a");
         lock.save(&path).unwrap();
         assert_eq!(FeastRegistryLock::load(&path).unwrap(), lock);

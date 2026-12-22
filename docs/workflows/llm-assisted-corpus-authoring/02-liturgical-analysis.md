@@ -18,9 +18,8 @@ Analyse uniquement les éléments fournis. N'effectue pas de recherche externe. 
 4. Une date mois/jour affichée dans le calendrier est une candidate à une date fixe. Ne crée pas d'ancre mobile sans indication suffisante.
 5. Une mention documentaire comme « transféré du… » doit être conservée comme note. Elle ne constitue pas, à elle seule, une règle Forge `transfers`.
 6. Une date d'édition, de dernière mise à jour ou de consultation n'est pas une date d'entrée en vigueur (`history[].from`). Si la période d'application n'est pas donnée, indique `INCONNU` à cette phase. Le défaut contractuel de 1969 sera appliqué à la génération YAML ; ne le présente pas comme une date historique prouvée.
-7. N'infère jamais `category` : c'est un compartiment technique du FeastID, sans sémantique liturgique.
-8. Ne fabrique ni YAML, ni FeastID, ni `variant_id`, ni composition.
-9. Conserve la transcription et les observations de phase 1 comme référence. Une correction ou une normalisation ne remplace jamais le texte original.
+7. Ne fabrique ni YAML, ni FeastID, ni `variant_id`, ni composition.
+8. Conserve la transcription et les observations de phase 1 comme référence. Une correction ou une normalisation ne remplace jamais le texte original.
 10. Ne déduis aucune exclusion du calendrier général ou d'une source moins spécifique à partir de la seule absence d'une célébration dans le document du propre. L'héritage reste applicable tant qu'une exclusion explicite n'est pas décidée au niveau de la composition selon ADR-016.
 11. Lorsque le propre présente des célébrations distinctes alors qu'une célébration collective apparentée pourrait exister dans une source moins spécifique, ne fusionne pas les identités et ne déclare pas encore d'exclusion. Signale seulement le rapprochement potentiel à examiner en phase 3, avec la distinction entre faits et hypothèses.
 12. Ne cherche pas à résoudre toutes les incertitudes. Donne les meilleures propositions défendables et poursuis jusqu'à la fin du relevé.

@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-21 12:23:36
+**Généré le:** 2026-12-22 22:20:27
 
 ## Racine du Workspace
 
@@ -126,7 +126,8 @@
 │   │   ├── ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md
 │   │   ├── ADR-013-source-composition.md
 │   │   ├── ADR-014-global-identity.md
-│   │   └── ADR-015-temporal-reference-frame.md
+│   │   ├── ADR-015-temporal-reference-frame.md
+│   │   └── ADR-016-composition-exclusions.md
 │   └── README.md
 ├── contracts
 │   └── liturgical-scheme.md
@@ -178,8 +179,12 @@
 │   │   ├── notitiae-597-NS-005-2020-pp-248-249-transfert-from-june-24-to-june-23-2022.pdf
 │   │   └── notitiae-597-NS-005-2020.pdf
 │   ├── hollidays-were-modified-after-1969.md
-│   └── table-of-precedence-of-liturgical-days.md
+│   └── table-of-precedence.md
 ├── workflows
+│   ├── handoffs
+│   │   ├── 01-removal-of-category-and-then-rank-from-the-identity-of-celebrations-HANDOFF.md
+│   │   ├── 02-make-composition-yaml-mandatory-HANDOFF.md
+│   │   └── 03-explicit-exclusions-of-inherited-celebrations-(ADR-016).md
 │   └── llm-assisted-corpus-authoring
 │       ├── 01-source-extraction.md
 │       ├── 02-liturgical-analysis.md
@@ -188,6 +193,6 @@
 │       └── README.md
 └── README.md
 
-13 directories, 63 files
+14 directories, 67 files
 ```
 

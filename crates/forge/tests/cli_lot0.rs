@@ -21,7 +21,6 @@ use std::process::{Command, Output};
 use liturgical_calendar_forge::{VariantRegistryLock, lock::FeastRegistryLock};
 
 const YAML_PASCHA: &str = "version: 1
-category: 0
 class: dominus
 history:
   - from: 1969
@@ -86,7 +85,7 @@ impl Sandbox {
         self.write(
             &format!("{source}/sanctorale/{slug}.yaml"),
             &format!(
-                "version: 1\ncategory: 1\n{class}history:\n  - date: {{ month: {month}, day: 10 }}\n\
+                "version: 1\n{class}history:\n  - date: {{ month: {month}, day: 10 }}\n\
                  \x20   from: 1969\n    precedence: 12\n    nature: memoria\n    color: albus\n"
             ),
         );

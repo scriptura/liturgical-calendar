@@ -35,7 +35,7 @@ fn rite(name: &str, when: &str) -> PathBuf {
     write(
         &rite.join("generale/sanctorale/f.yaml"),
         &format!(
-            "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - {when}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
+            "version: 1\nclass: sanctus\nhistory:\n  - {when}\n    precedence: 11\n    nature: memoria\n    color: albus\n"
         ),
     );
     write(

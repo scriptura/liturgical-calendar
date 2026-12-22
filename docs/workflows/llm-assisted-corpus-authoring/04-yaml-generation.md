@@ -17,7 +17,7 @@ Le résultat recherché est simple : créer uniquement les fichiers nécessaires
 - ADR-016 sur les exclusions déclarées dans la composition ;
 - le `composition.yaml` de la source cible, ainsi que ceux des sources moins spécifiques nécessaires à la chaîne de composition ;
 - le contenu des YAML/i18n existants pour les slugs réutilisés ou exclus ;
-- les décisions humaines déjà prises : source cible, année d'effet, `category` des nouveaux slugs, périodes d'exclusion et arbitrages éventuels.
+- les décisions humaines déjà prises : source cible, année d'effet, périodes d'exclusion et arbitrages éventuels.
 
 Ne transmettez pas tout le corpus. Les seuls contenus nécessaires sont ceux des identités rapprochées et des fichiers de composition qui déterminent l'héritage concerné.
 
@@ -40,7 +40,6 @@ Le rédacteur fournit ou confirme :
 - **Rite** : par défaut `romanus` ;
 - **Source cible** : identifiant exact, par exemple `conferentiarum/galliae` ou `dioecesana/sancti_stephani` ;
 - **Année d'effet** : année à partir de laquelle les nouvelles données s'appliquent, si elle est connue. Si aucune borne différente n'est fournie, appliquer le défaut contractuel de 1969 en omettant `from` dans un historique à une seule entrée ;
-- **Category** : valeur entière `0` à `3` explicitement choisie par le mainteneur pour chaque nouvelle identité ;
 - **Exclusions** : slugs hérités à retirer, périodes concernées et confirmation humaine ; ne les invente pas ;
 - **Composition** : fichier existant à préserver ou, pour une nouvelle source, décisions d'applicabilité et d'`include` nécessaires selon le type de source ;
 - **Arbitrages** : éventuelles décisions sur `class`, `nature`, `precedence`, `color`, les labels latins ou la portée d'un collectif.
@@ -108,15 +107,12 @@ Si une célébration est conservée au niveau général de la conférence et qu'
 Pour chaque YAML de célébration :
 
 - `version: 1` est requis ;
-- `category` est requis et doit être un entier de `0` à `3` ;
 - le slug est porté par le nom de fichier, pas par une clé YAML ;
 - `class` est une propriété de l'identité, pas une propriété locale librement modifiable.
 
-Pour un slug existant, reprends exactement la `category` existante. Ne modifie jamais sa `class` ; si elle est héritée d'une autre source, ne la redéclare pas inutilement. Le registre `feast_registry.lock` confirme seulement le slug et son FeastID : il ne contient pas les champs `category` ou `class`. Lis les YAML réels pour reprendre ces valeurs ; ne tente jamais de les déduire du nombre FeastID.
+Pour un slug existant, ne modifie jamais sa `class` ; si elle est héritée d'une autre source, ne la redéclare pas inutilement. Le registre `feast_registry.lock` confirme seulement le slug et son FeastID : il ne contient pas le champ `class`. Lis les YAML réels pour reprendre cette valeur ; ne tente jamais de la déduire du nombre FeastID.
 
 Si le slug est présent dans `[[tombstones]]`, vérifie dans la décision de phase 3 qu'il s'agit bien de la même identité réintroduite. Réutilise alors exactement le slug tombstoné ; Forge est responsable de retrouver l'identifiant réservé. Ne génère ni FeastID ni modification du registre.
-
-Pour un nouveau slug, n'invente pas `category`. Ne reprends pas automatiquement une valeur uniforme observée ailleurs et ne déduis pas la valeur du type de célébration, de sa classe ou de sa provenance. Si le mainteneur ne l'a pas fournie, ne produis pas un fichier présenté comme prêt à copier : place l'entrée dans la liste « à compléter » et indique la décision attendue.
 
 Pour un nouveau slug, utilise la `class` proposée en phase 2/3 seulement si elle est suffisamment claire. Si l'objet de la célébration laisse la classe indécidable, demande l'arbitrage dans la liste « à compléter ».
 

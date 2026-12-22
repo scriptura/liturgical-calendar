@@ -49,7 +49,7 @@ Pour chaque entrée `E###` :
 
 Dans `[entries]`, chaque clé est un slug enregistré et sa valeur est le FeastID numérique. Dans `[[tombstones]]`, le slug correspond à une identité retirée dont le FeastID reste réservé. Une entrée de `entries` confirme que l'identité est enregistrée ; un tombstone ne constitue pas une définition actuellement active, mais peut permettre de réintroduire la même identité avec le même slug et le même FeastID si son identité sémantique est confirmée.
 
-Le registre ne fournit ni les chemins des YAML, ni leur contenu, ni `category` ou `class`. N'infère jamais ces champs à partir du nombre FeastID, du slug ou du chemin. Une correspondance dans le registre ne prouve pas qu'un fichier existant est complet ou exploitable.
+Le registre ne fournit ni les chemins des YAML, ni leur contenu, ni `class`. N'infère jamais ce champ à partir du nombre FeastID, du slug ou du chemin. Une correspondance dans le registre ne prouve pas qu'un fichier existant est complet ou exploitable.
 
 Un fichier peut être un squelette, un placeholder ou un travail inachevé. Lis son contenu avant de le considérer comme une définition de référence ou de conclure qu'aucune contribution n'est nécessaire. Si le fichier est incomplet, signale-le sans prendre ses champs provisoires pour des données validées.
 
@@ -69,8 +69,8 @@ Un slug proposé reste un candidat à valider par le rédacteur. N'invente pas d
 
 Lorsque le contenu YAML existant est fourni :
 
-- relève exactement `category` et `class` ;
-- pour une identité existante, `category` et `class` sont immuables : ne propose pas de les modifier ;
+- relève exactement `class` ;
+- pour une identité existante, `class` est immuable : ne propose pas de la modifier ;
 - compare les dates/temporalités, `precedence`, `nature`, `color`, `has_vigil_mass` et `transfers` aux données des phases 1 et 2 ;
 - compare les dictionnaires i18n fournis (`la` et les locales disponibles) aux intitulés et mentions de la source ;
 - distingue les différences liturgiques des différences de libellé/annotation.
@@ -113,8 +113,7 @@ Une exception territoriale réservée à un futur propre diocésain (par exemple
 
 - La présence d'un slug dans `generale/` établit une identité générale, mais ne prouve pas à elle seule son activité pour chaque année.
 - Une date affichée différente dans le propre est une candidate à une date locale réassignée ; n'invente pas un bloc `transfers` Forge sans collision et règle technique établies.
-- Ne déduis jamais `category` pour une nouvelle identité. C'est un compartiment technique choisi par le mainteneur, sans signification liturgique. Ne propose pas une valeur uniforme pour toutes les nouvelles identités par simple commodité.
-- Pour une identité existante, réutilise exactement les valeurs lues dans son YAML ; si le contenu manque, note simplement « valeur à reprendre du fichier existant ».
+- Pour une identité existante, réutilise exactement la `class` lue dans son YAML ; si le contenu manque, note simplement « valeur à reprendre du fichier existant ».
 - Ne crée ni `feast_registry.lock`, ni `variant_registry.lock`. Ne modifie pas ces fichiers.
 - Toute source non générale doit disposer d'un `composition.yaml` après le refactor préalable. Pour une source `conferentiarum/`, le fichier est obligatoire même si aucun `include` n'est permis ; le calendrier général reste implicite. Ne signale jamais son absence comme un comportement normal.
 - Ne modifie pas toi-même la composition à cette phase : propose les exclusions et les périodes dans le rapport, sans générer de YAML.
@@ -135,7 +134,7 @@ Puis fournis :
 4. les chemins exacts des fichiers de célébration et i18n à lire ou à fournir ;
 5. les fichiers `composition.yaml` nécessaires pour comprendre la chaîne de la cible ;
 6. un tableau séparé des exclusions candidates : source qui exclut, slug, source d'origine héritée, période, preuve de présence héritée, raison du retrait, statut de confirmation humaine et état de l'implémentation ADR-016 ;
-7. un court relevé des décisions humaines indispensables (`category`, `class`, identité tombstonée, année d'effet, exclusion à confirmer, etc.).
+7. un court relevé des décisions humaines indispensables (`class`, identité tombstonée, année d'effet, exclusion à confirmer, etc.).
 
 Dans la colonne « Statut du rapprochement », précise explicitement `entries`, `tombstone`, `ambigu` ou `absent du registre` lorsque le registre est fourni. Ne présente pas un chemin supposé comme vérifié. Ne produis aucun YAML à cette phase.
 

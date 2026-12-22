@@ -191,16 +191,6 @@ pub enum ForgeError {
         second_source: SourceId,
         second_class: LiturgicalClass,
     },
-    /// La source introductrice du slug diffère selon l'époque de composition
-    /// et déclare une `category` différente : la règle de première
-    /// introduction ne désigne pas une valeur unique.
-    CategoryConflict {
-        slug: String,
-        first_source: SourceId,
-        first_category: u8,
-        second_source: SourceId,
-        second_category: u8,
-    },
     /// Segment effectif actif sans temporalité après fusion.
     MissingTemporality {
         slug: String,
@@ -333,18 +323,11 @@ pub enum ForgeError {
         kald_path: std::path::PathBuf,
         reason: String,
     },
-    /// Composante de FeastID hors plage (`rank > 2`, `category > 3`,
-    /// séquence hors `1..=4095`) : jamais tronquée.
+    /// Composante de FeastID hors plage (`rank > 2`, séquence hors
+    /// `1..=16383`) : jamais tronquée.
     FeastIdComponentOutOfRange {
         rank: u8,
-        category: u8,
         sequence: u16,
-    },
-    /// Inventaire d'identité : `category` hors `[0, 3]`.
-    InvalidFeastCategory {
-        source: SourceId,
-        slug: String,
-        category: i64,
     },
     /// Inventaire d'identité : aucune source du rite n'introduit ce slug
     /// (aucun `history` non vide) ; sources qui le déclarent, triées.
@@ -352,21 +335,13 @@ pub enum ForgeError {
         slug: String,
         sources: Vec<SourceId>,
     },
-    /// L'ID épinglé dans le lock encode une catégorie différente de celle de
-    /// l'univers d'identité. Jamais contourné par une réallocation.
-    FeastIdCategoryMismatch {
-        slug: String,
-        lock_id: u16,
-        category: u8,
-    },
     /// Slug d'un registre cible absent de la table globale des FeastID.
     MissingFeastId {
         slug: String,
     },
-    /// Plus d'IDs disponibles pour ce couple (rank, category).
+    /// Plus d'IDs disponibles dans le compartiment `rank`.
     FeastIDExhausted {
         rank: u8,
-        category: u8,
     },
     /// Plus de variant_id disponibles (> 65 535 cibles — cas théorique).
     VariantIDExhausted,

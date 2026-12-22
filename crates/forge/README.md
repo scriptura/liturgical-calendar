@@ -136,7 +136,6 @@ Exemple de célébration et de son libellé latin :
 ```yaml
 # corpus/romanus/generale/sanctorale/06/petri_et_pauli.yaml
 version: 1
-category: 1
 class: sanctus
 history:
   - date:
@@ -155,7 +154,7 @@ history:
     label: "Ss. Petri et Pauli, apostolorum"
 ```
 
-Dans un fichier de célébration, `version` et `category` sont obligatoires. `category` (0–3) est un compartiment du FeastID sans signification liturgique. `class` (`dominus`, `virgo`, `sanctus`, `proprium`) est facultative dans un fichier, mais doit être déclarée au moins une fois dans la chaîne, de façon identique partout ; elle est obligatoire dans le registre effectif et sert de départage à préséance égale. Un champ absent d'une entrée de `history` signifie héritage.
+Dans un fichier de célébration, `version` est obligatoire. `class` (`dominus`, `virgo`, `sanctus`, `proprium`) est facultative dans un fichier, mais doit être déclarée au moins une fois dans la chaîne, de façon identique partout ; elle est obligatoire dans le registre effectif et sert de départage à préséance égale. Un champ absent d'une entrée de `history` signifie héritage.
 
 Le contrat complet (syntaxe, valeurs admises, historiques, transferts, fusion, collisions, i18n) est dans [`docs/contracts/liturgical-scheme.md`](../../docs/contracts/liturgical-scheme.md).
 

@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 use liturgical_calendar_forge::identity::list_rite_sources;
 use liturgical_calendar_forge::variant_lock::VariantRegistryLock;
 
-const FEAST: &str = "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: { month: 5, day: 10 }\n    from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n";
+const FEAST: &str = "version: 1\nclass: sanctus\nhistory:\n  - date: { month: 5, day: 10 }\n    from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n";
 const LABEL: &str = "version: 1\nhistory:\n  - label: \"Sanctus G\"\n";
 
 struct Sandbox {

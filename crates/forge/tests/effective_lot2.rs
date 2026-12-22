@@ -77,7 +77,7 @@ fn id(s: &str) -> SourceId {
 
 fn full(month: u8, day: u8, prec: u8, nature: &str, color: &str) -> String {
     format!(
-        "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: {prec}\n    nature: {nature}\n    color: {color}\n"
+        "version: 1\nclass: sanctus\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: {prec}\n    nature: {nature}\n    color: {color}\n"
     )
 }
 
@@ -196,7 +196,6 @@ fn scenario(name: &str) -> Rite {
         "generale",
         "temporale/epi.yaml",
         r#"version: 1
-category: 0
 class: dominus
 history:
   - from: 1969
@@ -222,7 +221,6 @@ history:
         "generale",
         "sanctorale/03/iosephi.yaml",
         r#"version: 1
-category: 1
 class: sanctus
 history:
   - from: 1969
@@ -248,30 +246,29 @@ history:
     r.feast(
         "conferentiarum/c1",
         "temporale/epi.yaml",
-        "version: 1\ncategory: 0\nhistory:\n  - mobile: { anchor: epiphania, offset: 0 }\n",
+        "version: 1\nhistory:\n  - mobile: { anchor: epiphania, offset: 0 }\n",
     );
     r.feast(
         "conferentiarum/c1",
         "sanctorale/s.yaml",
-        "version: 1\ncategory: 3\nhistory:\n  - from: 1980\n    to: 1995\n    color: rubeus\n",
+        "version: 1\nhistory:\n  - from: 1980\n    to: 1995\n    color: rubeus\n",
     );
     // c2 : autre surcharge ; transfers vidés explicitement pour iosephi.
     r.feast(
         "conferentiarum/c2",
         "sanctorale/s.yaml",
-        "version: 1\ncategory: 3\nhistory:\n  - precedence: 11\n    has_vigil_mass: false\n",
+        "version: 1\nhistory:\n  - precedence: 11\n    has_vigil_mass: false\n",
     );
     r.feast(
         "conferentiarum/c2",
         "sanctorale/iosephi.yaml",
-        "version: 1\ncategory: 1\nhistory:\n  - from: 2005\n    to: 2020\n    transfers: []\n",
+        "version: 1\nhistory:\n  - from: 2005\n    to: 2020\n    transfers: []\n",
     );
     // d : fête propre (union, introduite localement) et surcharge de epi.
     r.feast(
         "dioecesana/d",
         "sanctorale/patroni.yaml",
         r#"version: 1
-category: 2
 class: proprium
 history:
   - from: 1980
@@ -284,13 +281,13 @@ history:
     r.feast(
         "dioecesana/d",
         "temporale/epi.yaml",
-        "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - from: 2000\n    to: 2010\n",
+        "version: 1\nclass: dominus\nhistory:\n  - from: 2000\n    to: 2010\n",
     );
     // alia/z : hors chaîne, ne doit rien changer.
     r.feast(
         "alia/z",
         "sanctorale/s.yaml",
-        "version: 1\ncategory: 1\nhistory:\n  - color: niger\n",
+        "version: 1\nhistory:\n  - color: niger\n",
     );
     r.feast(
         "alia/z",
@@ -374,7 +371,7 @@ fn target_not_applicable_falls_back_to_generale() {
     r.feast(
         "dioecesana/d",
         "sanctorale/s.yaml",
-        "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n",
+        "version: 1\nhistory:\n  - color: rubeus\n",
     );
     let reg = r.build("dioecesana/d").unwrap();
     let s = reg.get("s").unwrap();
@@ -413,7 +410,7 @@ fn no_parent_inferred_from_path_or_category() {
     r.feast(
         "conferentiarum/c",
         "sanctorale/s.yaml",
-        "version: 1\ncategory: 1\nhistory:\n  - color: rubeus\n",
+        "version: 1\nhistory:\n  - color: rubeus\n",
     );
     let reg = r.build("dioecesana/d").unwrap();
     assert_eq!(reg.get("s").unwrap().history[0].color, Some(Color::Albus));
@@ -518,7 +515,7 @@ fn legacy_root_layout_rejected_by_new_pipeline() {
     r.feast(
         "generale",
         "sanctorale/s.yaml",
-        "version: 1\ncategory: 1\nclass: sanctus\ndate:\n  month: 5\n  day: 1\nhistory:\n  - precedence: 10\n    nature: memoria\n    color: albus\n",
+        "version: 1\nclass: sanctus\ndate:\n  month: 5\n  day: 1\nhistory:\n  - precedence: 10\n    nature: memoria\n    color: albus\n",
     );
     let err = r.build("generale").unwrap_err();
     assert!(matches!(err, ForgeError::Parse(_)));

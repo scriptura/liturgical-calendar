@@ -48,7 +48,7 @@ impl Sandbox {
         self.write(
             &format!("{source}/sanctorale/{slug}.yaml"),
             &format!(
-                "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - date: {{ month: 5, day: {day} }}\n\
+                "version: 1\nclass: sanctus\nhistory:\n  - date: {{ month: 5, day: {day} }}\n\
                  \x20   from: 1969\n    precedence: 11\n    nature: memoria\n    color: albus\n"
             ),
         );

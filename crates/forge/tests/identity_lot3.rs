@@ -21,7 +21,7 @@ use liturgical_calendar_forge::identity::{
     FeastIdTable, assign_feast_ids, resolve_identities, scan_identity_sources,
     sync_feast_registry_lock,
 };
-use liturgical_calendar_forge::lock::{FeastRegistryLock, category_of, rank_bits_of};
+use liturgical_calendar_forge::lock::{FeastRegistryLock, rank_bits_of};
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -72,43 +72,42 @@ fn sid(s: &str) -> SourceId {
     SourceId::parse(s).unwrap()
 }
 
-fn full(category: u8, class: &str, month: u8, day: u8) -> String {
+fn full(class: &str, month: u8, day: u8) -> String {
     format!(
-        "version: 1\ncategory: {category}\nclass: {class}\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: 12\n    nature: memoria\n    color: albus\n"
+        "version: 1\nclass: {class}\nhistory:\n  - date: {{ month: {month}, day: {day} }}\n    precedence: 12\n    nature: memoria\n    color: albus\n"
     )
 }
 
-const PASCHA: &str = "version: 1\ncategory: 0\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n";
+const PASCHA: &str = "version: 1\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: 0\n    precedence: 1\n    nature: sollemnitas\n    color: albus\n";
 
 /// Rite de référence, valide pour l'univers et pour trois cibles :
 ///
-/// - `generale` : `dominica_resurrectionis`, `a`, `b` (catégorie 1) ;
-/// - `conferentiarum/c` : introduit `n` (catégorie 3), delta sur `a` ;
-/// - `dioecesana/d` → inclut `c` ; introduit `x` (2) ;
-/// - `dioecesana/e` → général seul ; introduit `y` (2) et réintroduit `n`
-///   avec la catégorie 2 (la catégorie globale reste 3) ;
-/// - `alia/z` (DRAFT) : introduit `w` (2), hors de toute cible compilée ;
+/// - `generale` : `dominica_resurrectionis`, `a`, `b` ;
+/// - `conferentiarum/c` : introduit `n`, delta sur `a` ;
+/// - `dioecesana/d` → inclut `c` ; introduit `x` ;
+/// - `dioecesana/e` → général seul ; introduit `y` et réintroduit `n` ;
+/// - `alia/z` (DRAFT) : introduit `w`, hors de toute cible compilée ;
 /// - bruit : i18n, README, `composition.yaml`, fichier au niveau catégorie.
 fn reference_rite(name: &str) -> Rite {
     let r = Rite::new(name);
     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
-        .feast("generale", "a", &full(1, "sanctus", 1, 10))
-        .feast("generale", "b", &full(1, "sanctus", 1, 11))
-        .feast("conferentiarum/c", "n", &full(3, "sanctus", 2, 10))
-        .feast("conferentiarum/c", "a", "version: 1\ncategory: 2\n")
+        .feast("generale", "a", &full("sanctus", 1, 10))
+        .feast("generale", "b", &full("sanctus", 1, 11))
+        .feast("conferentiarum/c", "n", &full("sanctus", 2, 10))
+        .feast("conferentiarum/c", "a", "version: 1\n")
         .write(
             "dioecesana/d/composition.yaml",
             "version: 1\nhistory:\n  - include: conferentiarum/c\n",
         )
-        .feast("dioecesana/d", "x", &full(2, "proprium", 3, 10))
+        .feast("dioecesana/d", "x", &full("proprium", 3, 10))
         .write(
             "dioecesana/e/composition.yaml",
             "version: 1\nhistory:\n  - from: 1969\n",
         )
-        .feast("dioecesana/e", "y", &full(2, "proprium", 4, 10))
-        .feast("dioecesana/e", "n", &full(2, "sanctus", 2, 11))
+        .feast("dioecesana/e", "y", &full("proprium", 4, 10))
+        .feast("dioecesana/e", "n", &full("sanctus", 2, 11))
         .write("alia/z/DRAFT", "")
-        .feast("alia/z", "w", &full(2, "proprium", 5, 10))
+        .feast("alia/z", "w", &full("proprium", 5, 10))
         // Bruit : jamais lu par l'inventaire.
         .write(
             "generale/i18n/la/a.yaml",
@@ -135,15 +134,15 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
     let r1 = reference_rite("order_1");
     // Même contenu, fichiers créés dans l'ordre inverse.
     let r2 = Rite::new("order_2");
-    r2.feast("alia/z", "w", &full(2, "proprium", 5, 10))
+    r2.feast("alia/z", "w", &full("proprium", 5, 10))
         .write("alia/z/DRAFT", "")
-        .feast("dioecesana/e", "n", &full(2, "sanctus", 2, 11))
-        .feast("dioecesana/e", "y", &full(2, "proprium", 4, 10))
-        .feast("dioecesana/d", "x", &full(2, "proprium", 3, 10))
-        .feast("conferentiarum/c", "a", "version: 1\ncategory: 2\n")
-        .feast("conferentiarum/c", "n", &full(3, "sanctus", 2, 10))
-        .feast("generale", "b", &full(1, "sanctus", 1, 11))
-        .feast("generale", "a", &full(1, "sanctus", 1, 10))
+        .feast("dioecesana/e", "n", &full("sanctus", 2, 11))
+        .feast("dioecesana/e", "y", &full("proprium", 4, 10))
+        .feast("dioecesana/d", "x", &full("proprium", 3, 10))
+        .feast("conferentiarum/c", "a", "version: 1\n")
+        .feast("conferentiarum/c", "n", &full("sanctus", 2, 10))
+        .feast("generale", "b", &full("sanctus", 1, 11))
+        .feast("generale", "a", &full("sanctus", 1, 10))
         .write("generale/temporale/dominica_resurrectionis.yaml", PASCHA);
 
     let p1 = scan_identity_sources(&r1.root).unwrap();
@@ -164,7 +163,6 @@ fn draft_sources_are_part_of_the_universe() {
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let w = table.get("w").expect("slug d'une source DRAFT");
     assert_eq!(rank_bits_of(w), 2);
-    assert_eq!(category_of(w), 2);
 }
 
 #[test]
@@ -182,32 +180,6 @@ fn i18n_and_documentary_files_are_not_ingested() {
 }
 
 #[test]
-fn out_of_chain_source_with_invalid_category_is_a_global_error() {
-    for bad in [4, 255] {
-        let r = reference_rite(&format!("bad_category_{bad}"));
-        r.feast(
-            "alia/z",
-            "w",
-            &format!("version: 1\ncategory: {bad}\nhistory:\n  - from: 1969\n"),
-        );
-        let lock = r.lock_path("feast_registry.lock");
-        match r.sync(&lock) {
-            Err(ForgeError::InvalidFeastCategory {
-                source,
-                slug,
-                category,
-            }) => {
-                assert_eq!(source, sid("alia/z"));
-                assert_eq!(slug, "w");
-                assert_eq!(category, bad);
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(!lock.exists(), "aucun lock écrit en cas d'erreur");
-    }
-}
-
-#[test]
 fn out_of_chain_liturgical_defect_does_not_block_the_universe() {
     let r = reference_rite("liturgical_defect");
     // Préséance, nature, temporalité et transferts invalides : hors du
@@ -215,7 +187,7 @@ fn out_of_chain_liturgical_defect_does_not_block_the_universe() {
     r.feast(
         "alia/z",
         "w",
-        "version: 1\ncategory: 2\nclass: proprium\nhistory:\n  - precedence: 99\n    nature: nonsense\n    mobile: { anchor: nowhere, offset: 0 }\n    transfers: oops\n",
+        "version: 1\nclass: proprium\nhistory:\n  - precedence: 99\n    nature: nonsense\n    mobile: { anchor: nowhere, offset: 0 }\n    transfers: oops\n",
     );
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     assert!(table.get("w").is_some());
@@ -238,7 +210,7 @@ fn out_of_chain_liturgical_defect_does_not_block_the_universe() {
 #[test]
 fn empty_history_is_a_global_error() {
     let r = reference_rite("empty_history");
-    r.feast("alia/z", "w", "version: 1\ncategory: 2\nhistory: []\n");
+    r.feast("alia/z", "w", "version: 1\nhistory: []\n");
     assert!(matches!(
         r.sync(&r.lock_path("feast_registry.lock")),
         Err(ForgeError::Parse(ParseError::EmptyFeastHistory { .. }))
@@ -248,18 +220,18 @@ fn empty_history_is_a_global_error() {
 #[test]
 fn absent_history_is_not_an_introduction() {
     let r = reference_rite("absent_history");
-    // `a` n'est qu'un delta dans conferentiarum/c (catégorie 2) : la
-    // catégorie globale reste celle de generale.
+    // `a` n'est qu'un delta dans conferentiarum/c : son rang reste celui de
+    // generale.
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let a = table.get("a").unwrap();
-    assert_eq!((rank_bits_of(a), category_of(a)), (0, 1));
+    assert_eq!(rank_bits_of(a), 0);
 }
 
 #[test]
 fn slug_without_any_introducer_is_a_global_error() {
     let r = reference_rite("orphan");
-    r.feast("alia/z", "orphan", "version: 1\ncategory: 2\n");
-    r.feast("dioecesana/d", "orphan", "version: 1\ncategory: 2\n");
+    r.feast("alia/z", "orphan", "version: 1\n");
+    r.feast("dioecesana/d", "orphan", "version: 1\n");
     match r.sync(&r.lock_path("feast_registry.lock")) {
         Err(ForgeError::IdentityWithoutIntroducer { slug, sources }) => {
             assert_eq!(slug, "orphan");
@@ -270,20 +242,25 @@ fn slug_without_any_introducer_is_a_global_error() {
 }
 
 #[test]
-fn category_conflict_between_unrelated_min_rank_introducers() {
-    let r = reference_rite("category_conflict");
-    // alia/z et dioecesana/d : même rang technique, aucune chaîne commune.
-    r.feast("alia/z", "x", &full(3, "proprium", 3, 10));
+fn category_key_out_of_chain_is_a_global_error_without_lock() {
+    let r = reference_rite("category_key");
+    r.feast(
+        "alia/z",
+        "w",
+        "version: 1\ncategory: 1\nhistory:\n  - from: 1969\n",
+    );
+    let lock = r.lock_path("feast_registry.lock");
     assert!(matches!(
-        r.sync(&r.lock_path("feast_registry.lock")),
-        Err(ForgeError::CategoryConflict { .. })
+        r.sync(&lock),
+        Err(ForgeError::Parse(ParseError::MalformedYaml(m))) if m.contains("category")
     ));
+    assert!(!lock.exists(), "aucun lock écrit en cas d'erreur");
 }
 
 #[test]
 fn class_conflict_between_unrelated_sources() {
     let r = reference_rite("class_conflict");
-    r.feast("alia/z", "y", "version: 1\ncategory: 2\nclass: sanctus\n");
+    r.feast("alia/z", "y", "version: 1\nclass: sanctus\n");
     assert!(matches!(
         r.sync(&r.lock_path("feast_registry.lock")),
         Err(ForgeError::ClassConflict { .. })
@@ -373,11 +350,11 @@ fn slug_removed_from_whole_rite_is_tombstoned_then_revived() {
     assert_eq!(l1.tombstones.get(&x).map(String::as_str), Some("x"));
 
     // Un nouveau slug du même compartiment ne reçoit pas l'ID retiré.
-    r.feast("dioecesana/d", "x2", &full(2, "proprium", 3, 11));
+    r.feast("dioecesana/d", "x2", &full("proprium", 3, 11));
     let t2 = r.sync(&lock).unwrap();
     assert_ne!(t2.get("x2"), Some(x));
 
-    r.feast("dioecesana/d", "x", &full(2, "proprium", 3, 10));
+    r.feast("dioecesana/d", "x", &full("proprium", 3, 10));
     let t3 = r.sync(&lock).unwrap();
     assert_eq!(t3.get("x"), Some(x));
 }
@@ -387,8 +364,8 @@ fn adding_a_source_or_slug_does_not_move_existing_ids() {
     let r = reference_rite("additions");
     let lock = r.lock_path("feast_registry.lock");
     let t0 = r.sync(&lock).unwrap();
-    r.feast("alia/q", "aa", &full(1, "sanctus", 6, 1)) // nouvelle source
-        .feast("generale", "aaa", &full(1, "sanctus", 6, 2)) // slug lexicographiquement tôt
+    r.feast("alia/q", "aa", &full("sanctus", 6, 1)) // nouvelle source
+        .feast("generale", "aaa", &full("sanctus", 6, 2)) // slug lexicographiquement tôt
         .write(
             "dioecesana/e/composition.yaml",
             "version: 1\nhistory:\n  - include: conferentiarum/c\n",
@@ -420,36 +397,21 @@ fn pinned_compartment_is_stable_when_introducer_rank_changes() {
     let lock = r.lock_path("feast_registry.lock");
     let x = r.sync(&lock).unwrap().get("x").unwrap();
     assert_eq!(rank_bits_of(x), 2);
-    // x est désormais aussi introduit par generale (rang 0), même catégorie.
-    r.feast("generale", "x", &full(2, "proprium", 3, 10));
+    // x est désormais aussi introduit par generale (rang 0).
+    r.feast("generale", "x", &full("proprium", 3, 10));
     let again = r.sync(&lock).unwrap().get("x").unwrap();
     assert_eq!(again, x);
     assert_eq!(rank_bits_of(again), 2);
 }
 
 #[test]
-fn pinned_id_with_new_incompatible_category_fails_without_rewrite() {
-    let r = reference_rite("category_change");
-    let lock = r.lock_path("feast_registry.lock");
-    r.sync(&lock).unwrap();
-    let before = fs::read(&lock).unwrap();
-    // x : catégorie 2 épinglée ; generale l'introduit désormais en 1.
-    r.feast("generale", "x", &full(1, "proprium", 3, 10));
-    assert!(matches!(
-        r.sync(&lock),
-        Err(ForgeError::FeastIdCategoryMismatch { .. })
-    ));
-    assert_eq!(fs::read(&lock).unwrap(), before);
-}
-
-#[test]
 fn removing_min_rank_introducer_keeps_id_then_full_removal_reserves_it() {
     let r = reference_rite("introducer_lifecycle");
     let lock = r.lock_path("feast_registry.lock");
-    // x : introduit par generale (rang 0) et dioecesana/d, même catégorie.
-    r.feast("generale", "x", &full(2, "proprium", 3, 10));
+    // x : introduit par generale (rang 0) et dioecesana/d.
+    r.feast("generale", "x", &full("proprium", 3, 10));
     let x = r.sync(&lock).unwrap().get("x").unwrap();
-    assert_eq!((rank_bits_of(x), category_of(x)), (0, 2));
+    assert_eq!(rank_bits_of(x), 0);
 
     // Disparition de l'introductrice de rang minimal : ID et rang conservés.
     fs::remove_file(r.root.join("generale/sanctorale/x.yaml")).unwrap();
@@ -462,7 +424,7 @@ fn removing_min_rank_introducer_keeps_id_then_full_removal_reserves_it() {
     assert_eq!(retired.tombstones.get(&x).map(String::as_str), Some("x"));
 
     // Réintroduction par la seule source spécifique : même ID, rang 0.
-    r.feast("dioecesana/d", "x", &full(2, "proprium", 3, 10));
+    r.feast("dioecesana/d", "x", &full("proprium", 3, 10));
     assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
     assert!(
         FeastRegistryLock::load(&lock)
@@ -473,28 +435,6 @@ fn removing_min_rank_introducer_keeps_id_then_full_removal_reserves_it() {
 }
 
 #[test]
-fn removing_min_rank_introducer_revealing_another_category_fails_without_rewrite() {
-    let r = reference_rite("revealed_category");
-    let lock = r.lock_path("feast_registry.lock");
-    // x : catégorie 1 dans generale, 2 (ignorée) dans dioecesana/d.
-    r.feast("generale", "x", &full(1, "proprium", 3, 10));
-    let x = r.sync(&lock).unwrap().get("x").unwrap();
-    assert_eq!(category_of(x), 1);
-    let before = fs::read(&lock).unwrap();
-
-    fs::remove_file(r.root.join("generale/sanctorale/x.yaml")).unwrap();
-    match r.sync(&lock) {
-        Err(ForgeError::FeastIdCategoryMismatch {
-            slug,
-            lock_id,
-            category,
-        }) => assert_eq!((slug.as_str(), lock_id, category), ("x", x, 2)),
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(fs::read(&lock).unwrap(), before);
-}
-
-#[test]
 fn registered_slug_left_without_introducer_is_an_error_not_a_retirement() {
     let r = reference_rite("orphaned_registered_slug");
     let lock = r.lock_path("feast_registry.lock");
@@ -502,7 +442,7 @@ fn registered_slug_left_without_introducer_is_an_error_not_a_retirement() {
     let before = fs::read(&lock).unwrap();
 
     // x reste déclaré, mais sans `history`.
-    r.feast("dioecesana/d", "x", "version: 1\ncategory: 2\n");
+    r.feast("dioecesana/d", "x", "version: 1\n");
     match r.sync(&lock) {
         Err(ForgeError::IdentityWithoutIntroducer { slug, sources }) => {
             assert_eq!(slug, "x");
@@ -514,15 +454,13 @@ fn registered_slug_left_without_introducer_is_an_error_not_a_retirement() {
 }
 
 #[test]
-fn feast_id_category_comes_from_universe_even_outside_target_chain() {
-    // D3 : dioecesana/e n'inclut pas conferentiarum/c, introductrice globale
-    // de `n` (catégorie 3). `e` déclare la catégorie locale 2 ; le FeastID
-    // porte la catégorie 3.
+fn feast_id_rank_comes_from_universe_even_outside_target_chain() {
+    // D3 : dioecesana/e n'inclut pas conferentiarum/c, introductrice de rang
+    // minimal de `n` ; le FeastID porte le rang 1 dans toutes les cibles.
     let r = reference_rite("global_category");
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let reg_e = build_effective_registry(&r.root, &sid("dioecesana/e")).unwrap();
     let ids_e = table.ids_for(&reg_e).unwrap();
-    assert_eq!(category_of(ids_e["n"]), 3);
     assert_eq!(rank_bits_of(ids_e["n"]), 1);
     let ids_d = r.target_ids(&table, "dioecesana/d");
     assert_eq!(ids_e["n"], ids_d["n"]);
@@ -600,18 +538,16 @@ fn compiles_deterministically_with_global_ids() {
 }
 
 /// L'introductrice de `x` change entre époques dans la chaîne de
-/// `dioecesana/d` : `generale` jusqu'en 1999 (catégorie 1), puis `d` à partir
-/// de 2000 (catégorie 2). Le registre effectif se construit sans
-/// `CategoryConflict` ; le FeastID porte la catégorie globale (rang minimal :
-/// `generale`, 1).
+/// `dioecesana/d` : `generale` jusqu'en 1999, puis `d` à partir de 2000. Le
+/// FeastID porte le rang minimal (`generale`, 0).
 #[test]
-fn epoch_introducer_change_keeps_global_category() {
+fn epoch_introducer_change_keeps_global_rank() {
     let r = Rite::new("epoch_introducer");
     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
         .feast(
             "generale",
             "x",
-            "version: 1\ncategory: 1\nclass: sanctus\nhistory:\n  - to: 1999\n    date: { month: 3, day: 10 }\n    precedence: 12\n    nature: memoria\n    color: albus\n",
+            "version: 1\nclass: sanctus\nhistory:\n  - to: 1999\n    date: { month: 3, day: 10 }\n    precedence: 12\n    nature: memoria\n    color: albus\n",
         )
         .write(
             "dioecesana/d/composition.yaml",
@@ -620,7 +556,7 @@ fn epoch_introducer_change_keeps_global_category() {
         .feast(
             "dioecesana/d",
             "x",
-            "version: 1\ncategory: 2\nclass: sanctus\nhistory:\n  - from: 2000\n    date: { month: 3, day: 10 }\n    precedence: 12\n    nature: memoria\n    color: albus\n",
+            "version: 1\nclass: sanctus\nhistory:\n  - from: 2000\n    date: { month: 3, day: 10 }\n    precedence: 12\n    nature: memoria\n    color: albus\n",
         );
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let reg = build_effective_registry(&r.root, &sid("dioecesana/d")).unwrap();
@@ -628,6 +564,5 @@ fn epoch_introducer_change_keeps_global_category() {
     assert!(x.active_version_for(1990).is_some());
     assert!(x.active_version_for(2010).is_some());
     let ids = table.ids_for(&reg).unwrap();
-    assert_eq!(category_of(ids["x"]), 1);
     assert_eq!(rank_bits_of(ids["x"]), 0);
 }
