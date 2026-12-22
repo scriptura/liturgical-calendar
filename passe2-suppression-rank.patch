@@ -1,0 +1,1635 @@
+diff --git a/corpus/romanus/feast_registry.lock b/corpus/romanus/feast_registry.lock
+index 0b92e00..7295b4f 100644
+--- a/corpus/romanus/feast_registry.lock
++++ b/corpus/romanus/feast_registry.lock
+@@ -7,353 +7,353 @@ agnetis = 3
+ alberti_magni = 4
+ alfonsi_mariae_de_liguori = 5
+ aloisii_gonzaga = 6
+-alypii_et_possidii = 16385
+-ambrosii = 7
+-andreae = 8
+-andreae_dung_lac_et_sociorum = 9
+-andreae_kim_taegon_et_pauli_chong_et_sociorum = 10
+-angelae_merici = 11
+-angelorum_custodum = 12
+-annemundi = 32769
+-anniversarium_dedicationis_ecclesiae_cathedralis = 32770
+-anniversarium_dedicationis_ecclesiae_ignotae = 32771
+-anselmi = 13
+-ansgarii = 14
+-antonii = 15
+-antonii_chevrier = 32772
+-antonii_de_padova = 16
+-antonii_mariae_claret = 17
+-antonii_mariae_zaccaria = 18
+-apollinaris = 19
+-arcadii_mauretaniae = 16386
+-athanasii = 20
+-augustini = 21
+-augustini_cantuariensis = 22
+-augustini_zhao_rong_et_sociorum = 23
+-baldomeri = 32773
+-barnabae = 24
+-bartholomaei = 25
+-basilii_magni_et_gregorii_nazianzeni = 26
+-beatae_mariae_virginis_a_rosario = 27
+-beatae_mariae_virginis_de_africa = 16387
+-beatae_mariae_virginis_de_fatima = 28
+-beatae_mariae_virginis_de_fourviere = 32774
+-beatae_mariae_virginis_de_guadalupe = 29
+-beatae_mariae_virginis_de_la_salette = 16388
+-beatae_mariae_virginis_de_loreto = 30
+-beatae_mariae_virginis_de_lourdes = 31
+-beatae_mariae_virginis_de_monte_carmelo = 32
+-beatae_mariae_virginis_ecclesiae_matris = 33
+-beatae_mariae_virginis_perdolentis = 34
+-beatae_mariae_virginis_reginae = 35
+-bedae_venerabilis = 36
+-benedicti = 37
+-benedicti_iosephi_labre = 16389
+-bernardi = 38
+-bernardini_senensis = 39
+-birgittae = 40
+-blandinae = 32775
+-blasii = 41
+-bonaventurae = 42
+-bonifatii = 43
+-brunonis = 44
+-caeciliae = 45
+-caietani = 46
+-callisti_i = 47
+-camilli_de_lellis = 48
+-caroli_borromeo = 49
+-caroli_de_foucauld = 16390
+-caroli_lwanga = 16391
+-caroli_lwanga_et_sociorum = 50
+-casimiri = 51
+-catharinae_alexandrinae = 52
+-catharinae_senensis = 53
+-cathedrae_petri_apostoli = 54
+-catherinae_laboure = 16392
+-celerinae_et_sociorum = 16393
+-cesarii_arelatensis = 16394
+-christophori_magallanes_et_sociorum = 55
+-clarae = 56
+-clementinae_anuarite = 16395
+-clementis_i = 57
+-clotildis = 16396
+-columbani = 58
+-cornelii = 16397
+-cornelii_et_cypriani = 59
+-cosmae_et_damiani = 60
+-crispinae = 16398
+-cypriani_carthaginensis = 16399
+-cypriani_michaelis_iwene_tansi = 16400
+-cyrilli_alexandrini = 61
+-cyrilli_et_methodii = 62
+-cyrilli_hierosolymitani = 63
+-damasi_i = 64
+-daudi_okelo_et_jildo_irwa = 16401
+-dedicatio_ecclesiarum_ignotae = 16402
+-dionysii_et_sociorum = 65
+-domini_nostri_iesu_christi_universorum_regis = 66
+-dominica_i_adventus = 67
+-dominica_i_quadragesimae = 68
+-dominica_ii_adventus = 69
+-dominica_ii_paschae = 70
+-dominica_ii_per_annum = 71
+-dominica_ii_post_nativitatem = 72
+-dominica_ii_quadragesimae = 73
+-dominica_iii_adventus = 74
+-dominica_iii_paschae = 75
+-dominica_iii_per_annum = 76
+-dominica_iii_quadragesimae = 77
+-dominica_in_palmis_de_passione_domini = 78
+-dominica_iv_adventus = 79
+-dominica_iv_paschae = 80
+-dominica_iv_per_annum = 81
+-dominica_iv_quadragesimae = 82
+-dominica_ix_per_annum = 83
+-dominica_pentecostes = 84
+-dominica_resurrectionis = 85
+-dominica_v_paschae = 86
+-dominica_v_per_annum = 87
+-dominica_v_quadragesimae = 88
+-dominica_vi_paschae = 89
+-dominica_vi_per_annum = 90
+-dominica_vii_paschae = 91
+-dominica_vii_per_annum = 92
+-dominica_viii_per_annum = 93
+-dominica_x_per_annum = 94
+-dominica_xi_per_annum = 95
+-dominica_xii_per_annum = 96
+-dominica_xiii_per_annum = 97
+-dominica_xiv_per_annum = 98
+-dominica_xix_per_annum = 99
+-dominica_xv_per_annum = 100
+-dominica_xvi_per_annum = 101
+-dominica_xvii_per_annum = 102
+-dominica_xviii_per_annum = 103
+-dominica_xx_per_annum = 104
+-dominica_xxi_per_annum = 105
+-dominica_xxii_per_annum = 106
+-dominica_xxiii_per_annum = 107
+-dominica_xxiv_per_annum = 108
+-dominica_xxix_per_annum = 109
+-dominica_xxv_per_annum = 110
+-dominica_xxvi_per_annum = 111
+-dominica_xxvii_per_annum = 112
+-dominica_xxviii_per_annum = 113
+-dominica_xxx_per_annum = 114
+-dominica_xxxi_per_annum = 115
+-dominica_xxxii_per_annum = 116
+-dominica_xxxiii_per_annum = 117
+-dominici = 118
+-elisabeth_hungariae = 119
+-elisabeth_lusitaniae = 120
+-ephraem = 121
+-eusebii_vercellensis = 122
+-fabiani = 123
+-faustinae_mariae_kowalska = 124
+-feria_ii_hebdomadae_sanctae = 125
+-feria_ii_infra_octavam_paschae = 126
+-feria_iii_hebdomadae_sanctae = 127
+-feria_iii_infra_octavam_paschae = 128
+-feria_iv_cinerum = 129
+-feria_iv_hebdomadae_sanctae = 130
+-feria_iv_infra_octavam_paschae = 131
+-feria_v_hebdomadae_sanctae = 132
+-feria_v_infra_octavam_paschae = 133
+-feria_vi_hebdomadae_sanctae = 134
+-feria_vi_infra_octavam_paschae = 135
+-fidelis_de_sigmaringen = 136
+-franciscae_romanae = 137
+-francisci_assisiensis = 138
+-francisci_de_paola = 139
+-francisci_de_sales = 140
+-francisci_xavier = 141
+-fulgentii = 16403
+-gelasii_primi = 16404
+-genovefae = 16405
+-georgii = 142
+-germanae_cousin = 16406
+-gertrudis = 143
+-gregorii_magni = 144
+-gregorii_narecensis = 145
+-gregorii_vii = 146
+-hadriani_martyris = 16407
+-hedvigis = 147
+-henrici = 148
+-hieronymi = 149
+-hieronymi_emiliani = 150
+-hilarii = 151
+-hildegardis_bingensis = 152
+-iacobi = 153
+-iacobi_marieni_et_sociorum = 16408
+-ianuarii = 154
+-ignatii_antiocheni = 155
+-ignatii_de_loyola = 156
+-immaculati_cordis_beatae_mariae_virginis = 157
+-in_annuntiatione_domini = 158
+-in_ascensione_domini = 159
+-in_assumptione_beatae_mariae_virginis = 160
+-in_baptismate_domini = 161
+-in_commemoratione_omnium_fidelium_defunctorum = 162
+-in_conceptione_immaculata_beatae_mariae_virginis = 163
+-in_conversione_pauli = 164
+-in_dedicatione_basilicae_lateranensis = 165
+-in_dedicatione_basilicae_sanctae_mariae = 166
+-in_dedicatione_basilicarum_sanctorum_petri_et_pauli_apostolorum = 167
+-in_epiphania_domini = 168
+-in_exaltatione_sanctae_crucis = 169
+-in_nativitate_beatae_mariae_virginis = 170
+-in_nativitate_domini = 171
+-in_nativitate_ioannis_baptistae = 172
+-in_passione_ioannis_baptistae = 173
+-in_praesentatione_beatae_mariae_virginis = 174
+-in_praesentatione_domini = 175
+-in_transfiguratione_domini = 176
+-in_visitatione_beatae_mariae_virginis = 177
+-innocentium = 178
+-ioachim_et_annae = 179
+-ioannae_arcensis = 16409
+-ioannae_franciscae_de_chantal = 180
+-ioannis = 181
+-ioannis_a_cruce = 182
+-ioannis_a_deo = 183
+-ioannis_baptistae_de_la_salle = 184
+-ioannis_bosco = 185
+-ioannis_chrysostomi = 186
+-ioannis_damasceni = 187
+-ioannis_de_avila = 188
+-ioannis_de_brebeuf_et_isaac_jogues_et_sociorum = 189
+-ioannis_de_capestrano = 190
+-ioannis_de_kety = 191
+-ioannis_didaci_cuauhtlatoatzin = 192
+-ioannis_eudes = 193
+-ioannis_fisher_et_thomae_mori = 194
+-ioannis_francisci_regis = 16410
+-ioannis_henrici_newman = 195
+-ioannis_i = 196
+-ioannis_leonardi = 197
+-ioannis_ludovici_bonnard = 32776
+-ioannis_mariae_vianney = 198
+-ioannis_pauli_ii = 199
+-ioannis_petri_neel = 32777
+-ioannis_xxiii = 200
+-iosaphat = 201
+-ioseph_opificis = 202
+-ioseph_sponsi_beatae_mariae_virginis = 203
+-iosephi_de_calasanz = 204
+-iosephinae_bakhitae = 205
+-irenaei = 206
+-isidori = 207
+-isidori_bakanja = 16411
+-iusti = 32778
+-iustini = 208
+-laurentii = 209
+-laurentii_de_brindisi = 210
+-laurentii_ruiz_et_sociorum = 211
+-leonis_magni = 212
+-longini_eugenii_et_vindemialis = 16412
+-lucae = 213
+-luciae = 214
+-ludovici = 215
+-ludovici_mariae_grignion_de_montfort = 216
+-marcelli_et_maximiliani = 16413
+-marcellini_carthaginensis = 16414
+-marcellini_champagnat = 32779
+-marcellini_et_petri = 217
+-marci = 218
+-marcianae = 16415
+-margaritae_mariae_alacoque = 219
+-margaritae_scotiae = 220
+-mariae_bernardae_soubirous = 16416
+-mariae_goretti = 221
+-mariae_magdalenae = 222
+-mariae_magdalenae_de_pazzi = 223
+-mariae_magdalenae_postel = 16417
+-marthae_mariae_et_lazari = 224
+-martini_de_porres = 225
+-martini_i = 226
+-martini_turonensis = 227
+-martyrum_abitinensium = 16418
+-martyrum_marochiensium = 16419
+-martyrum_scillitanorum = 16420
+-matthaei = 228
+-matthiae = 229
+-maximiliani_mariae_kolbe = 230
+-michaelis_gabrielis_et_raphaelis = 231
+-miltiadis = 16421
+-monicae = 232
+-monnicae = 16422
+-nemesiani_et_sociorum = 16423
+-nerei_et_achillei = 233
+-nicetii = 32780
+-nicolai = 234
+-norberti = 235
+-omnium_sanctorum = 236
+-omnium_sanctorum_africae = 16424
+-omnium_sanctorum_dioecesis = 32781
+-optati = 16425
+-pancratii = 237
+-patricii = 238
+-pauli_a_cruce = 239
+-pauli_miki_et_sociorum = 240
+-pauli_vi = 241
+-paulini_nolani = 242
+-perpetuae_et_felicitatis = 243
+-petri_canisii = 244
+-petri_chanel = 245
+-petri_chrysologi = 246
+-petri_claver = 247
+-petri_claverie_et_sociorum = 16426
+-petri_damiani = 248
+-petri_et_pauli = 249
+-petri_iuliani_eymard = 250
+-philippi_et_iacobi = 251
+-philippi_neri = 252
+-pii_de_petrelcina = 253
+-pii_v = 254
+-pii_x = 255
+-polycarpi = 256
+-pontiani_et_hippolyti = 257
+-pothini_et_sociorum = 16427
+-protomartyrum_sanctae_romanae_ecclesiae = 258
+-quodvultdei_et_deogratii = 16428
+-raimundi_de_penyafort = 259
+-remigii = 16429
+-ritae_de_cascia = 260
+-roberti_bellarmino = 261
+-romualdi = 262
+-rosae_de_lima = 263
+-sabbato_infra_octavam_paschae = 264
+-sabbato_sancto = 265
+-sacratissimi_cordis_iesu = 266
+-sanctae_dei_genetricis_mariae = 267
+-sanctae_familiae_iesu_mariae_et_ioseph = 268
+-sanctissimae_trinitatis = 269
+-sanctissimi_corporis_et_sanguinis_christi = 270
+-sanctissimi_nominis_iesu = 271
+-sanctissimi_nominis_mariae = 272
+-sarbelii_makhluf = 273
+-scholasticae = 274
+-sebastiani = 275
+-septem_fundatorum_ordinis_servorum_beatae_mariae_virginis = 276
+-silvestri_i = 277
+-simonis_et_iudae = 278
+-stanislai = 279
+-stephani = 280
+-stephani_hungariae = 281
+-teresiae_a_iesu = 282
+-teresiae_a_iesu_infante = 283
+-teresiae_benedictae_a_cruce = 284
+-teresiae_de_calcutta = 285
+-thomae = 286
+-thomae_becket = 287
+-thomae_de_aquino = 288
+-timothei_et_titi = 289
+-turibii_de_mogrovejo = 290
+-venceslai = 291
+-victoris_i_miltiadis_et_gelasii_i = 16430
+-victoris_primi = 16431
+-vincentii = 292
+-vincentii_de_paul = 293
+-vincentii_ferrer = 294
+-xysti_ii_et_sociorum = 295
+-yvonis = 16432
++alypii_et_possidii = 7
++ambrosii = 8
++andreae = 9
++andreae_dung_lac_et_sociorum = 10
++andreae_kim_taegon_et_pauli_chong_et_sociorum = 11
++angelae_merici = 12
++angelorum_custodum = 13
++annemundi = 14
++anniversarium_dedicationis_ecclesiae_cathedralis = 15
++anniversarium_dedicationis_ecclesiae_ignotae = 16
++anselmi = 17
++ansgarii = 18
++antonii = 19
++antonii_chevrier = 20
++antonii_de_padova = 21
++antonii_mariae_claret = 22
++antonii_mariae_zaccaria = 23
++apollinaris = 24
++arcadii_mauretaniae = 25
++athanasii = 26
++augustini = 27
++augustini_cantuariensis = 28
++augustini_zhao_rong_et_sociorum = 29
++baldomeri = 30
++barnabae = 31
++bartholomaei = 32
++basilii_magni_et_gregorii_nazianzeni = 33
++beatae_mariae_virginis_a_rosario = 34
++beatae_mariae_virginis_de_africa = 35
++beatae_mariae_virginis_de_fatima = 36
++beatae_mariae_virginis_de_fourviere = 37
++beatae_mariae_virginis_de_guadalupe = 38
++beatae_mariae_virginis_de_la_salette = 39
++beatae_mariae_virginis_de_loreto = 40
++beatae_mariae_virginis_de_lourdes = 41
++beatae_mariae_virginis_de_monte_carmelo = 42
++beatae_mariae_virginis_ecclesiae_matris = 43
++beatae_mariae_virginis_perdolentis = 44
++beatae_mariae_virginis_reginae = 45
++bedae_venerabilis = 46
++benedicti = 47
++benedicti_iosephi_labre = 48
++bernardi = 49
++bernardini_senensis = 50
++birgittae = 51
++blandinae = 52
++blasii = 53
++bonaventurae = 54
++bonifatii = 55
++brunonis = 56
++caeciliae = 57
++caietani = 58
++callisti_i = 59
++camilli_de_lellis = 60
++caroli_borromeo = 61
++caroli_de_foucauld = 62
++caroli_lwanga = 63
++caroli_lwanga_et_sociorum = 64
++casimiri = 65
++catharinae_alexandrinae = 66
++catharinae_senensis = 67
++cathedrae_petri_apostoli = 68
++catherinae_laboure = 69
++celerinae_et_sociorum = 70
++cesarii_arelatensis = 71
++christophori_magallanes_et_sociorum = 72
++clarae = 73
++clementinae_anuarite = 74
++clementis_i = 75
++clotildis = 76
++columbani = 77
++cornelii = 78
++cornelii_et_cypriani = 79
++cosmae_et_damiani = 80
++crispinae = 81
++cypriani_carthaginensis = 82
++cypriani_michaelis_iwene_tansi = 83
++cyrilli_alexandrini = 84
++cyrilli_et_methodii = 85
++cyrilli_hierosolymitani = 86
++damasi_i = 87
++daudi_okelo_et_jildo_irwa = 88
++dedicatio_ecclesiarum_ignotae = 89
++dionysii_et_sociorum = 90
++domini_nostri_iesu_christi_universorum_regis = 91
++dominica_i_adventus = 92
++dominica_i_quadragesimae = 93
++dominica_ii_adventus = 94
++dominica_ii_paschae = 95
++dominica_ii_per_annum = 96
++dominica_ii_post_nativitatem = 97
++dominica_ii_quadragesimae = 98
++dominica_iii_adventus = 99
++dominica_iii_paschae = 100
++dominica_iii_per_annum = 101
++dominica_iii_quadragesimae = 102
++dominica_in_palmis_de_passione_domini = 103
++dominica_iv_adventus = 104
++dominica_iv_paschae = 105
++dominica_iv_per_annum = 106
++dominica_iv_quadragesimae = 107
++dominica_ix_per_annum = 108
++dominica_pentecostes = 109
++dominica_resurrectionis = 110
++dominica_v_paschae = 111
++dominica_v_per_annum = 112
++dominica_v_quadragesimae = 113
++dominica_vi_paschae = 114
++dominica_vi_per_annum = 115
++dominica_vii_paschae = 116
++dominica_vii_per_annum = 117
++dominica_viii_per_annum = 118
++dominica_x_per_annum = 119
++dominica_xi_per_annum = 120
++dominica_xii_per_annum = 121
++dominica_xiii_per_annum = 122
++dominica_xiv_per_annum = 123
++dominica_xix_per_annum = 124
++dominica_xv_per_annum = 125
++dominica_xvi_per_annum = 126
++dominica_xvii_per_annum = 127
++dominica_xviii_per_annum = 128
++dominica_xx_per_annum = 129
++dominica_xxi_per_annum = 130
++dominica_xxii_per_annum = 131
++dominica_xxiii_per_annum = 132
++dominica_xxiv_per_annum = 133
++dominica_xxix_per_annum = 134
++dominica_xxv_per_annum = 135
++dominica_xxvi_per_annum = 136
++dominica_xxvii_per_annum = 137
++dominica_xxviii_per_annum = 138
++dominica_xxx_per_annum = 139
++dominica_xxxi_per_annum = 140
++dominica_xxxii_per_annum = 141
++dominica_xxxiii_per_annum = 142
++dominici = 143
++elisabeth_hungariae = 144
++elisabeth_lusitaniae = 145
++ephraem = 146
++eusebii_vercellensis = 147
++fabiani = 148
++faustinae_mariae_kowalska = 149
++feria_ii_hebdomadae_sanctae = 150
++feria_ii_infra_octavam_paschae = 151
++feria_iii_hebdomadae_sanctae = 152
++feria_iii_infra_octavam_paschae = 153
++feria_iv_cinerum = 154
++feria_iv_hebdomadae_sanctae = 155
++feria_iv_infra_octavam_paschae = 156
++feria_v_hebdomadae_sanctae = 157
++feria_v_infra_octavam_paschae = 158
++feria_vi_hebdomadae_sanctae = 159
++feria_vi_infra_octavam_paschae = 160
++fidelis_de_sigmaringen = 161
++franciscae_romanae = 162
++francisci_assisiensis = 163
++francisci_de_paola = 164
++francisci_de_sales = 165
++francisci_xavier = 166
++fulgentii = 167
++gelasii_primi = 168
++genovefae = 169
++georgii = 170
++germanae_cousin = 171
++gertrudis = 172
++gregorii_magni = 173
++gregorii_narecensis = 174
++gregorii_vii = 175
++hadriani_martyris = 176
++hedvigis = 177
++henrici = 178
++hieronymi = 179
++hieronymi_emiliani = 180
++hilarii = 181
++hildegardis_bingensis = 182
++iacobi = 183
++iacobi_marieni_et_sociorum = 184
++ianuarii = 185
++ignatii_antiocheni = 186
++ignatii_de_loyola = 187
++immaculati_cordis_beatae_mariae_virginis = 188
++in_annuntiatione_domini = 189
++in_ascensione_domini = 190
++in_assumptione_beatae_mariae_virginis = 191
++in_baptismate_domini = 192
++in_commemoratione_omnium_fidelium_defunctorum = 193
++in_conceptione_immaculata_beatae_mariae_virginis = 194
++in_conversione_pauli = 195
++in_dedicatione_basilicae_lateranensis = 196
++in_dedicatione_basilicae_sanctae_mariae = 197
++in_dedicatione_basilicarum_sanctorum_petri_et_pauli_apostolorum = 198
++in_epiphania_domini = 199
++in_exaltatione_sanctae_crucis = 200
++in_nativitate_beatae_mariae_virginis = 201
++in_nativitate_domini = 202
++in_nativitate_ioannis_baptistae = 203
++in_passione_ioannis_baptistae = 204
++in_praesentatione_beatae_mariae_virginis = 205
++in_praesentatione_domini = 206
++in_transfiguratione_domini = 207
++in_visitatione_beatae_mariae_virginis = 208
++innocentium = 209
++ioachim_et_annae = 210
++ioannae_arcensis = 211
++ioannae_franciscae_de_chantal = 212
++ioannis = 213
++ioannis_a_cruce = 214
++ioannis_a_deo = 215
++ioannis_baptistae_de_la_salle = 216
++ioannis_bosco = 217
++ioannis_chrysostomi = 218
++ioannis_damasceni = 219
++ioannis_de_avila = 220
++ioannis_de_brebeuf_et_isaac_jogues_et_sociorum = 221
++ioannis_de_capestrano = 222
++ioannis_de_kety = 223
++ioannis_didaci_cuauhtlatoatzin = 224
++ioannis_eudes = 225
++ioannis_fisher_et_thomae_mori = 226
++ioannis_francisci_regis = 227
++ioannis_henrici_newman = 228
++ioannis_i = 229
++ioannis_leonardi = 230
++ioannis_ludovici_bonnard = 231
++ioannis_mariae_vianney = 232
++ioannis_pauli_ii = 233
++ioannis_petri_neel = 234
++ioannis_xxiii = 235
++iosaphat = 236
++ioseph_opificis = 237
++ioseph_sponsi_beatae_mariae_virginis = 238
++iosephi_de_calasanz = 239
++iosephinae_bakhitae = 240
++irenaei = 241
++isidori = 242
++isidori_bakanja = 243
++iusti = 244
++iustini = 245
++laurentii = 246
++laurentii_de_brindisi = 247
++laurentii_ruiz_et_sociorum = 248
++leonis_magni = 249
++longini_eugenii_et_vindemialis = 250
++lucae = 251
++luciae = 252
++ludovici = 253
++ludovici_mariae_grignion_de_montfort = 254
++marcelli_et_maximiliani = 255
++marcellini_carthaginensis = 256
++marcellini_champagnat = 257
++marcellini_et_petri = 258
++marci = 259
++marcianae = 260
++margaritae_mariae_alacoque = 261
++margaritae_scotiae = 262
++mariae_bernardae_soubirous = 263
++mariae_goretti = 264
++mariae_magdalenae = 265
++mariae_magdalenae_de_pazzi = 266
++mariae_magdalenae_postel = 267
++marthae_mariae_et_lazari = 268
++martini_de_porres = 269
++martini_i = 270
++martini_turonensis = 271
++martyrum_abitinensium = 272
++martyrum_marochiensium = 273
++martyrum_scillitanorum = 274
++matthaei = 275
++matthiae = 276
++maximiliani_mariae_kolbe = 277
++michaelis_gabrielis_et_raphaelis = 278
++miltiadis = 279
++monicae = 280
++monnicae = 281
++nemesiani_et_sociorum = 282
++nerei_et_achillei = 283
++nicetii = 284
++nicolai = 285
++norberti = 286
++omnium_sanctorum = 287
++omnium_sanctorum_africae = 288
++omnium_sanctorum_dioecesis = 289
++optati = 290
++pancratii = 291
++patricii = 292
++pauli_a_cruce = 293
++pauli_miki_et_sociorum = 294
++pauli_vi = 295
++paulini_nolani = 296
++perpetuae_et_felicitatis = 297
++petri_canisii = 298
++petri_chanel = 299
++petri_chrysologi = 300
++petri_claver = 301
++petri_claverie_et_sociorum = 302
++petri_damiani = 303
++petri_et_pauli = 304
++petri_iuliani_eymard = 305
++philippi_et_iacobi = 306
++philippi_neri = 307
++pii_de_petrelcina = 308
++pii_v = 309
++pii_x = 310
++polycarpi = 311
++pontiani_et_hippolyti = 312
++pothini_et_sociorum = 313
++protomartyrum_sanctae_romanae_ecclesiae = 314
++quodvultdei_et_deogratii = 315
++raimundi_de_penyafort = 316
++remigii = 317
++ritae_de_cascia = 318
++roberti_bellarmino = 319
++romualdi = 320
++rosae_de_lima = 321
++sabbato_infra_octavam_paschae = 322
++sabbato_sancto = 323
++sacratissimi_cordis_iesu = 324
++sanctae_dei_genetricis_mariae = 325
++sanctae_familiae_iesu_mariae_et_ioseph = 326
++sanctissimae_trinitatis = 327
++sanctissimi_corporis_et_sanguinis_christi = 328
++sanctissimi_nominis_iesu = 329
++sanctissimi_nominis_mariae = 330
++sarbelii_makhluf = 331
++scholasticae = 332
++sebastiani = 333
++septem_fundatorum_ordinis_servorum_beatae_mariae_virginis = 334
++silvestri_i = 335
++simonis_et_iudae = 336
++stanislai = 337
++stephani = 338
++stephani_hungariae = 339
++teresiae_a_iesu = 340
++teresiae_a_iesu_infante = 341
++teresiae_benedictae_a_cruce = 342
++teresiae_de_calcutta = 343
++thomae = 344
++thomae_becket = 345
++thomae_de_aquino = 346
++timothei_et_titi = 347
++turibii_de_mogrovejo = 348
++venceslai = 349
++victoris_i_miltiadis_et_gelasii_i = 350
++victoris_primi = 351
++vincentii = 352
++vincentii_de_paul = 353
++vincentii_ferrer = 354
++xysti_ii_et_sociorum = 355
++yvonis = 356
+diff --git a/crates/forge/README.md b/crates/forge/README.md
+index 6e15a3c..d20d149 100644
+--- a/crates/forge/README.md
++++ b/crates/forge/README.md
+@@ -160,7 +160,7 @@ Le contrat complet (syntaxe, valeurs admises, historiques, transferts, fusion, c
+ 
+ ## Identifiants stables
+ 
+-L'identité d'une célébration est commune à toutes les cibles d'un rite ; sa structure (compartiments d'allocation du FeastID) est décrite au §7 du [contrat](../../docs/contracts/liturgical-scheme.md). Deux fichiers versionnés fixent les identifiants entre compilations :
++L'identité d'une célébration est commune à toutes les cibles d'un rite ; son allocation est décrite au §7 du [contrat](../../docs/contracts/liturgical-scheme.md). Deux fichiers versionnés fixent les identifiants entre compilations :
+ 
+ ```
+ corpus/<rite>/feast_registry.lock     FeastID par slug, unique pour tout le rite
+diff --git a/crates/forge/src/effective.rs b/crates/forge/src/effective.rs
+index f5e0e39..0c21f89 100644
+--- a/crates/forge/src/effective.rs
++++ b/crates/forge/src/effective.rs
+@@ -1129,7 +1129,7 @@ history:
+     }
+ 
+     /// L'introductrice change d'une époque à l'autre. Pendant global :
+-    /// `identity::tests::introducers_of_several_ranks_give_one_identity`.
++    /// `identity::tests::introducers_of_several_sources_give_one_identity`.
+     #[test]
+     fn introducer_change_between_epochs_builds_one_entry() {
+         let c2 = "conferentiarum/c2";
+diff --git a/crates/forge/src/error.rs b/crates/forge/src/error.rs
+index 0a65846..6f38b9e 100644
+--- a/crates/forge/src/error.rs
++++ b/crates/forge/src/error.rs
+@@ -323,12 +323,6 @@ pub enum ForgeError {
+         kald_path: std::path::PathBuf,
+         reason: String,
+     },
+-    /// Composante de FeastID hors plage (`rank > 2`, séquence hors
+-    /// `1..=16383`) : jamais tronquée.
+-    FeastIdComponentOutOfRange {
+-        rank: u8,
+-        sequence: u16,
+-    },
+     /// Inventaire d'identité : aucune source du rite n'introduit ce slug
+     /// (aucun `history` non vide) ; sources qui le déclarent, triées.
+     IdentityWithoutIntroducer {
+@@ -339,10 +333,8 @@ pub enum ForgeError {
+     MissingFeastId {
+         slug: String,
+     },
+-    /// Plus d'IDs disponibles dans le compartiment `rank`.
+-    FeastIDExhausted {
+-        rank: u8,
+-    },
++    /// Plus de FeastID disponibles (`65535` déjà émis).
++    FeastIDExhausted,
+     /// Plus de variant_id disponibles (> 65 535 cibles — cas théorique).
+     VariantIDExhausted,
+     /// Fichier .lock illisible ou corrompu.
+diff --git a/crates/forge/src/identity.rs b/crates/forge/src/identity.rs
+index 402aaae..c271a8a 100644
+--- a/crates/forge/src/identity.rs
++++ b/crates/forge/src/identity.rs
+@@ -13,7 +13,7 @@
+ //!    célébration (D1). Aucune validation liturgique du contenu des entrées
+ //!    `history`.
+ //! 2. [`resolve_identities`] — fonction pure : sources introductrices,
+-//!    compartiment initial, cohérence globale de `class`.
++//!    cohérence globale de `class`.
+ //! 3. [`assign_feast_ids`] — fonction pure sur le lock : l'ID épinglé fait
+ //!    autorité, résurrection des slugs réintroduits, allocation des nouveaux
+ //!    slugs, tombstoning des slugs absents de tout le rite.
+@@ -23,13 +23,13 @@
+ //! [`FeastIdTable::ids_for`] est la projection en lecture seule consommée par
+ //! la compilation d'une cible.
+ 
+-use std::collections::BTreeMap;
++use std::collections::{BTreeMap, BTreeSet};
+ use std::fs;
+ use std::path::Path;
+ 
+ use serde::Deserialize;
+ 
+-use crate::composition::{SourceCategory, SourceId};
++use crate::composition::SourceId;
+ use crate::error::{ForgeError, ParseError};
+ use crate::ingestion::collect_yaml_recursive;
+ use crate::lock::FeastRegistryLock;
+@@ -189,39 +189,21 @@ pub fn scan_identity_sources(rite_root: &Path) -> Result<Vec<IdentityProbe>, For
+ // Résolution des identités (pure)
+ // ---------------------------------------------------------------------------
+ 
+-/// Identité globale d'un slug.
+-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+-pub struct Identity {
+-    /// Compartiment initial (bits 15..14) : rang minimal des introductrices.
+-    /// N'est utilisé que pour allouer un **nouveau** slug.
+-    pub rank_bits: u8,
+-}
+-
+-/// Univers d'identité du rite : slug → identité, ordre lexicographique.
++/// Univers d'identité du rite : slugs en ordre lexicographique.
+ #[derive(Debug, Clone, Default, PartialEq, Eq)]
+ pub struct IdentityUniverse {
+-    pub identities: BTreeMap<String, Identity>,
++    pub slugs: BTreeSet<String>,
+ }
+ 
+ impl IdentityUniverse {
+-    pub fn get(&self, slug: &str) -> Option<&Identity> {
+-        self.identities.get(slug)
++    pub fn contains(&self, slug: &str) -> bool {
++        self.slugs.contains(slug)
+     }
+     pub fn len(&self) -> usize {
+-        self.identities.len()
++        self.slugs.len()
+     }
+     pub fn is_empty(&self) -> bool {
+-        self.identities.is_empty()
+-    }
+-}
+-
+-/// Rang technique d'une catégorie de source (compartiment d'allocation, sans
+-/// sémantique canonique ni priorité de résolution).
+-pub fn source_rank(source: &SourceId) -> u8 {
+-    match source.category() {
+-        SourceCategory::Generale => 0,
+-        SourceCategory::Conferentiarum => 1,
+-        SourceCategory::Dioecesana | SourceCategory::Alia => 2,
++        self.slugs.is_empty()
+     }
+ }
+ 
+@@ -234,15 +216,14 @@ pub fn source_rank(source: &SourceId) -> u8 {
+ /// - `class` : toutes les déclarations explicites doivent être identiques
+ ///   ([`ForgeError::ClassConflict`]) ; l'absence n'est pas une erreur ici ;
+ /// - au moins une introductrice (`history` non vide), sinon
+-///   [`ForgeError::IdentityWithoutIntroducer`] ;
+-/// - compartiment = rang minimal des introductrices.
++///   [`ForgeError::IdentityWithoutIntroducer`].
+ pub fn resolve_identities(probes: &[IdentityProbe]) -> Result<IdentityUniverse, ForgeError> {
+     let mut by_slug: BTreeMap<&str, Vec<&IdentityProbe>> = BTreeMap::new();
+     for p in probes {
+         by_slug.entry(p.slug.as_str()).or_default().push(p);
+     }
+ 
+-    let mut identities = BTreeMap::new();
++    let mut slugs = BTreeSet::new();
+     for (slug, mut decls) in by_slug {
+         decls.sort_by(|a, b| a.source.cmp(&b.source));
+ 
+@@ -265,26 +246,16 @@ pub fn resolve_identities(probes: &[IdentityProbe]) -> Result<IdentityUniverse,
+             }
+         }
+ 
+-        let Some(min_rank) = decls
+-            .iter()
+-            .filter(|d| d.introduces)
+-            .map(|d| source_rank(&d.source))
+-            .min()
+-        else {
++        if !decls.iter().any(|d| d.introduces) {
+             return Err(ForgeError::IdentityWithoutIntroducer {
+                 slug: slug.to_string(),
+                 sources: decls.iter().map(|d| d.source.clone()).collect(),
+             });
+-        };
++        }
+ 
+-        identities.insert(
+-            slug.to_string(),
+-            Identity {
+-                rank_bits: min_rank,
+-            },
+-        );
++        slugs.insert(slug.to_string());
+     }
+-    Ok(IdentityUniverse { identities })
++    Ok(IdentityUniverse { slugs })
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -336,10 +307,9 @@ impl FeastIdTable {
+ /// 1. tout slug actif du lock absent de l'univers (donc de tout le rite) est
+ ///    tombstoné ;
+ /// 2. pour chaque slug de l'univers, en ordre lexicographique :
+-///    - actif dans le lock → l'ID épinglé fait autorité (compartiment
+-///      conservé) ;
++///    - actif dans le lock → l'ID épinglé fait autorité ;
+ ///    - tombstoné → il récupère son ID ;
+-///    - inconnu → allocation dans le compartiment `rank_bits` de l'univers.
++///    - inconnu → allocation de l'ID suivant.
+ ///
+ /// Transactionnel : en cas d'erreur, `lock` est inchangé.
+ pub fn assign_feast_ids(
+@@ -351,7 +321,7 @@ pub fn assign_feast_ids(
+     let retired: Vec<String> = next
+         .entries
+         .keys()
+-        .filter(|slug| !universe.identities.contains_key(slug.as_str()))
++        .filter(|slug| !universe.contains(slug))
+         .cloned()
+         .collect();
+     for slug in &retired {
+@@ -359,10 +329,10 @@ pub fn assign_feast_ids(
+     }
+ 
+     let mut ids = BTreeMap::new();
+-    for (slug, identity) in &universe.identities {
++    for slug in &universe.slugs {
+         let id = match next.get(slug).or_else(|| next.revive(slug)) {
+             Some(pinned) => pinned,
+-            None => next.allocate_new(slug, identity.rank_bits)?,
++            None => next.allocate_new(slug)?,
+         };
+         ids.insert(slug.clone(), id);
+     }
+@@ -499,7 +469,7 @@ mod tests {
+     // ── résolution ───────────────────────────────────────────────────────────
+ 
+     #[test]
+-    fn compartment_is_min_rank_of_introducers() {
++    fn one_identity_per_slug_whatever_the_sources() {
+         let probes = [
+             probe("generale", "stephani", true),
+             probe("dioecesana/d", "stephani", true),
+@@ -508,9 +478,10 @@ mod tests {
+             probe("alia/z", "local", true),
+         ];
+         let u = resolve_identities(&probes).unwrap();
+-        assert_eq!(u.get("stephani"), Some(&Identity { rank_bits: 0 }));
+-        assert_eq!(u.get("regis"), Some(&Identity { rank_bits: 1 }));
+-        assert_eq!(u.get("local"), Some(&Identity { rank_bits: 2 }));
++        assert_eq!(
++            u.slugs.iter().collect::<Vec<_>>(),
++            ["local", "regis", "stephani"]
++        );
+     }
+ 
+     #[test]
+@@ -520,7 +491,7 @@ mod tests {
+             probe("dioecesana/d", "s", true),
+         ];
+         let u = resolve_identities(&probes).unwrap();
+-        assert_eq!(u.get("s"), Some(&Identity { rank_bits: 2 }));
++        assert!(u.contains("s"));
+     }
+ 
+     #[test]
+@@ -548,12 +519,12 @@ mod tests {
+         ];
+         let u = resolve_identities(&probes).unwrap();
+         assert_eq!(u.len(), 1);
+-        assert_eq!(u.get("s"), Some(&Identity { rank_bits: 2 }));
++        assert!(u.contains("s"));
+     }
+ 
+     /// Pendant global de `effective::tests::introducer_change_between_epochs_builds_one_entry`.
+     #[test]
+-    fn introducers_of_several_ranks_give_one_identity() {
++    fn introducers_of_several_sources_give_one_identity() {
+         let probes = [
+             probe("generale", "s", true),
+             probe("dioecesana/d", "s", true),
+@@ -561,7 +532,7 @@ mod tests {
+         ];
+         let u = resolve_identities(&probes).unwrap();
+         assert_eq!(u.len(), 1);
+-        assert_eq!(u.get("s"), Some(&Identity { rank_bits: 0 }));
++        assert!(u.contains("s"));
+     }
+ 
+     #[test]
+@@ -597,59 +568,42 @@ mod tests {
+ 
+     // ── allocation ───────────────────────────────────────────────────────────
+ 
+-    fn universe(items: &[(&str, u8)]) -> IdentityUniverse {
++    fn universe(slugs: &[&str]) -> IdentityUniverse {
+         IdentityUniverse {
+-            identities: items
+-                .iter()
+-                .map(|&(s, rank_bits)| (s.to_string(), Identity { rank_bits }))
+-                .collect(),
++            slugs: slugs.iter().map(|s| s.to_string()).collect(),
+         }
+     }
+ 
+     #[test]
+-    fn bootstrap_allocates_lexicographically_per_compartment() {
+-        let mut lock = FeastRegistryLock::default();
+-        let t = assign_feast_ids(
+-            &universe(&[("b", 0), ("a", 0), ("x", 2), ("n", 1)]),
+-            &mut lock,
+-        )
+-        .unwrap();
+-        assert_eq!(t.get("a"), Some(0x0001));
+-        assert_eq!(t.get("b"), Some(0x0002));
+-        assert_eq!(t.get("n"), Some(0x4001));
+-        assert_eq!(t.get("x"), Some(0x8001));
+-    }
+-
+-    #[test]
+-    fn pinned_id_keeps_its_compartment_when_sources_reorganise() {
++    fn bootstrap_allocates_lexicographically_from_one() {
+         let mut lock = FeastRegistryLock::default();
+-        let first = assign_feast_ids(&universe(&[("s", 2)]), &mut lock).unwrap();
+-        // Le slug est désormais introduit par une source de rang inférieur.
+-        let second = assign_feast_ids(&universe(&[("s", 0)]), &mut lock).unwrap();
+-        assert_eq!(first.get("s"), second.get("s"));
+-        assert_eq!(crate::lock::rank_bits_of(second.get("s").unwrap()), 2);
++        let t = assign_feast_ids(&universe(&["b", "a", "x", "n"]), &mut lock).unwrap();
++        assert_eq!(t.get("a"), Some(1));
++        assert_eq!(t.get("b"), Some(2));
++        assert_eq!(t.get("n"), Some(3));
++        assert_eq!(t.get("x"), Some(4));
+     }
+ 
+     #[test]
+     fn slug_absent_from_rite_is_tombstoned_and_revived_with_same_id() {
+         let mut lock = FeastRegistryLock::default();
+-        let t0 = assign_feast_ids(&universe(&[("a", 0), ("b", 0)]), &mut lock).unwrap();
+-        assign_feast_ids(&universe(&[("b", 0)]), &mut lock).unwrap();
++        let t0 = assign_feast_ids(&universe(&["a", "b"]), &mut lock).unwrap();
++        assign_feast_ids(&universe(&["b"]), &mut lock).unwrap();
+         assert_eq!(
+             lock.tombstones
+                 .get(&t0.get("a").unwrap())
+                 .map(String::as_str),
+             Some("a")
+         );
+-        let t2 = assign_feast_ids(&universe(&[("a", 0), ("b", 0), ("c", 0)]), &mut lock).unwrap();
++        let t2 = assign_feast_ids(&universe(&["a", "b", "c"]), &mut lock).unwrap();
+         assert_eq!(t2.get("a"), t0.get("a"));
+-        assert_eq!(t2.get("c"), Some(0x0003));
++        assert_eq!(t2.get("c"), Some(3));
+     }
+ 
+     #[test]
+     fn ids_for_reports_missing_slug() {
+         let mut lock = FeastRegistryLock::default();
+-        let t = assign_feast_ids(&universe(&[("a", 0)]), &mut lock).unwrap();
++        let t = assign_feast_ids(&universe(&["a"]), &mut lock).unwrap();
+         let mut reg = FeastRegistry::new();
+         reg.insert(crate::registry::FeastDef {
+             slug: "zz".into(),
+@@ -664,8 +618,7 @@ mod tests {
+ 
+     // ── cycle de vie persisté (lock relu et réécrit à chaque build) ─────────
+ 
+-    /// Lock temporaire, jamais dans le corpus. Tous les slugs partagent le
+-    /// compartiment de rang 0.
++    /// Lock temporaire, jamais dans le corpus.
+     struct TempLock(std::path::PathBuf);
+     impl TempLock {
+         fn new(tag: &str) -> Self {
+@@ -678,9 +631,8 @@ mod tests {
+             self.0.join("feast_registry.lock")
+         }
+         fn build(&self, slugs: &[&str]) -> BTreeMap<String, u16> {
+-            let items: Vec<(&str, u8)> = slugs.iter().map(|&s| (s, 0)).collect();
+             let mut lock = self.lock();
+-            let table = assign_feast_ids(&universe(&items), &mut lock).unwrap();
++            let table = assign_feast_ids(&universe(slugs), &mut lock).unwrap();
+             lock.save(&self.path()).unwrap();
+             slugs
+                 .iter()
+@@ -719,7 +671,7 @@ mod tests {
+         let ids1 = t.build(&["s", "x"]);
+         assert_eq!(ids1["s"], ids0["s"]);
+         t.build(&["x"]);
+-        t.build(&[]); // bucket entièrement retiré
++        t.build(&[]); // registre entièrement retiré
+         let ids2 = t.build(&["y", "z"]);
+         for fresh in [ids2["y"], ids2["z"]] {
+             assert_ne!(fresh, ids0["s"]);
+diff --git a/crates/forge/src/lock.rs b/crates/forge/src/lock.rs
+index 2d6f4e0..fc5e557 100644
+--- a/crates/forge/src/lock.rs
++++ b/crates/forge/src/lock.rs
+@@ -4,42 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
+ use std::path::Path;
+ 
+ // ---------------------------------------------------------------------------
+-// Layout FeastID — [ Rank: 2 bits | Sequence: 14 bits ]
++// FeastID : `u16` global et opaque, `1..=65535` (`0` = Padding Entry)
+ // ---------------------------------------------------------------------------
+ 
+-/// Première séquence allouable dans un compartiment (0 est réservé :
+-/// `0x0000` est la Padding Entry).
+-pub const FIRST_SEQUENCE: u16 = 1;
+-/// Dernière séquence allouable dans un compartiment (incluse).
+-pub const LAST_SEQUENCE: u16 = 0x3FFF;
+-/// Nombre de compartiments : une case par valeur des bits Rank.
+-pub const BUCKET_COUNT: usize = 4;
+-
+-/// Plus grande valeur admise des bits Rank (`11` n'est pas défini).
+-pub const MAX_RANK_BITS: u8 = 2;
+-
+-/// Assemble un FeastID depuis ses deux champs.
+-///
+-/// Aucune troncature : un champ hors plage (`rank > 2`, séquence hors
+-/// `1..=16383`) est rejeté par
+-/// [`ForgeError::FeastIdComponentOutOfRange`].
+-pub fn build_feast_id(rank: u8, sequence: u16) -> Result<u16, ForgeError> {
+-    if rank > MAX_RANK_BITS || !(FIRST_SEQUENCE..=LAST_SEQUENCE).contains(&sequence) {
+-        return Err(ForgeError::FeastIdComponentOutOfRange { rank, sequence });
+-    }
+-    Ok(((rank as u16) << 14) | sequence)
+-}
+-
+-/// Bits 15..14.
+-pub fn rank_bits_of(id: u16) -> u8 {
+-    (id >> 14) as u8
+-}
+-
+-/// Bits 13..0.
+-pub fn sequence_of(id: u16) -> u16 {
+-    id & LAST_SEQUENCE
+-}
+-
+ // ---------------------------------------------------------------------------
+ // FeastRegistryLock
+ // ---------------------------------------------------------------------------
+@@ -48,7 +15,7 @@ pub fn sequence_of(id: u16) -> u16 {
+ ///
+ /// Invariants (vérifiés au chargement, maintenus par les opérations) :
+ ///
+-/// - **I1** — chaque ID a une séquence dans `1..=16383` et des bits Rank ≠ `11` ;
++/// - **I1** — aucun ID n'est nul ;
+ /// - **I2** — un ID apparaît au plus une fois dans `entries ∪ tombstones` ;
+ /// - **I3** — un slug apparaît au plus une fois dans `entries ∪ tombstones`
+ ///   (un slug n'a jamais qu'un seul FeastID au cours de sa vie) ;
+@@ -215,42 +182,34 @@ impl FeastRegistryLock {
+         Some(id)
+     }
+ 
+-    /// Hauts de compartiment : pour chaque valeur des bits Rank, la plus
+-    /// grande séquence connue parmi les IDs actifs **et** retirés (0 si vide).
+-    pub fn high_water(&self) -> [u16; BUCKET_COUNT] {
+-        let mut hw = [0u16; BUCKET_COUNT];
+-        for &id in self.entries.values().chain(self.tombstones.keys()) {
+-            let slot = &mut hw[usize::from(rank_bits_of(id))];
+-            *slot = (*slot).max(sequence_of(id));
+-        }
+-        hw
++    /// Plus grand ID connu parmi les actifs **et** retirés (0 si vide).
++    pub fn high_water(&self) -> u16 {
++        self.entries
++            .values()
++            .chain(self.tombstones.keys())
++            .copied()
++            .max()
++            .unwrap_or(0)
+     }
+ 
+-    /// Alloue un nouvel ID dans le compartiment `rank` pour un slug inconnu du
+-    /// lock (ni actif ni retiré) et l'enregistre.
++    /// Alloue un nouvel ID pour un slug inconnu du lock (ni actif ni retiré)
++    /// et l'enregistre.
+     ///
+-    /// La séquence est `max(actifs ∪ retirés du compartiment) + 1` : allocation
+-    /// monotone, aucun ID déjà émis ne peut être réémis.
+-    pub fn allocate_new(&mut self, slug: &str, rank: u8) -> Result<u16, ForgeError> {
+-        // Garde avant tout accès au tableau des compartiments.
+-        build_feast_id(rank, FIRST_SEQUENCE)?;
+-        let next = self.high_water()[usize::from(rank)] + 1;
+-        if next > LAST_SEQUENCE {
+-            return Err(ForgeError::FeastIDExhausted { rank });
+-        }
+-        let id = build_feast_id(rank, next)?;
++    /// L'ID est `max(actifs ∪ retirés) + 1` : allocation monotone, aucun ID
++    /// déjà émis ne peut être réémis.
++    pub fn allocate_new(&mut self, slug: &str) -> Result<u16, ForgeError> {
++        let id = self
++            .high_water()
++            .checked_add(1)
++            .ok_or(ForgeError::FeastIDExhausted)?;
+         self.pin(slug, id);
+         Ok(id)
+     }
+ }
+ 
+ fn check_id(id: u16) -> Result<(), String> {
+-    let seq = sequence_of(id);
+-    if !(FIRST_SEQUENCE..=LAST_SEQUENCE).contains(&seq) {
+-        return Err(format!("FeastID {id:#06x} : séquence 0 interdite"));
+-    }
+-    if rank_bits_of(id) == 0b11 {
+-        return Err(format!("FeastID {id:#06x} : bits Rank `11` non définis"));
++    if id == 0 {
++        return Err("FeastID 0 interdit (Padding Entry)".to_string());
+     }
+     Ok(())
+ }
+@@ -268,36 +227,6 @@ mod tests {
+             .map_err(|e| ForgeError::LockFileMalformed(e.to_string()))
+     }
+ 
+-    #[test]
+-    fn build_and_split_feast_id() {
+-        let id = build_feast_id(2, 0x3ABC).unwrap();
+-        assert_eq!(id, 0xBABC);
+-        assert_eq!(rank_bits_of(id), 2);
+-        assert_eq!(sequence_of(id), 0x3ABC);
+-    }
+-
+-    #[test]
+-    fn build_feast_id_rejects_out_of_range_components() {
+-        assert!(build_feast_id(3, 1).is_err());
+-        assert!(build_feast_id(0, 0).is_err());
+-        assert!(build_feast_id(0, 16384).is_err());
+-        assert_eq!(build_feast_id(2, 16383).unwrap(), 0xBFFF);
+-    }
+-
+-    #[test]
+-    fn allocate_new_rejects_reserved_rank_without_touching_the_lock() {
+-        let mut lock = FeastRegistryLock::default();
+-        lock.allocate_new("a", 0).unwrap();
+-        let before = lock.clone();
+-        for rank in [3u8, 255] {
+-            assert!(matches!(
+-                lock.allocate_new("x", rank),
+-                Err(ForgeError::FeastIdComponentOutOfRange { rank: r, .. }) if r == rank
+-            ));
+-        }
+-        assert_eq!(lock, before);
+-    }
+-
+     #[test]
+     fn empty_lock_roundtrip() {
+         let lock = FeastRegistryLock::default();
+@@ -308,9 +237,9 @@ mod tests {
+     #[test]
+     fn roundtrip_with_entries_and_tombstones_is_byte_stable() {
+         let mut lock = FeastRegistryLock::default();
+-        lock.allocate_new("b", 0).unwrap();
+-        lock.allocate_new("a", 0).unwrap();
+-        lock.allocate_new("c", 2).unwrap();
++        lock.allocate_new("b").unwrap();
++        lock.allocate_new("a").unwrap();
++        lock.allocate_new("c").unwrap();
+         lock.tombstone("b");
+         lock.tombstone("c");
+         let text = lock.to_toml().unwrap();
+@@ -319,7 +248,7 @@ mod tests {
+         assert_eq!(back.to_toml().unwrap(), text);
+         // Tombstones triés par ID et portant leur slug.
+         let first = text.find("id = 1\n").unwrap();
+-        let second = text.find("id = 32769").unwrap();
++        let second = text.find("id = 3\n").unwrap();
+         assert!(first < second, "{text}");
+     }
+ 
+@@ -381,19 +310,15 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn sequence_zero_and_rank_11_are_rejected() {
+-        let zero = "tombstones = []\n[entries]\na = 16384\n"; // 0x4000
+-        assert!(matches!(parse(zero), Err(ForgeError::LockFileMalformed(_))));
+-        let padding = "tombstones = []\n[entries]\na = 0\n";
+-        assert!(matches!(
+-            parse(padding),
+-            Err(ForgeError::LockFileMalformed(_))
+-        ));
+-        let rank3 = "tombstones = []\n[entries]\na = 49153\n"; // 0xC001
+-        assert!(matches!(
+-            parse(rank3),
+-            Err(ForgeError::LockFileMalformed(_))
+-        ));
++    fn id_zero_is_rejected_and_every_other_u16_is_accepted() {
++        for zero in [
++            "tombstones = []\n[entries]\na = 0\n",
++            "entries = {}\ntombstones = [{ id = 0, slug = \"a\" }]\n",
++        ] {
++            assert!(matches!(parse(zero), Err(ForgeError::LockFileMalformed(_))));
++        }
++        let bounds = "tombstones = []\n[entries]\na = 1\nb = 49153\nc = 65535\n";
++        assert_eq!(parse(bounds).unwrap().high_water(), u16::MAX);
+     }
+ 
+     #[test]
+@@ -405,7 +330,7 @@ mod tests {
+     #[test]
+     fn retire_revive_retire_keeps_single_reserved_id() {
+         let mut lock = FeastRegistryLock::default();
+-        let id = lock.allocate_new("s", 0).unwrap();
++        let id = lock.allocate_new("s").unwrap();
+         lock.tombstone("s");
+         assert_eq!(lock.retired_id("s"), Some(id));
+         assert_eq!(lock.revive("s"), Some(id));
+@@ -417,44 +342,42 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn allocation_skips_retired_ids_even_when_bucket_has_no_active_entry() {
++    fn allocation_skips_retired_ids_even_without_active_entry() {
+         // Ancien défaut : compteur initialisé sur le seul max des actifs.
+         let mut lock = FeastRegistryLock::default();
+-        let a = lock.allocate_new("a", 0).unwrap();
++        let a = lock.allocate_new("a").unwrap();
+         lock.tombstone("a");
+         assert!(lock.entries.is_empty());
+-        let b = lock.allocate_new("b", 0).unwrap();
++        let b = lock.allocate_new("b").unwrap();
+         assert_ne!(a, b);
+-        assert_eq!(sequence_of(b), sequence_of(a) + 1);
++        assert_eq!(b, a + 1);
+     }
+ 
+     #[test]
+-    fn allocation_is_monotonic_per_bucket() {
++    fn allocation_is_global_and_monotonic() {
+         let mut lock = FeastRegistryLock::default();
+         let ids: Vec<u16> = (0..5)
+-            .map(|i| lock.allocate_new(&format!("s{i}"), 1).unwrap())
++            .map(|i| lock.allocate_new(&format!("s{i}")).unwrap())
+             .collect();
+-        assert_eq!(ids, vec![0x4001, 0x4002, 0x4003, 0x4004, 0x4005]);
+-        // Un autre compartiment est indépendant.
+-        assert_eq!(lock.allocate_new("t", 0).unwrap(), 0x0001);
++        assert_eq!(ids, vec![1, 2, 3, 4, 5]);
+     }
+ 
+     #[test]
+-    fn sequence_16383_is_allocatable_then_bucket_is_exhausted() {
++    fn id_65535_is_allocatable_then_space_is_exhausted() {
+         let mut lock = FeastRegistryLock::default();
+-        lock.pin("before", build_feast_id(2, 16382).unwrap());
+-        let last = lock.allocate_new("last", 2).unwrap();
+-        assert_eq!(sequence_of(last), 16383);
+-        assert_eq!(last, 0xBFFF);
++        lock.pin("before", u16::MAX - 1);
++        assert_eq!(lock.allocate_new("last").unwrap(), u16::MAX);
++        let before = lock.clone();
+         assert!(matches!(
+-            lock.allocate_new("over", 2),
+-            Err(ForgeError::FeastIDExhausted { rank: 2 })
++            lock.allocate_new("over"),
++            Err(ForgeError::FeastIDExhausted)
+         ));
+-        // Un ID retiré au sommet du compartiment compte toujours.
++        assert_eq!(lock, before);
++        // Un ID retiré au sommet compte toujours.
+         lock.tombstone("last");
+         assert!(matches!(
+-            lock.allocate_new("over", 2),
+-            Err(ForgeError::FeastIDExhausted { .. })
++            lock.allocate_new("over"),
++            Err(ForgeError::FeastIDExhausted)
+         ));
+     }
+ 
+@@ -465,8 +388,8 @@ mod tests {
+         std::fs::create_dir_all(&dir).unwrap();
+         let path = dir.join("feast_registry.lock");
+         let mut lock = FeastRegistryLock::default();
+-        lock.allocate_new("a", 0).unwrap();
+-        lock.allocate_new("b", 0).unwrap();
++        lock.allocate_new("a").unwrap();
++        lock.allocate_new("b").unwrap();
+         lock.tombstone("a");
+         lock.save(&path).unwrap();
+         assert_eq!(FeastRegistryLock::load(&path).unwrap(), lock);
+diff --git a/crates/forge/tests/identity_lot3.rs b/crates/forge/tests/identity_lot3.rs
+index 54f8a38..1117998 100644
+--- a/crates/forge/tests/identity_lot3.rs
++++ b/crates/forge/tests/identity_lot3.rs
+@@ -21,7 +21,7 @@ use liturgical_calendar_forge::identity::{
+     FeastIdTable, assign_feast_ids, resolve_identities, scan_identity_sources,
+     sync_feast_registry_lock,
+ };
+-use liturgical_calendar_forge::lock::{FeastRegistryLock, rank_bits_of};
++use liturgical_calendar_forge::lock::FeastRegistryLock;
+ 
+ // ---------------------------------------------------------------------------
+ // Fixtures
+@@ -150,7 +150,7 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
+     assert_eq!(p1, scan_identity_sources(&r2.root).unwrap());
+ 
+     let u1 = resolve_identities(&p1).unwrap();
+-    let slugs: Vec<&str> = u1.identities.keys().map(String::as_str).collect();
++    let slugs: Vec<&str> = u1.slugs.iter().map(String::as_str).collect();
+     assert_eq!(
+         slugs,
+         ["a", "b", "dominica_resurrectionis", "n", "w", "x", "y"]
+@@ -161,8 +161,7 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
+ fn draft_sources_are_part_of_the_universe() {
+     let r = reference_rite("draft");
+     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
+-    let w = table.get("w").expect("slug d'une source DRAFT");
+-    assert_eq!(rank_bits_of(w), 2);
++    table.get("w").expect("slug d'une source DRAFT");
+ }
+ 
+ #[test]
+@@ -220,11 +219,10 @@ fn empty_history_is_a_global_error() {
+ #[test]
+ fn absent_history_is_not_an_introduction() {
+     let r = reference_rite("absent_history");
+-    // `a` n'est qu'un delta dans conferentiarum/c : son rang reste celui de
+-    // generale.
++    // `a` n'est qu'un delta dans conferentiarum/c : il n'introduit rien.
+     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
+     let a = table.get("a").unwrap();
+-    assert_eq!(rank_bits_of(a), 0);
++    assert_ne!(a, 0);
+ }
+ 
+ #[test]
+@@ -349,7 +347,7 @@ fn slug_removed_from_whole_rite_is_tombstoned_then_revived() {
+     let l1 = FeastRegistryLock::load(&lock).unwrap();
+     assert_eq!(l1.tombstones.get(&x).map(String::as_str), Some("x"));
+ 
+-    // Un nouveau slug du même compartiment ne reçoit pas l'ID retiré.
++    // Un nouveau slug ne reçoit pas l'ID retiré.
+     r.feast("dioecesana/d", "x2", &full("proprium", 3, 11));
+     let t2 = r.sync(&lock).unwrap();
+     assert_ne!(t2.get("x2"), Some(x));
+@@ -392,28 +390,24 @@ fn identical_syncs_produce_identical_lock_bytes() {
+ }
+ 
+ #[test]
+-fn pinned_compartment_is_stable_when_introducer_rank_changes() {
+-    let r = reference_rite("compartment_stability");
++fn pinned_id_is_stable_when_introducers_change() {
++    let r = reference_rite("pinned_stability");
+     let lock = r.lock_path("feast_registry.lock");
+     let x = r.sync(&lock).unwrap().get("x").unwrap();
+-    assert_eq!(rank_bits_of(x), 2);
+-    // x est désormais aussi introduit par generale (rang 0).
++    // x est désormais aussi introduit par generale.
+     r.feast("generale", "x", &full("proprium", 3, 10));
+-    let again = r.sync(&lock).unwrap().get("x").unwrap();
+-    assert_eq!(again, x);
+-    assert_eq!(rank_bits_of(again), 2);
++    assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
+ }
+ 
+ #[test]
+-fn removing_min_rank_introducer_keeps_id_then_full_removal_reserves_it() {
++fn removing_one_introducer_keeps_id_then_full_removal_reserves_it() {
+     let r = reference_rite("introducer_lifecycle");
+     let lock = r.lock_path("feast_registry.lock");
+-    // x : introduit par generale (rang 0) et dioecesana/d.
++    // x : introduit par generale et dioecesana/d.
+     r.feast("generale", "x", &full("proprium", 3, 10));
+     let x = r.sync(&lock).unwrap().get("x").unwrap();
+-    assert_eq!(rank_bits_of(x), 0);
+ 
+-    // Disparition de l'introductrice de rang minimal : ID et rang conservés.
++    // Disparition d'une introductrice : ID conservé.
+     fs::remove_file(r.root.join("generale/sanctorale/x.yaml")).unwrap();
+     assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
+ 
+@@ -423,7 +417,7 @@ fn removing_min_rank_introducer_keeps_id_then_full_removal_reserves_it() {
+     let retired = FeastRegistryLock::load(&lock).unwrap();
+     assert_eq!(retired.tombstones.get(&x).map(String::as_str), Some("x"));
+ 
+-    // Réintroduction par la seule source spécifique : même ID, rang 0.
++    // Réintroduction par la seule source spécifique : même ID.
+     r.feast("dioecesana/d", "x", &full("proprium", 3, 10));
+     assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
+     assert!(
+@@ -454,14 +448,13 @@ fn registered_slug_left_without_introducer_is_an_error_not_a_retirement() {
+ }
+ 
+ #[test]
+-fn feast_id_rank_comes_from_universe_even_outside_target_chain() {
+-    // D3 : dioecesana/e n'inclut pas conferentiarum/c, introductrice de rang
+-    // minimal de `n` ; le FeastID porte le rang 1 dans toutes les cibles.
++fn feast_id_is_shared_even_outside_target_chain() {
++    // D3 : dioecesana/e n'inclut pas conferentiarum/c, qui introduit aussi
++    // `n` ; le FeastID est le même dans toutes les cibles.
+     let r = reference_rite("global_category");
+     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
+     let reg_e = build_effective_registry(&r.root, &sid("dioecesana/e")).unwrap();
+     let ids_e = table.ids_for(&reg_e).unwrap();
+-    assert_eq!(rank_bits_of(ids_e["n"]), 1);
+     let ids_d = r.target_ids(&table, "dioecesana/d");
+     assert_eq!(ids_e["n"], ids_d["n"]);
+ }
+@@ -539,9 +532,9 @@ fn compiles_deterministically_with_global_ids() {
+ 
+ /// L'introductrice de `x` change entre époques dans la chaîne de
+ /// `dioecesana/d` : `generale` jusqu'en 1999, puis `d` à partir de 2000. Le
+-/// FeastID porte le rang minimal (`generale`, 0).
++/// FeastID est unique sur les deux époques.
+ #[test]
+-fn epoch_introducer_change_keeps_global_rank() {
++fn epoch_introducer_change_keeps_one_id() {
+     let r = Rite::new("epoch_introducer");
+     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
+         .feast(
+@@ -564,5 +557,5 @@ fn epoch_introducer_change_keeps_global_rank() {
+     assert!(x.active_version_for(1990).is_some());
+     assert!(x.active_version_for(2010).is_some());
+     let ids = table.ids_for(&reg).unwrap();
+-    assert_eq!(rank_bits_of(ids["x"]), 0);
++    assert_eq!(Some(ids["x"]), table.get("x"));
+ }
+diff --git a/docs/architecture/adr/ADR-014-global-identity.md b/docs/architecture/adr/ADR-014-global-identity.md
+index 9c46df2..77a39e5 100644
+--- a/docs/architecture/adr/ADR-014-global-identity.md
++++ b/docs/architecture/adr/ADR-014-global-identity.md
+@@ -10,7 +10,7 @@ Le **slug** est la seule identité d'une célébration dans le corpus. Aucun fic
+ 
+ | Registre | Identifie | Clé | Politique |
+ | --- | --- | --- | --- |
+-| `feast_registry.lock` | une célébration | slug | séquence monotone par compartiment |
++| `feast_registry.lock` | une célébration | slug | séquence monotone globale |
+ | `variant_registry.lock` | la cible d'un `.kald` | `<rite>/<source>` | réservation explicite, plus petit identifiant libre |
+ 
+ Les deux mécanismes sont indépendants : les règles de l'un ne s'appliquent pas à l'autre.
+@@ -29,30 +29,23 @@ Un défaut d'identité dans une source quelconque, incluse ou non dans la cible,
+ 
+ ## FeastID (u16)
+ 
+-```
+- 15 14 | 13 ................ 0
+- rang  | séquence 1..=16383
+-```
+-
+-`0` n'est jamais un FeastID. Le rang de source forme le **compartiment d'allocation**. Il ne porte aucun sens liturgique ni ne donne de priorité de résolution.
+-
+-Le rang est fixé à la première allocation, d'après le plus bas rang de source des introductrices : `generale` 0, `conferentiarum/` 1, `dioecesana/` et `alia/` 2. Il n'est ensuite ni recalculé ni comparé : c'est celui de la première allocation, pas une propriété des sources actuelles. Le rang `3` est réservé.
++Entier global et **opaque**, dans `1..=65535` ; `0` n'est jamais un FeastID. Sa valeur n'encode ni source, ni propriété liturgique, ni priorité : elle ne sert qu'à identifier. Aucun consommateur ne doit l'interpréter.
+ 
+ ## Cycle de vie dans `feast_registry.lock`
+ 
+ | Situation | Effet |
+ | --- | --- |
+-| nouveau slug | plus grande séquence connue du compartiment + 1, actifs et retirés confondus |
++| nouveau slug | plus grand FeastID connu + 1, actifs et retirés confondus |
+ | slug enregistré, sources modifiées | FeastID conservé |
+-| introductrice de rang de source minimal retirée, une autre subsiste | FeastID conservé, rang de source encodé compris |
++| introductrice retirée, une autre subsiste | FeastID conservé |
+ | plus aucune introductrice, slug encore présent | `IdentityWithoutIntroducer`, pas de retrait |
+ | slug absent de toutes les sources | identifiant réservé (*tombstone*) |
+ | slug réintroduit | récupère son FeastID |
+-| compartiment saturé | `FeastIDExhausted` |
++| identifiant `65535` atteint | `FeastIDExhausted` |
+ 
+-L'allocation suit l'ordre lexicographique des nouveaux slugs. Les séquences libres sous le maximum d'un compartiment ne sont pas réutilisées.
++L'allocation suit l'ordre lexicographique des nouveaux slugs. Les identifiants libres sous le maximum ne sont pas réutilisés.
+ 
+-La synchronisation est transactionnelle : en cas d'erreur, le registre n'est pas modifié. Il est rejeté au chargement si un identifiant est mal formé (séquence nulle, rang de source `11`), en double, ou si un slug y figure plus d'une fois.
++La synchronisation est transactionnelle : en cas d'erreur, le registre n'est pas modifié. Il est rejeté au chargement si un identifiant est mal formé (valeur nulle), en double, ou si un slug y figure plus d'une fois.
+ 
+ À corpus et registre initial identiques, le fichier produit est identique. Il est écrit dès que la synchronisation réussit, avant et indépendamment des compilations.
+ 
+@@ -106,4 +99,4 @@ Les slugs ne sont pas présents dans les artefacts. Les consommateurs voient le
+   - un `feast_registry.lock` absent est traité comme une initialisation : les FeastID réalloués peuvent différer, et un identifiant retiré peut être réattribué ;
+   - un `variant_registry.lock` absent bloque la compilation ; une nouvelle réservation peut attribuer d'autres identifiants.
+ - Renommer un fichier de célébration crée une nouvelle identité ([ADR-007](ADR-007-slug-neutrality.md)). Renommer le répertoire d'une cible crée une nouvelle clé.
+-- Chaque compartiment est borné à 16383 identifiants sur toute la vie du registre.
++- Le registre est borné à 65535 identifiants sur toute sa vie.
+diff --git a/docs/contracts/liturgical-scheme.md b/docs/contracts/liturgical-scheme.md
+index 68ff018..64ac28d 100644
+--- a/docs/contracts/liturgical-scheme.md
++++ b/docs/contracts/liturgical-scheme.md
+@@ -416,17 +416,7 @@ Dans les autres cas, l'ordre est : `precedence`, puis `class`, puis spécificit
+ 
+ L'identité d'une célébration est commune à toutes les cibles d'un rite. Elle est établie sur **toutes** les sources du rite, quelle que soit la cible compilée.
+ 
+-```
+-FeastID (16 bits)
+- 15 14 | 13 ............... 0
+- rang  | séquence (1–16383)
+-```
+-
+-| Bits « rang » | Source introductrice la moins spécifique |
+-| --- | --- |
+-| `0` | `generale` |
+-| `1` | `conferentiarum/` |
+-| `2` | `dioecesana/` ou `alia/` |
++Le FeastID est un entier de 16 bits, global au rite et opaque : `1..=65535`. Sa valeur ne porte aucune signification.
+ 
+ Une source **introduit** un slug lorsqu'elle le déclare avec un `history`. L'inventaire porte sur toutes les sources du rite, y compris celles qu'aucune composition n'atteint et celles qui portent un marqueur `DRAFT` (non consulté).
+ 
+@@ -442,7 +432,7 @@ Persistance dans `feast_registry.lock` :
+ - un slug retiré de tout le rite garde son identifiant réservé (`[[tombstones]]`, avec `id` et `slug`) et le récupère s'il revient ;
+ - renommer un fichier crée une nouvelle identité.
+ 
+-Le FeastID d'un compartiment (rang) est alloué à `max(séquences actives ∪ retirées du compartiment) + 1` : un identifiant déjà émis n'est jamais réémis.
++Un nouveau slug reçoit `max(FeastID actifs ∪ retirés) + 1`, les nouveaux slugs étant traités en ordre lexicographique : un identifiant déjà émis n'est jamais réémis.
+ 
+ ### `variant_registry.lock`
+ 
+diff --git a/docs/guides/getting-started.md b/docs/guides/getting-started.md
+index f081025..4615daf 100644
+--- a/docs/guides/getting-started.md
++++ b/docs/guides/getting-started.md
+@@ -60,7 +60,7 @@ cargo build --release -p liturgical-calendar-forge
+ ```text
+ [kal-forge] cible=romanus/generale  variant_id=0x0046
+ [kal-forge] 295 célébrations effectives
+-[kal-forge]    compat_id = bf644f16416ec30853aa1b5c895d31ec5179b1e6516e08e4e0246dd7a0ce57c5
++[kal-forge]    compat_id = b69f3784dddef1ecb76be52599dec6862f10961438beaa9398455b8218485e13
+ [kal-forge] ✓  ./artifacts/romanus_generale_en_EN.lits
+ [kal-forge] ✓  ./artifacts/romanus_generale_fr_FR.lits
+ [kal-forge] ✓  ./artifacts/romanus_generale_la.lits
+@@ -484,8 +484,8 @@ date	role	label	annotation	precedence	nature	color	period	week
+ **Résultat attendu :** l'identifiant de la célébration remplace son libellé.
+ 
+ ```text
+-2026-12-25  principale  [0x1067]  (Sollemnitas, Albus)
+-2026-12-26  principale  [0x10d1]  (Festum, Rubeus)
++2026-12-25  principale  [0x00ca]  (Sollemnitas, Albus)
++2026-12-26  principale  [0x0152]  (Festum, Rubeus)
+ ```
+ 
+ `--no-labels` ne se combine ni avec `--lang` ni avec `--format labels`.
+@@ -502,11 +502,11 @@ date	role	label	annotation	precedence	nature	color	period	week
+ 
+ ```text
+ brut
+-  compat_id=bf644f16416ec30853aa1b5c895d31ec5179b1e6516e08e4e0246dd7a0ce57c5
++  compat_id=b69f3784dddef1ecb76be52599dec6862f10961438beaa9398455b8218485e13
+   year=2026 doy=67
+   primary_index=42 secondary_offset=47 secondary_count=1 occurrence_flags=0x0c liturgical_week=3
+-  registry_index=42 feast_id=0x0009 flags=0x1031
+-  registry_index=41 feast_id=0x1073 flags=0x200b
++  registry_index=42 feast_id=0x0066 flags=0x1031
++  registry_index=41 feast_id=0x00d7 flags=0x200b
+ ```
+ 
+ `--raw` est réservé à `day`, au format `text`.

@@ -10,7 +10,7 @@ Le **slug** est la seule identité d'une célébration dans le corpus. Aucun fic
 
 | Registre | Identifie | Clé | Politique |
 | --- | --- | --- | --- |
-| `feast_registry.lock` | une célébration | slug | séquence monotone par compartiment |
+| `feast_registry.lock` | une célébration | slug | séquence monotone globale |
 | `variant_registry.lock` | la cible d'un `.kald` | `<rite>/<source>` | réservation explicite, plus petit identifiant libre |
 
 Les deux mécanismes sont indépendants : les règles de l'un ne s'appliquent pas à l'autre.
@@ -29,30 +29,23 @@ Un défaut d'identité dans une source quelconque, incluse ou non dans la cible,
 
 ## FeastID (u16)
 
-```
- 15 14 | 13 ................ 0
- rang  | séquence 1..=16383
-```
-
-`0` n'est jamais un FeastID. Le rang de source forme le **compartiment d'allocation**. Il ne porte aucun sens liturgique ni ne donne de priorité de résolution.
-
-Le rang est fixé à la première allocation, d'après le plus bas rang de source des introductrices : `generale` 0, `conferentiarum/` 1, `dioecesana/` et `alia/` 2. Il n'est ensuite ni recalculé ni comparé : c'est celui de la première allocation, pas une propriété des sources actuelles. Le rang `3` est réservé.
+Entier global et **opaque**, dans `1..=65535` ; `0` n'est jamais un FeastID. Sa valeur n'encode ni source, ni propriété liturgique, ni priorité : elle ne sert qu'à identifier. Aucun consommateur ne doit l'interpréter.
 
 ## Cycle de vie dans `feast_registry.lock`
 
 | Situation | Effet |
 | --- | --- |
-| nouveau slug | plus grande séquence connue du compartiment + 1, actifs et retirés confondus |
+| nouveau slug | plus grand FeastID connu + 1, actifs et retirés confondus |
 | slug enregistré, sources modifiées | FeastID conservé |
-| introductrice de rang de source minimal retirée, une autre subsiste | FeastID conservé, rang de source encodé compris |
+| introductrice retirée, une autre subsiste | FeastID conservé |
 | plus aucune introductrice, slug encore présent | `IdentityWithoutIntroducer`, pas de retrait |
 | slug absent de toutes les sources | identifiant réservé (*tombstone*) |
 | slug réintroduit | récupère son FeastID |
-| compartiment saturé | `FeastIDExhausted` |
+| identifiant `65535` atteint | `FeastIDExhausted` |
 
-L'allocation suit l'ordre lexicographique des nouveaux slugs. Les séquences libres sous le maximum d'un compartiment ne sont pas réutilisées.
+L'allocation suit l'ordre lexicographique des nouveaux slugs. Les identifiants libres sous le maximum ne sont pas réutilisés.
 
-La synchronisation est transactionnelle : en cas d'erreur, le registre n'est pas modifié. Il est rejeté au chargement si un identifiant est mal formé (séquence nulle, rang de source `11`), en double, ou si un slug y figure plus d'une fois.
+La synchronisation est transactionnelle : en cas d'erreur, le registre n'est pas modifié. Il est rejeté au chargement si un identifiant est mal formé (valeur nulle), en double, ou si un slug y figure plus d'une fois.
 
 À corpus et registre initial identiques, le fichier produit est identique. Il est écrit dès que la synchronisation réussit, avant et indépendamment des compilations.
 
@@ -106,4 +99,4 @@ Les slugs ne sont pas présents dans les artefacts. Les consommateurs voient le 
   - un `feast_registry.lock` absent est traité comme une initialisation : les FeastID réalloués peuvent différer, et un identifiant retiré peut être réattribué ;
   - un `variant_registry.lock` absent bloque la compilation ; une nouvelle réservation peut attribuer d'autres identifiants.
 - Renommer un fichier de célébration crée une nouvelle identité ([ADR-007](ADR-007-slug-neutrality.md)). Renommer le répertoire d'une cible crée une nouvelle clé.
-- Chaque compartiment est borné à 16383 identifiants sur toute la vie du registre.
+- Le registre est borné à 65535 identifiants sur toute sa vie.

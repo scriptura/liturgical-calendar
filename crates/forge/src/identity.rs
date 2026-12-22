@@ -13,7 +13,7 @@
 //!    célébration (D1). Aucune validation liturgique du contenu des entrées
 //!    `history`.
 //! 2. [`resolve_identities`] — fonction pure : sources introductrices,
-//!    compartiment initial, cohérence globale de `class`.
+//!    cohérence globale de `class`.
 //! 3. [`assign_feast_ids`] — fonction pure sur le lock : l'ID épinglé fait
 //!    autorité, résurrection des slugs réintroduits, allocation des nouveaux
 //!    slugs, tombstoning des slugs absents de tout le rite.
@@ -23,13 +23,13 @@
 //! [`FeastIdTable::ids_for`] est la projection en lecture seule consommée par
 //! la compilation d'une cible.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::composition::{SourceCategory, SourceId};
+use crate::composition::SourceId;
 use crate::error::{ForgeError, ParseError};
 use crate::ingestion::collect_yaml_recursive;
 use crate::lock::FeastRegistryLock;
@@ -189,39 +189,21 @@ pub fn scan_identity_sources(rite_root: &Path) -> Result<Vec<IdentityProbe>, For
 // Résolution des identités (pure)
 // ---------------------------------------------------------------------------
 
-/// Identité globale d'un slug.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Identity {
-    /// Compartiment initial (bits 15..14) : rang minimal des introductrices.
-    /// N'est utilisé que pour allouer un **nouveau** slug.
-    pub rank_bits: u8,
-}
-
-/// Univers d'identité du rite : slug → identité, ordre lexicographique.
+/// Univers d'identité du rite : slugs en ordre lexicographique.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IdentityUniverse {
-    pub identities: BTreeMap<String, Identity>,
+    pub slugs: BTreeSet<String>,
 }
 
 impl IdentityUniverse {
-    pub fn get(&self, slug: &str) -> Option<&Identity> {
-        self.identities.get(slug)
+    pub fn contains(&self, slug: &str) -> bool {
+        self.slugs.contains(slug)
     }
     pub fn len(&self) -> usize {
-        self.identities.len()
+        self.slugs.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.identities.is_empty()
-    }
-}
-
-/// Rang technique d'une catégorie de source (compartiment d'allocation, sans
-/// sémantique canonique ni priorité de résolution).
-pub fn source_rank(source: &SourceId) -> u8 {
-    match source.category() {
-        SourceCategory::Generale => 0,
-        SourceCategory::Conferentiarum => 1,
-        SourceCategory::Dioecesana | SourceCategory::Alia => 2,
+        self.slugs.is_empty()
     }
 }
 
@@ -234,15 +216,14 @@ pub fn source_rank(source: &SourceId) -> u8 {
 /// - `class` : toutes les déclarations explicites doivent être identiques
 ///   ([`ForgeError::ClassConflict`]) ; l'absence n'est pas une erreur ici ;
 /// - au moins une introductrice (`history` non vide), sinon
-///   [`ForgeError::IdentityWithoutIntroducer`] ;
-/// - compartiment = rang minimal des introductrices.
+///   [`ForgeError::IdentityWithoutIntroducer`].
 pub fn resolve_identities(probes: &[IdentityProbe]) -> Result<IdentityUniverse, ForgeError> {
     let mut by_slug: BTreeMap<&str, Vec<&IdentityProbe>> = BTreeMap::new();
     for p in probes {
         by_slug.entry(p.slug.as_str()).or_default().push(p);
     }
 
-    let mut identities = BTreeMap::new();
+    let mut slugs = BTreeSet::new();
     for (slug, mut decls) in by_slug {
         decls.sort_by(|a, b| a.source.cmp(&b.source));
 
@@ -265,26 +246,16 @@ pub fn resolve_identities(probes: &[IdentityProbe]) -> Result<IdentityUniverse, 
             }
         }
 
-        let Some(min_rank) = decls
-            .iter()
-            .filter(|d| d.introduces)
-            .map(|d| source_rank(&d.source))
-            .min()
-        else {
+        if !decls.iter().any(|d| d.introduces) {
             return Err(ForgeError::IdentityWithoutIntroducer {
                 slug: slug.to_string(),
                 sources: decls.iter().map(|d| d.source.clone()).collect(),
             });
-        };
+        }
 
-        identities.insert(
-            slug.to_string(),
-            Identity {
-                rank_bits: min_rank,
-            },
-        );
+        slugs.insert(slug.to_string());
     }
-    Ok(IdentityUniverse { identities })
+    Ok(IdentityUniverse { slugs })
 }
 
 // ---------------------------------------------------------------------------
@@ -336,10 +307,9 @@ impl FeastIdTable {
 /// 1. tout slug actif du lock absent de l'univers (donc de tout le rite) est
 ///    tombstoné ;
 /// 2. pour chaque slug de l'univers, en ordre lexicographique :
-///    - actif dans le lock → l'ID épinglé fait autorité (compartiment
-///      conservé) ;
+///    - actif dans le lock → l'ID épinglé fait autorité ;
 ///    - tombstoné → il récupère son ID ;
-///    - inconnu → allocation dans le compartiment `rank_bits` de l'univers.
+///    - inconnu → allocation de l'ID suivant.
 ///
 /// Transactionnel : en cas d'erreur, `lock` est inchangé.
 pub fn assign_feast_ids(
@@ -351,7 +321,7 @@ pub fn assign_feast_ids(
     let retired: Vec<String> = next
         .entries
         .keys()
-        .filter(|slug| !universe.identities.contains_key(slug.as_str()))
+        .filter(|slug| !universe.contains(slug))
         .cloned()
         .collect();
     for slug in &retired {
@@ -359,10 +329,10 @@ pub fn assign_feast_ids(
     }
 
     let mut ids = BTreeMap::new();
-    for (slug, identity) in &universe.identities {
+    for slug in &universe.slugs {
         let id = match next.get(slug).or_else(|| next.revive(slug)) {
             Some(pinned) => pinned,
-            None => next.allocate_new(slug, identity.rank_bits)?,
+            None => next.allocate_new(slug)?,
         };
         ids.insert(slug.clone(), id);
     }
@@ -499,7 +469,7 @@ mod tests {
     // ── résolution ───────────────────────────────────────────────────────────
 
     #[test]
-    fn compartment_is_min_rank_of_introducers() {
+    fn one_identity_per_slug_whatever_the_sources() {
         let probes = [
             probe("generale", "stephani", true),
             probe("dioecesana/d", "stephani", true),
@@ -508,9 +478,10 @@ mod tests {
             probe("alia/z", "local", true),
         ];
         let u = resolve_identities(&probes).unwrap();
-        assert_eq!(u.get("stephani"), Some(&Identity { rank_bits: 0 }));
-        assert_eq!(u.get("regis"), Some(&Identity { rank_bits: 1 }));
-        assert_eq!(u.get("local"), Some(&Identity { rank_bits: 2 }));
+        assert_eq!(
+            u.slugs.iter().collect::<Vec<_>>(),
+            ["local", "regis", "stephani"]
+        );
     }
 
     #[test]
@@ -520,7 +491,7 @@ mod tests {
             probe("dioecesana/d", "s", true),
         ];
         let u = resolve_identities(&probes).unwrap();
-        assert_eq!(u.get("s"), Some(&Identity { rank_bits: 2 }));
+        assert!(u.contains("s"));
     }
 
     #[test]
@@ -548,12 +519,12 @@ mod tests {
         ];
         let u = resolve_identities(&probes).unwrap();
         assert_eq!(u.len(), 1);
-        assert_eq!(u.get("s"), Some(&Identity { rank_bits: 2 }));
+        assert!(u.contains("s"));
     }
 
     /// Pendant global de `effective::tests::introducer_change_between_epochs_builds_one_entry`.
     #[test]
-    fn introducers_of_several_ranks_give_one_identity() {
+    fn introducers_of_several_sources_give_one_identity() {
         let probes = [
             probe("generale", "s", true),
             probe("dioecesana/d", "s", true),
@@ -561,7 +532,7 @@ mod tests {
         ];
         let u = resolve_identities(&probes).unwrap();
         assert_eq!(u.len(), 1);
-        assert_eq!(u.get("s"), Some(&Identity { rank_bits: 0 }));
+        assert!(u.contains("s"));
     }
 
     #[test]
@@ -597,59 +568,42 @@ mod tests {
 
     // ── allocation ───────────────────────────────────────────────────────────
 
-    fn universe(items: &[(&str, u8)]) -> IdentityUniverse {
+    fn universe(slugs: &[&str]) -> IdentityUniverse {
         IdentityUniverse {
-            identities: items
-                .iter()
-                .map(|&(s, rank_bits)| (s.to_string(), Identity { rank_bits }))
-                .collect(),
+            slugs: slugs.iter().map(|s| s.to_string()).collect(),
         }
     }
 
     #[test]
-    fn bootstrap_allocates_lexicographically_per_compartment() {
+    fn bootstrap_allocates_lexicographically_from_one() {
         let mut lock = FeastRegistryLock::default();
-        let t = assign_feast_ids(
-            &universe(&[("b", 0), ("a", 0), ("x", 2), ("n", 1)]),
-            &mut lock,
-        )
-        .unwrap();
-        assert_eq!(t.get("a"), Some(0x0001));
-        assert_eq!(t.get("b"), Some(0x0002));
-        assert_eq!(t.get("n"), Some(0x4001));
-        assert_eq!(t.get("x"), Some(0x8001));
-    }
-
-    #[test]
-    fn pinned_id_keeps_its_compartment_when_sources_reorganise() {
-        let mut lock = FeastRegistryLock::default();
-        let first = assign_feast_ids(&universe(&[("s", 2)]), &mut lock).unwrap();
-        // Le slug est désormais introduit par une source de rang inférieur.
-        let second = assign_feast_ids(&universe(&[("s", 0)]), &mut lock).unwrap();
-        assert_eq!(first.get("s"), second.get("s"));
-        assert_eq!(crate::lock::rank_bits_of(second.get("s").unwrap()), 2);
+        let t = assign_feast_ids(&universe(&["b", "a", "x", "n"]), &mut lock).unwrap();
+        assert_eq!(t.get("a"), Some(1));
+        assert_eq!(t.get("b"), Some(2));
+        assert_eq!(t.get("n"), Some(3));
+        assert_eq!(t.get("x"), Some(4));
     }
 
     #[test]
     fn slug_absent_from_rite_is_tombstoned_and_revived_with_same_id() {
         let mut lock = FeastRegistryLock::default();
-        let t0 = assign_feast_ids(&universe(&[("a", 0), ("b", 0)]), &mut lock).unwrap();
-        assign_feast_ids(&universe(&[("b", 0)]), &mut lock).unwrap();
+        let t0 = assign_feast_ids(&universe(&["a", "b"]), &mut lock).unwrap();
+        assign_feast_ids(&universe(&["b"]), &mut lock).unwrap();
         assert_eq!(
             lock.tombstones
                 .get(&t0.get("a").unwrap())
                 .map(String::as_str),
             Some("a")
         );
-        let t2 = assign_feast_ids(&universe(&[("a", 0), ("b", 0), ("c", 0)]), &mut lock).unwrap();
+        let t2 = assign_feast_ids(&universe(&["a", "b", "c"]), &mut lock).unwrap();
         assert_eq!(t2.get("a"), t0.get("a"));
-        assert_eq!(t2.get("c"), Some(0x0003));
+        assert_eq!(t2.get("c"), Some(3));
     }
 
     #[test]
     fn ids_for_reports_missing_slug() {
         let mut lock = FeastRegistryLock::default();
-        let t = assign_feast_ids(&universe(&[("a", 0)]), &mut lock).unwrap();
+        let t = assign_feast_ids(&universe(&["a"]), &mut lock).unwrap();
         let mut reg = FeastRegistry::new();
         reg.insert(crate::registry::FeastDef {
             slug: "zz".into(),
@@ -664,8 +618,7 @@ mod tests {
 
     // ── cycle de vie persisté (lock relu et réécrit à chaque build) ─────────
 
-    /// Lock temporaire, jamais dans le corpus. Tous les slugs partagent le
-    /// compartiment de rang 0.
+    /// Lock temporaire, jamais dans le corpus.
     struct TempLock(std::path::PathBuf);
     impl TempLock {
         fn new(tag: &str) -> Self {
@@ -678,9 +631,8 @@ mod tests {
             self.0.join("feast_registry.lock")
         }
         fn build(&self, slugs: &[&str]) -> BTreeMap<String, u16> {
-            let items: Vec<(&str, u8)> = slugs.iter().map(|&s| (s, 0)).collect();
             let mut lock = self.lock();
-            let table = assign_feast_ids(&universe(&items), &mut lock).unwrap();
+            let table = assign_feast_ids(&universe(slugs), &mut lock).unwrap();
             lock.save(&self.path()).unwrap();
             slugs
                 .iter()
@@ -719,7 +671,7 @@ mod tests {
         let ids1 = t.build(&["s", "x"]);
         assert_eq!(ids1["s"], ids0["s"]);
         t.build(&["x"]);
-        t.build(&[]); // bucket entièrement retiré
+        t.build(&[]); // registre entièrement retiré
         let ids2 = t.build(&["y", "z"]);
         for fresh in [ids2["y"], ids2["z"]] {
             assert_ne!(fresh, ids0["s"]);

@@ -416,17 +416,7 @@ Dans les autres cas, l'ordre est : `precedence`, puis `class`, puis spécificit�
 
 L'identité d'une célébration est commune à toutes les cibles d'un rite. Elle est établie sur **toutes** les sources du rite, quelle que soit la cible compilée.
 
-```
-FeastID (16 bits)
- 15 14 | 13 ............... 0
- rang  | séquence (1–16383)
-```
-
-| Bits « rang » | Source introductrice la moins spécifique |
-| --- | --- |
-| `0` | `generale` |
-| `1` | `conferentiarum/` |
-| `2` | `dioecesana/` ou `alia/` |
+Le FeastID est un entier de 16 bits, global au rite et opaque : `1..=65535`. Sa valeur ne porte aucune signification.
 
 Une source **introduit** un slug lorsqu'elle le déclare avec un `history`. L'inventaire porte sur toutes les sources du rite, y compris celles qu'aucune composition n'atteint et celles qui portent un marqueur `DRAFT` (non consulté).
 
@@ -442,7 +432,7 @@ Persistance dans `feast_registry.lock` :
 - un slug retiré de tout le rite garde son identifiant réservé (`[[tombstones]]`, avec `id` et `slug`) et le récupère s'il revient ;
 - renommer un fichier crée une nouvelle identité.
 
-Le FeastID d'un compartiment (rang) est alloué à `max(séquences actives ∪ retirées du compartiment) + 1` : un identifiant déjà émis n'est jamais réémis.
+Un nouveau slug reçoit `max(FeastID actifs ∪ retirés) + 1`, les nouveaux slugs étant traités en ordre lexicographique : un identifiant déjà émis n'est jamais réémis.
 
 ### `variant_registry.lock`
 

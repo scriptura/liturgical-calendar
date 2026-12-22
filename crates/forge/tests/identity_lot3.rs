@@ -21,7 +21,7 @@ use liturgical_calendar_forge::identity::{
     FeastIdTable, assign_feast_ids, resolve_identities, scan_identity_sources,
     sync_feast_registry_lock,
 };
-use liturgical_calendar_forge::lock::{FeastRegistryLock, rank_bits_of};
+use liturgical_calendar_forge::lock::FeastRegistryLock;
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -150,7 +150,7 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
     assert_eq!(p1, scan_identity_sources(&r2.root).unwrap());
 
     let u1 = resolve_identities(&p1).unwrap();
-    let slugs: Vec<&str> = u1.identities.keys().map(String::as_str).collect();
+    let slugs: Vec<&str> = u1.slugs.iter().map(String::as_str).collect();
     assert_eq!(
         slugs,
         ["a", "b", "dominica_resurrectionis", "n", "w", "x", "y"]
@@ -161,8 +161,7 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
 fn draft_sources_are_part_of_the_universe() {
     let r = reference_rite("draft");
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
-    let w = table.get("w").expect("slug d'une source DRAFT");
-    assert_eq!(rank_bits_of(w), 2);
+    table.get("w").expect("slug d'une source DRAFT");
 }
 
 #[test]
@@ -220,11 +219,10 @@ fn empty_history_is_a_global_error() {
 #[test]
 fn absent_history_is_not_an_introduction() {
     let r = reference_rite("absent_history");
-    // `a` n'est qu'un delta dans conferentiarum/c : son rang reste celui de
-    // generale.
+    // `a` n'est qu'un delta dans conferentiarum/c : il n'introduit rien.
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let a = table.get("a").unwrap();
-    assert_eq!(rank_bits_of(a), 0);
+    assert_ne!(a, 0);
 }
 
 #[test]
@@ -349,7 +347,7 @@ fn slug_removed_from_whole_rite_is_tombstoned_then_revived() {
     let l1 = FeastRegistryLock::load(&lock).unwrap();
     assert_eq!(l1.tombstones.get(&x).map(String::as_str), Some("x"));
 
-    // Un nouveau slug du même compartiment ne reçoit pas l'ID retiré.
+    // Un nouveau slug ne reçoit pas l'ID retiré.
     r.feast("dioecesana/d", "x2", &full("proprium", 3, 11));
     let t2 = r.sync(&lock).unwrap();
     assert_ne!(t2.get("x2"), Some(x));
@@ -392,28 +390,24 @@ fn identical_syncs_produce_identical_lock_bytes() {
 }
 
 #[test]
-fn pinned_compartment_is_stable_when_introducer_rank_changes() {
-    let r = reference_rite("compartment_stability");
+fn pinned_id_is_stable_when_introducers_change() {
+    let r = reference_rite("pinned_stability");
     let lock = r.lock_path("feast_registry.lock");
     let x = r.sync(&lock).unwrap().get("x").unwrap();
-    assert_eq!(rank_bits_of(x), 2);
-    // x est désormais aussi introduit par generale (rang 0).
+    // x est désormais aussi introduit par generale.
     r.feast("generale", "x", &full("proprium", 3, 10));
-    let again = r.sync(&lock).unwrap().get("x").unwrap();
-    assert_eq!(again, x);
-    assert_eq!(rank_bits_of(again), 2);
+    assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
 }
 
 #[test]
-fn removing_min_rank_introducer_keeps_id_then_full_removal_reserves_it() {
+fn removing_one_introducer_keeps_id_then_full_removal_reserves_it() {
     let r = reference_rite("introducer_lifecycle");
     let lock = r.lock_path("feast_registry.lock");
-    // x : introduit par generale (rang 0) et dioecesana/d.
+    // x : introduit par generale et dioecesana/d.
     r.feast("generale", "x", &full("proprium", 3, 10));
     let x = r.sync(&lock).unwrap().get("x").unwrap();
-    assert_eq!(rank_bits_of(x), 0);
 
-    // Disparition de l'introductrice de rang minimal : ID et rang conservés.
+    // Disparition d'une introductrice : ID conservé.
     fs::remove_file(r.root.join("generale/sanctorale/x.yaml")).unwrap();
     assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
 
@@ -423,7 +417,7 @@ fn removing_min_rank_introducer_keeps_id_then_full_removal_reserves_it() {
     let retired = FeastRegistryLock::load(&lock).unwrap();
     assert_eq!(retired.tombstones.get(&x).map(String::as_str), Some("x"));
 
-    // Réintroduction par la seule source spécifique : même ID, rang 0.
+    // Réintroduction par la seule source spécifique : même ID.
     r.feast("dioecesana/d", "x", &full("proprium", 3, 10));
     assert_eq!(r.sync(&lock).unwrap().get("x"), Some(x));
     assert!(
@@ -454,14 +448,13 @@ fn registered_slug_left_without_introducer_is_an_error_not_a_retirement() {
 }
 
 #[test]
-fn feast_id_rank_comes_from_universe_even_outside_target_chain() {
-    // D3 : dioecesana/e n'inclut pas conferentiarum/c, introductrice de rang
-    // minimal de `n` ; le FeastID porte le rang 1 dans toutes les cibles.
+fn feast_id_is_shared_even_outside_target_chain() {
+    // D3 : dioecesana/e n'inclut pas conferentiarum/c, qui introduit aussi
+    // `n` ; le FeastID est le même dans toutes les cibles.
     let r = reference_rite("global_category");
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
     let reg_e = build_effective_registry(&r.root, &sid("dioecesana/e")).unwrap();
     let ids_e = table.ids_for(&reg_e).unwrap();
-    assert_eq!(rank_bits_of(ids_e["n"]), 1);
     let ids_d = r.target_ids(&table, "dioecesana/d");
     assert_eq!(ids_e["n"], ids_d["n"]);
 }
@@ -539,9 +532,9 @@ fn compiles_deterministically_with_global_ids() {
 
 /// L'introductrice de `x` change entre époques dans la chaîne de
 /// `dioecesana/d` : `generale` jusqu'en 1999, puis `d` à partir de 2000. Le
-/// FeastID porte le rang minimal (`generale`, 0).
+/// FeastID est unique sur les deux époques.
 #[test]
-fn epoch_introducer_change_keeps_global_rank() {
+fn epoch_introducer_change_keeps_one_id() {
     let r = Rite::new("epoch_introducer");
     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
         .feast(
@@ -564,5 +557,5 @@ fn epoch_introducer_change_keeps_global_rank() {
     assert!(x.active_version_for(1990).is_some());
     assert!(x.active_version_for(2010).is_some());
     let ids = table.ids_for(&reg).unwrap();
-    assert_eq!(rank_bits_of(ids["x"]), 0);
+    assert_eq!(Some(ids["x"]), table.get("x"));
 }

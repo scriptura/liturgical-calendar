@@ -60,7 +60,7 @@ cargo build --release -p liturgical-calendar-forge
 ```text
 [kal-forge] cible=romanus/generale  variant_id=0x0046
 [kal-forge] 295 célébrations effectives
-[kal-forge]    compat_id = bf644f16416ec30853aa1b5c895d31ec5179b1e6516e08e4e0246dd7a0ce57c5
+[kal-forge]    compat_id = b69f3784dddef1ecb76be52599dec6862f10961438beaa9398455b8218485e13
 [kal-forge] ✓  ./artifacts/romanus_generale_en_EN.lits
 [kal-forge] ✓  ./artifacts/romanus_generale_fr_FR.lits
 [kal-forge] ✓  ./artifacts/romanus_generale_la.lits
@@ -484,8 +484,8 @@ date	role	label	annotation	precedence	nature	color	period	week
 **Résultat attendu :** l'identifiant de la célébration remplace son libellé.
 
 ```text
-2026-12-25  principale  [0x1067]  (Sollemnitas, Albus)
-2026-12-26  principale  [0x10d1]  (Festum, Rubeus)
+2026-12-25  principale  [0x00ca]  (Sollemnitas, Albus)
+2026-12-26  principale  [0x0152]  (Festum, Rubeus)
 ```
 
 `--no-labels` ne se combine ni avec `--lang` ni avec `--format labels`.
@@ -502,11 +502,11 @@ date	role	label	annotation	precedence	nature	color	period	week
 
 ```text
 brut
-  compat_id=bf644f16416ec30853aa1b5c895d31ec5179b1e6516e08e4e0246dd7a0ce57c5
+  compat_id=b69f3784dddef1ecb76be52599dec6862f10961438beaa9398455b8218485e13
   year=2026 doy=67
   primary_index=42 secondary_offset=47 secondary_count=1 occurrence_flags=0x0c liturgical_week=3
-  registry_index=42 feast_id=0x0009 flags=0x1031
-  registry_index=41 feast_id=0x1073 flags=0x200b
+  registry_index=42 feast_id=0x0066 flags=0x1031
+  registry_index=41 feast_id=0x00d7 flags=0x200b
 ```
 
 `--raw` est réservé à `day`, au format `text`.

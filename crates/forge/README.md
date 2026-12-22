@@ -160,7 +160,7 @@ Le contrat complet (syntaxe, valeurs admises, historiques, transferts, fusion, c
 
 ## Identifiants stables
 
-L'identité d'une célébration est commune à toutes les cibles d'un rite ; sa structure (compartiments d'allocation du FeastID) est décrite au §7 du [contrat](../../docs/contracts/liturgical-scheme.md). Deux fichiers versionnés fixent les identifiants entre compilations :
+L'identité d'une célébration est commune à toutes les cibles d'un rite ; son allocation est décrite au §7 du [contrat](../../docs/contracts/liturgical-scheme.md). Deux fichiers versionnés fixent les identifiants entre compilations :
 
 ```
 corpus/<rite>/feast_registry.lock     FeastID par slug, unique pour tout le rite

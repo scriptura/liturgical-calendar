@@ -323,12 +323,6 @@ pub enum ForgeError {
         kald_path: std::path::PathBuf,
         reason: String,
     },
-    /// Composante de FeastID hors plage (`rank > 2`, séquence hors
-    /// `1..=16383`) : jamais tronquée.
-    FeastIdComponentOutOfRange {
-        rank: u8,
-        sequence: u16,
-    },
     /// Inventaire d'identité : aucune source du rite n'introduit ce slug
     /// (aucun `history` non vide) ; sources qui le déclarent, triées.
     IdentityWithoutIntroducer {
@@ -339,10 +333,8 @@ pub enum ForgeError {
     MissingFeastId {
         slug: String,
     },
-    /// Plus d'IDs disponibles dans le compartiment `rank`.
-    FeastIDExhausted {
-        rank: u8,
-    },
+    /// Plus de FeastID disponibles (`65535` déjà émis).
+    FeastIDExhausted,
     /// Plus de variant_id disponibles (> 65 535 cibles — cas théorique).
     VariantIDExhausted,
     /// Fichier .lock illisible ou corrompu.

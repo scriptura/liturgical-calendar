@@ -1129,7 +1129,7 @@ history:
     }
 
     /// L'introductrice change d'une époque à l'autre. Pendant global :
-    /// `identity::tests::introducers_of_several_ranks_give_one_identity`.
+    /// `identity::tests::introducers_of_several_sources_give_one_identity`.
     #[test]
     fn introducer_change_between_epochs_builds_one_entry() {
         let c2 = "conferentiarum/c2";
