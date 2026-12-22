@@ -29,7 +29,7 @@ Cette mission intervient après deux décisions préparatoires :
 
 Si une précondition manque, ne fusionnez pas silencieusement les chantiers. Décrivez précisément le blocage avant de commencer l'implémentation.
 
-Attention : une refonte de l'identité des célébrations est également en cours, notamment la suppression de `category`, puis de `Rank`. Le checkout peut donc différer des anciens ADR et du code historique. Ne restaurez aucune structure abandonnée.
+Attention : une refonte de l'identité des célébrations vient d'être effectué peu avant votre session présente, notamment la suppression de `category`, puis de `Rank`. Le checkout peut donc différer des anciens ADR et du code historique. Ne restaurez aucune structure abandonnée.
 
 ## 2. Décision architecturale
 
@@ -144,7 +144,7 @@ Un slug exclu d'une cible :
 
 Les célébrations locales qui remplacent une célébration collective possèdent leurs propres slugs et leurs propres identités.
 
-Ne modifiez pas l'algorithme d'identité ni les registres pour réaliser cette fonctionnalité. Respectez leur état actuel dans le checkout, sans réintroduire les anciens compartiments `category` ou `Rank` si leur suppression est déjà présente.
+Ne modifiez pas l'algorithme d'identité ni les registres pour réaliser cette fonctionnalité. Respectez leur état actuel dans le checkout, sans réintroduire les anciens compartiments `category` ou `Rank`, leur suppression est déjà effective.
 
 ### 3.7 Résolution i18n
 

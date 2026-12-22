@@ -58,7 +58,7 @@ Ne pas :
 - ajouter `exclude` dans les YAML du corpus ;
 - modifier les définitions de célébrations, leurs slugs ou leurs fichiers i18n ;
 - modifier `feast_registry.lock` ou les règles d'identité ;
-- intervenir dans la suppression en cours de `category` puis de `Rank` ;
+- intervenir dans la suppression récente de `category` puis de `Rank` ;
 - toucher aux vigiles, à `has_vigil_mass` ou aux formats binaires ;
 - modifier `www/`, le WASM, la CI ou les mécanismes de publication ;
 - ajouter des couches d'abstraction sans nécessité.
