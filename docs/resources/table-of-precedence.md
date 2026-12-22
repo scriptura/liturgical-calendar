@@ -25,8 +25,8 @@
 6. Les dimanches du temps de Noël et les dimanches du temps ordinaire.
 7. Les fêtes de la Vierge Marie (par exemple, la Nativité de Marie) et des saints inscrits au calendrier général (par exemple, sainte Thérèse Bénédicte de la Croix).
 8. Les fêtes propres, à savoir:
-   - a. Fête du patron principal du diocèse;
-   - b. Fête anniversaire de la dédicace de la cathédrale;
+  a. Fête du patron principal du diocèse;
+  b. Fête anniversaire de la dédicace de la cathédrale;
    - c. Fête du patron principal de la région ou de la province ou du pays ou d'un territoire plus vaste (par exemple, saint Benoît patron de l'Europe);
    - d. Fête du titulaire, du fondateur, du patron principal de l'ordre ou de la congrégation religieuse et de la province religieuse (restant sauf ce qui est dit au $n^{\circ}$ 4 ci-dessus);
    - e. les autres fêtes propres à une église ;
