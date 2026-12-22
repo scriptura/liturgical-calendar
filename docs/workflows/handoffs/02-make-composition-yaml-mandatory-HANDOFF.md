@@ -33,7 +33,7 @@ L'obligation porte sur toutes les sources découvertes dans le corpus, pas seule
 
 ## Préservation sémantique du corpus
 
-Pour les sources `conferentiarum/` qui ne possèdent actuellement aucun `composition.yaml`, le comportement implicite actuel est une applicabilité de 1969 à 2399.
+Pour les sources `conferentiarum/` qui ne possèdaient auparavant aucun `composition.yaml`, le comportement implicite actuel est une applicabilité de 1969 à 2399.
 
 Pour préserver exactement ce comportement, leur fichier explicite doit exprimer cette période, par exemple :
 
@@ -44,9 +44,21 @@ history:
   - from: 1969
 ```
 
+Pour les éventuelles sources `dioecesana/` ou `alia/` sans fichier, examinez leur état réel et leurs règles actuelles avant d'agir. N'inventez pas une période d'applicabilité pour une source dont le comportement antérieur n'est pas déterminable. Signalez tout cas qui ne peut être régularisé sans arbitrage humain. Normalement vous ne devriez pas trouver de sources sans `composition.yaml` car l'utilisateur a anticipé la présente implémentation en généralisant l'emploi de `composition.yaml` partout.
+
 Aucun `include` ne doit être ajouté : cette clé reste interdite pour les sources `conferentiarum/`.
 
-Pour les éventuelles sources `dioecesana/` ou `alia/` sans fichier, examinez leur état réel et leurs règles actuelles avant d'agir. N'inventez pas une période d'applicabilité pour une source dont le comportement antérieur n'est pas déterminable. Signalez tout cas qui ne peut être régularisé sans arbitrage humain.
+Nota Bene : `conferentiarum/africae_septentrionalis` est en version DRAFT, il est en cours de complétion pour ce qui est des YAML de son propre, de plus son `composition.yaml` possède un champ, `exclude`, donc non encore valide ici :
+```yaml
+version: 1
+
+history:
+  - from: 1969
+    exclude:
+      - cornelii_et_cypriani
+```
+`exclude` est ici définit par anticipation par rapport au handoff ici présent, ne pas anticiper son implémentation qui sera l'objet de la session suivante.
+Le propre de l'Afrique échouera donc à la compilation si l'on tentait de le faire et c'est attendu, il ne faut pas tenter de compiler ce propre pour l'instant, ne surtout pas changer le code et les tests de la Forge pour lui faire réussir une compilation.
 
 ## Contraintes de périmètre
 
