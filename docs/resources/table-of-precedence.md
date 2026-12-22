@@ -25,8 +25,8 @@
 6. Les dimanches du temps de Noël et les dimanches du temps ordinaire.
 7. Les fêtes de la Vierge Marie (par exemple, la Nativité de Marie) et des saints inscrits au calendrier général (par exemple, sainte Thérèse Bénédicte de la Croix).
 8. Les fêtes propres, à savoir:
-  a. Fête du patron principal du diocèse;
-  b. Fête anniversaire de la dédicace de la cathédrale;
+   - a. Fête du patron principal du diocèse;
+   - b. Fête anniversaire de la dédicace de la cathédrale;
    - c. Fête du patron principal de la région ou de la province ou du pays ou d'un territoire plus vaste (par exemple, saint Benoît patron de l'Europe);
    - d. Fête du titulaire, du fondateur, du patron principal de l'ordre ou de la congrégation religieuse et de la province religieuse (restant sauf ce qui est dit au $n^{\circ}$ 4 ci-dessus);
    - e. les autres fêtes propres à une église ;
@@ -41,16 +41,16 @@
 
 10. Les mémoires obligatoires du calendrier général (par exemple, saint Boniface)
 11. Les mémoires obligatoires propres, à savoir :
-   - a. les mémoires du patron principal d'un lieu, du diocèse, de la région ou de la province, de la nation, d'un territoire plus vaste, de l'ordre ou de la congrégation et de la province religieuse ;
-   - b. les autres mémoires obligatoires inscrites au calendrier du diocèse, d'un ordre ou d'une congrégation.
+    - a. les mémoires du patron principal d'un lieu, du diocèse, de la région ou de la province, de la nation, d'un territoire plus vaste, de l'ordre ou de la congrégation et de la province religieuse ;
+    - b. les autres mémoires obligatoires inscrites au calendrier du diocèse, d'un ordre ou d'une congrégation.
 12. Les mémoires facultatives.
 
 **Célébrations n'ayant aucune préséance sur l'ensemble des célébrations indiquées ci-dessus et n'entrant pas en concurrence les unes avec les autres :**
 
 13. Les féries de l'Avent jusqu'au 16 décembre inclus,
-    Les féries du temps de Noël du 2 janvier jusqu'au samedi après l'Épiphanie,
-    Les féries du temps pascal du lundi après l'octave de Pâques jusqu'au samedi avant la Pentecôte inclus,
-    Les féries du temps ordinaire.
+    - Les féries du temps de Noël du 2 janvier jusqu'au samedi après l'Épiphanie,
+    - Les féries du temps pascal du lundi après l'octave de Pâques jusqu'au samedi avant la Pentecôte inclus,
+    - Les féries du temps ordinaire.
 
 ---
 
