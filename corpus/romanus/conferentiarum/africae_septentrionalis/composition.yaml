@@ -2,3 +2,5 @@ version: 1
 
 history:
   - from: 1969
+    exclude:
+      - cornelii_et_cypriani

@@ -23,7 +23,9 @@ Travaille uniquement à partir du document fourni. N'effectue aucune recherche e
 7. Pour un PDF ou un document visuel, utilise la présentation visuelle des pages lorsqu'elle est disponible, particulièrement pour les tableaux. Si tu n'as accès qu'au texte extrait, indique-le.
 8. Distingue les dates affichées dans l'interface, les dates de publication ou de mise à jour et les dates d'entrée en vigueur. N'utilise jamais une date de mise à jour comme date d'effet.
 9. Une anomalie apparente est conservée telle quelle et peut être signalée brièvement. Ne cherche pas à la corriger par déduction.
-10. Fais un travail de bonne foi et de bon niveau, sans chercher à résoudre toutes les ambiguïtés documentaires. Une extraction exploitable avec quelques réserves est préférable à une analyse interminable.
+10. Si le document affirme explicitement qu'une célébration est supprimée, remplacée, subdivisée, non observée ou limitée à certains territoires, relève cette information et sa formulation exacte. Distingue une déclaration explicite d'une simple absence dans une liste.
+11. L'absence d'une célébration dans le document du propre ne signifie pas qu'une célébration du calendrier général est exclue : l'héritage peut rester applicable. Ne déduis jamais une exclusion de cette seule absence. Le rapprochement avec les célébrations héritées sera effectué en phase 3, selon ADR-016.
+12. Fais un travail de bonne foi et de bon niveau, sans chercher à résoudre toutes les ambiguïtés documentaires. Une extraction exploitable avec quelques réserves est préférable à une analyse interminable.
 
 ### Interdictions
 
@@ -44,6 +46,7 @@ Puis donne un relevé numéroté. Pour chaque entrée :
 - **Qualificatifs explicites** : mots réellement présents dans la source ;
 - **Mentions complémentaires** : patronage, titulaire, transfert, note, etc. ;
 - **Notes et renvois** : marqueur exact (astérisque, chiffre, lettre), texte complet de la note et portée explicite ou incertaine ;
+- **Remplacement ou subdivision explicitement mentionné** : formulation exacte et entrées concernées, uniquement si le document le dit réellement ;
 - **Observation** : uniquement les réserves utiles.
 
 Termine par :

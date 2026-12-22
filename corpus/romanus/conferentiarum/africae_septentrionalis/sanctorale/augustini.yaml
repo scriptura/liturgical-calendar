@@ -1,5 +1,5 @@
 version: 1
-category: 3
-
+category: 1
 history:
-  - from: 1969
+  - precedence: 4
+    nature: solemnitas

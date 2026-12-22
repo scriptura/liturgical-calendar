@@ -21,7 +21,9 @@ Analyse uniquement les éléments fournis. N'effectue pas de recherche externe. 
 7. N'infère jamais `category` : c'est un compartiment technique du FeastID, sans sémantique liturgique.
 8. Ne fabrique ni YAML, ni FeastID, ni `variant_id`, ni composition.
 9. Conserve la transcription et les observations de phase 1 comme référence. Une correction ou une normalisation ne remplace jamais le texte original.
-10. Ne cherche pas à résoudre toutes les incertitudes. Donne les meilleures propositions défendables et poursuis jusqu'à la fin du relevé.
+10. Ne déduis aucune exclusion du calendrier général ou d'une source moins spécifique à partir de la seule absence d'une célébration dans le document du propre. L'héritage reste applicable tant qu'une exclusion explicite n'est pas décidée au niveau de la composition selon ADR-016.
+11. Lorsque le propre présente des célébrations distinctes alors qu'une célébration collective apparentée pourrait exister dans une source moins spécifique, ne fusionne pas les identités et ne déclare pas encore d'exclusion. Signale seulement le rapprochement potentiel à examiner en phase 3, avec la distinction entre faits et hypothèses.
+12. Ne cherche pas à résoudre toutes les incertitudes. Donne les meilleures propositions défendables et poursuis jusqu'à la fin du relevé.
 
 ### Référentiel de travail du projet
 
@@ -60,6 +62,7 @@ Applique les règles opérationnelles suivantes :
 - Attache cette portée à la célébration concernée. Si plusieurs degrés ou comportements s'appliquent selon le territoire, conserve-les dans une même fiche `E###` sous forme de variantes territoriales.
 - Ne transforme pas une variation territoriale en plusieurs identités de célébration.
 - Ne déduis pas encore comment cette portée sera encodée dans le corpus. Signale simplement les territoires concernés et les variantes liturgiques ; le rapprochement et la répartition entre source de conférence et propres diocésains seront examinés à la phase 3.
+- Une exception territoriale du type « tous les diocèses sauf X » n'est pas encore une instruction `exclude` : il faudra déterminer en phase 3 quelle source hérite de la célébration et quelle composition doit porter le retrait.
 - Une mention de patronage ou de titulaire n'implique pas automatiquement une classe `proprium`.
 
 **Classe** — valeurs techniques : `dominus`, `virgo`, `sanctus`, `proprium`.
@@ -102,6 +105,6 @@ Privilégie une restitution compacte en Markdown. Ne rédige pas une longue fich
 4. **Rubriques hors calendrier** : section séparée, sans les intégrer au tableau des célébrations datées.
 5. **Arbitrages humains utiles** : liste courte limitée aux décisions qui changeraient réellement les données. Ne signale pas comme incertain un cas déjà déterminé par les règles du projet.
 
-Indique une seule fois, hors tableau, les valeurs par défaut communes : `has_vigil_mass: false` et aucun `transfers`, sauf lorsqu'une source ou une décision fournie impose une exception. N'ajoute ces colonnes que si une entrée s'écarte de ces valeurs.
+Indique une seule fois, hors tableau, les valeurs par défaut communes : `has_vigil_mass: false` et aucun `transfers`, sauf lorsqu'une source ou une décision fournie impose une exception. N'ajoute ces colonnes que si une entrée s'écarte de ces valeurs. Rappelle que les éventuelles exclusions de célébrations héritées ne se décident pas à cette phase : elles seront étudiées dans `composition.yaml` en phase 3 conformément à ADR-016.
 
 Ne produis aucun YAML. Ne demande pas de résolution exhaustive des cas secondaires. Une proposition raisonnable, explicitement marquée comme telle, est préférable à une fiche bloquée. Le tableau doit rester simple : pas de cellules multilignes, de longues justifications ni de sous-tableaux imbriqués.
