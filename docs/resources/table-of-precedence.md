@@ -2,7 +2,7 @@
 
 ## I SOLENNITÉS
 
-**ayant la préséance sur toutes autres célébrations particulières :**
+**Ayant la préséance sur toutes autres célébrations particulières :**
 
 1. Triduum pascal
 2. Nativité, Épiphanie, Ascension et Pentecôte,
@@ -19,7 +19,7 @@
 
 ## II FÊTES
 
-**ayant la préséance sur toutes autres célébrations, exceptés celles indiquées ci-dessus :**
+**Ayant la préséance sur toutes autres célébrations, exceptés celles indiquées ci-dessus :**
 
 5. Fêtes du Seigneur inscrites au calendrier général (par exemple, la Transfiguration).
 6. Les dimanches du temps de Noël et les dimanches du temps ordinaire.
@@ -37,7 +37,7 @@
 
 ## III Mémoires
 
-**ayant la préséance sur les jours de férie**
+**Ayant la préséance sur les jours de férie**
 
 10. Les mémoires obligatoires du calendrier général (par exemple, saint Boniface)
 11. Les mémoires obligatoires propres, à savoir :
