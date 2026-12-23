@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-23 23:05:52
+**Généré le:** 2026-12-23 23:27:27
 
 ## Racine du Workspace
 
@@ -185,10 +185,6 @@
 │   ├── hollidays-were-modified-after-1969.md
 │   └── table-of-precedence.md
 ├── workflows
-│   ├── handoffs
-│   │   ├── 01-removal-of-category-and-then-rank-from-the-identity-of-celebrations-HANDOFF.md
-│   │   ├── 02-make-composition-yaml-mandatory-HANDOFF.md
-│   │   └── 03-explicit-exclusions-of-inherited-celebrations-(ADR-016).md
 │   └── llm-assisted-corpus-authoring
 │       ├── 01-source-extraction.md
 │       ├── 02-liturgical-analysis.md
@@ -197,6 +193,6 @@
 │       └── README.md
 └── README.md
 
-14 directories, 67 files
+13 directories, 64 files
 ```
 
