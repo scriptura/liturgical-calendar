@@ -11,14 +11,15 @@
 //!   `generale` ou exactement `<catégorie>/<slug>` avec catégorie ∈
 //!   {`conferentiarum`, `dioecesana`, `alia`}.
 //! - `generale` est toujours présente, implicitement, exactement une fois.
-//! - `composition.yaml` (racine du propre) : `dioecesana/` et `alia/` l'exigent ;
-//!   `conferentiarum/` l'accepte (périodes d'applicabilité, aucun `include`) ;
-//!   son absence rend la conférence applicable sur 1969–2399.
+//! - `composition.yaml` (racine du propre) : exigé pour toute source
+//!   `conferentiarum/`, `dioecesana/` et `alia/` ; `include` est interdit dans
+//!   `conferentiarum/`.
 //! - Domaine temporel fermé : 1969–2399, granularité annuelle.
 //!
 //! # Séparation I/O / logique
 //!
-//! [`CompositionGraph::load`] est la seule fonction qui lit le disque.
+//! [`CompositionGraph::load`] lit le contenu des fichiers ;
+//! [`require_composition_file`] ne consulte que leurs métadonnées.
 //! [`parse_composition`], [`CompositionGraph::chain`] et
 //! [`CompositionGraph::validate_all_years`] sont pures.
 
@@ -105,7 +106,7 @@ pub enum CompositionError {
         source: SourceId,
         index: usize,
     },
-    /// `composition.yaml` absent pour une source `dioecesana/` ou `alia/`.
+    /// `composition.yaml` absent pour une source autre que `generale`.
     MissingComposition {
         source: SourceId,
         path: PathBuf,
@@ -383,27 +384,45 @@ pub fn parse_composition(owner: &SourceId, content: &str) -> Result<Vec<Period>,
 // Graphe de composition
 // ---------------------------------------------------------------------------
 
+/// Périodes triées, disjointes, éventuellement séparées par des trous.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Node {
-    /// Conférence sans `composition.yaml` : applicable sur tout le domaine.
-    Always,
-    /// Périodes triées, disjointes, éventuellement séparées par des trous.
-    Periods(Vec<Period>),
-}
+struct Node(Vec<Period>);
 
 impl Node {
     fn period_at(&self, year: u16) -> Option<&Period> {
-        match self {
-            Node::Always => None,
-            Node::Periods(ps) => ps.iter().find(|p| p.from <= year && year <= p.to),
-        }
+        self.0.iter().find(|p| p.from <= year && year <= p.to)
     }
 
     fn applicable(&self, year: u16) -> bool {
-        match self {
-            Node::Always => true,
-            Node::Periods(_) => self.period_at(year).is_some(),
-        }
+        self.period_at(year).is_some()
+    }
+}
+
+/// Vérifie la présence de `composition.yaml` pour une source découverte, sans
+/// le lire. `generale` en est dispensée.
+///
+/// Le schéma n'est validé que par [`CompositionGraph::load`], pour les sources
+/// atteignables depuis la cible.
+pub(crate) fn require_composition_file(
+    rite_root: &Path,
+    source: &SourceId,
+) -> Result<(), CompositionError> {
+    if source.is_generale() {
+        return Ok(());
+    }
+    let path = rite_root.join(source.as_str()).join(COMPOSITION_FILE);
+    let missing = || CompositionError::MissingComposition {
+        source: source.clone(),
+        path: path.clone(),
+    };
+    match std::fs::metadata(&path) {
+        Ok(meta) if meta.is_file() => Ok(()),
+        Ok(_) => Err(missing()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Err(missing()),
+        Err(e) => Err(CompositionError::Io {
+            path: path.clone(),
+            message: e.to_string(),
+        }),
     }
 }
 
@@ -418,10 +437,10 @@ pub struct CompositionGraph {
 
 impl CompositionGraph {
     /// Charge le sous-graphe atteignable depuis `target` sous `rite_root`
-    /// (`corpus/<rite>/`). Seule fonction d'I/O du module.
+    /// (`corpus/<rite>/`). Seule fonction du module qui lit des fichiers.
     ///
     /// Vérifie, pour chaque source atteignable : existence du répertoire,
-    /// présence de `composition.yaml` selon la catégorie, validité du schéma,
+    /// présence de `composition.yaml`, validité du schéma,
     /// existence des sources référencées (toutes périodes confondues).
     /// Les identifiants sont validés par [`SourceId::parse`] avant toute
     /// construction de chemin. Le répertoire `generale/` n'est pas exigé ici.
@@ -443,8 +462,13 @@ impl CompositionGraph {
             }
             let file = dir.join(COMPOSITION_FILE);
             let content = match std::fs::read_to_string(&file) {
-                Ok(c) => Some(c),
-                Err(e) if e.kind() == ErrorKind::NotFound => None,
+                Ok(c) => c,
+                Err(e) if e.kind() == ErrorKind::NotFound => {
+                    return Err(CompositionError::MissingComposition {
+                        source: id,
+                        path: file,
+                    });
+                }
                 Err(e) => {
                     return Err(CompositionError::Io {
                         path: file,
@@ -452,20 +476,9 @@ impl CompositionGraph {
                     });
                 }
             };
-            let node = match (content, id.category()) {
-                (Some(c), _) => Node::Periods(parse_composition(&id, &c)?),
-                (None, SourceCategory::Conferentiarum) => Node::Always,
-                (None, _) => {
-                    return Err(CompositionError::MissingComposition {
-                        source: id,
-                        path: file,
-                    });
-                }
-            };
-            if let Node::Periods(ps) = &node {
-                for inc in ps.iter().filter_map(|p| p.include.as_ref()) {
-                    queue.push_back((inc.clone(), Some(id.clone())));
-                }
+            let node = Node(parse_composition(&id, &content)?);
+            for inc in node.0.iter().filter_map(|p| p.include.as_ref()) {
+                queue.push_back((inc.clone(), Some(id.clone())));
             }
             nodes.insert(id, node);
         }
@@ -869,13 +882,10 @@ history:
     }
 
     #[test]
-    fn chain_conference_always_and_with_periods() {
+    fn chain_conference_full_range_and_with_periods() {
         let g = graph(&[
-            ("conferentiarum/a", Node::Always),
-            (
-                "conferentiarum/b",
-                Node::Periods(vec![per(1980, 1990, None)]),
-            ),
+            ("conferentiarum/a", Node(vec![per(1969, 2399, None)])),
+            ("conferentiarum/b", Node(vec![per(1980, 1990, None)])),
         ]);
         assert_eq!(
             chain_strs(&g, "conferentiarum/a", 1969),
@@ -895,10 +905,10 @@ history:
 
     fn stephanois() -> CompositionGraph {
         graph(&[
-            ("conferentiarum/galliae", Node::Always),
+            ("conferentiarum/galliae", Node(vec![per(1969, 2399, None)])),
             (
                 "dioecesana/s",
-                Node::Periods(vec![per(1970, 2399, Some("conferentiarum/galliae"))]),
+                Node(vec![per(1970, 2399, Some("conferentiarum/galliae"))]),
             ),
         ])
     }
@@ -917,15 +927,12 @@ history:
     #[test]
     fn chain_transitive_uses_same_year_and_parent_changes_by_year() {
         let g = graph(&[
-            ("alia/x", Node::Periods(vec![per(1969, 2399, None)])),
-            (
-                "alia/y",
-                Node::Periods(vec![per(1969, 2399, Some("alia/x"))]),
-            ),
-            ("conferentiarum/c", Node::Always),
+            ("alia/x", Node(vec![per(1969, 2399, None)])),
+            ("alia/y", Node(vec![per(1969, 2399, Some("alia/x"))])),
+            ("conferentiarum/c", Node(vec![per(1969, 2399, None)])),
             (
                 "dioecesana/d",
-                Node::Periods(vec![
+                Node(vec![
                     per(1969, 1999, Some("alia/y")),
                     per(2000, 2399, Some("conferentiarum/c")),
                 ]),
@@ -944,10 +951,10 @@ history:
     #[test]
     fn chain_period_without_include_keeps_only_generale() {
         let g = graph(&[
-            ("conferentiarum/c", Node::Always),
+            ("conferentiarum/c", Node(vec![per(1969, 2399, None)])),
             (
                 "dioecesana/d",
-                Node::Periods(vec![
+                Node(vec![
                     per(1969, 1979, None),
                     per(1980, 2399, Some("conferentiarum/c")),
                 ]),
@@ -963,7 +970,7 @@ history:
     fn chain_gap_means_not_applicable() {
         let g = graph(&[(
             "dioecesana/d",
-            Node::Periods(vec![per(1969, 1975, None), per(1990, 2399, None)]),
+            Node(vec![per(1969, 1975, None), per(1990, 2399, None)]),
         )]);
         assert_eq!(chain_strs(&g, "dioecesana/d", 1975).len(), 2);
         assert_eq!(chain_strs(&g, "dioecesana/d", 1976), ["generale"]);
@@ -974,11 +981,8 @@ history:
     #[test]
     fn chain_active_include_to_inactive_source_is_error() {
         let g = graph(&[
-            ("alia/x", Node::Periods(vec![per(1990, 2399, None)])),
-            (
-                "dioecesana/d",
-                Node::Periods(vec![per(1969, 2399, Some("alia/x"))]),
-            ),
+            ("alia/x", Node(vec![per(1990, 2399, None)])),
+            ("dioecesana/d", Node(vec![per(1969, 2399, Some("alia/x"))])),
         ]);
         assert_eq!(
             g.chain(&id("dioecesana/d"), 1989),
@@ -996,15 +1000,9 @@ history:
     fn chain_does_not_follow_includes_of_inactive_source() {
         // La source incluse inactive n'est jamais suivie : erreur, pas de chaîne partielle.
         let g = graph(&[
-            ("alia/z", Node::Always),
-            (
-                "alia/x",
-                Node::Periods(vec![per(2000, 2399, Some("alia/z"))]),
-            ),
-            (
-                "dioecesana/d",
-                Node::Periods(vec![per(1969, 2399, Some("alia/x"))]),
-            ),
+            ("alia/z", Node(vec![per(1969, 2399, None)])),
+            ("alia/x", Node(vec![per(2000, 2399, Some("alia/z"))])),
+            ("dioecesana/d", Node(vec![per(1969, 2399, Some("alia/x"))])),
         ]);
         assert!(matches!(
             g.chain(&id("dioecesana/d"), 1999),
@@ -1016,7 +1014,7 @@ history:
     fn chain_self_include_is_cycle() {
         let g = graph(&[(
             "dioecesana/d",
-            Node::Periods(vec![per(1969, 2399, Some("dioecesana/d"))]),
+            Node(vec![per(1969, 2399, Some("dioecesana/d"))]),
         )]);
         assert_eq!(
             g.chain(&id("dioecesana/d"), 2000),
@@ -1030,18 +1028,9 @@ history:
     #[test]
     fn chain_simple_cycle_and_cycle_not_through_target() {
         let g = graph(&[
-            (
-                "alia/a",
-                Node::Periods(vec![per(1969, 2399, Some("alia/b"))]),
-            ),
-            (
-                "alia/b",
-                Node::Periods(vec![per(1969, 2399, Some("alia/a"))]),
-            ),
-            (
-                "dioecesana/t",
-                Node::Periods(vec![per(1969, 2399, Some("alia/a"))]),
-            ),
+            ("alia/a", Node(vec![per(1969, 2399, Some("alia/b"))])),
+            ("alia/b", Node(vec![per(1969, 2399, Some("alia/a"))])),
+            ("dioecesana/t", Node(vec![per(1969, 2399, Some("alia/a"))])),
         ]);
         assert_eq!(
             g.chain(&id("alia/a"), 1990),
@@ -1064,11 +1053,11 @@ history:
         let g = graph(&[
             (
                 "alia/a",
-                Node::Periods(vec![per(1969, 1999, Some("alia/b")), per(2000, 2399, None)]),
+                Node(vec![per(1969, 1999, Some("alia/b")), per(2000, 2399, None)]),
             ),
             (
                 "alia/b",
-                Node::Periods(vec![per(1969, 1999, None), per(2000, 2399, Some("alia/a"))]),
+                Node(vec![per(1969, 1999, None), per(2000, 2399, Some("alia/a"))]),
             ),
         ]);
         assert!(g.validate_all_years(&id("alia/a")).is_ok());
@@ -1086,13 +1075,10 @@ history:
     #[test]
     fn cycle_in_other_year_only_is_caught_by_validate_all_years() {
         let g = graph(&[
-            (
-                "alia/a",
-                Node::Periods(vec![per(1969, 2399, Some("alia/b"))]),
-            ),
+            ("alia/a", Node(vec![per(1969, 2399, Some("alia/b"))])),
             (
                 "alia/b",
-                Node::Periods(vec![per(1969, 1999, None), per(2000, 2399, Some("alia/a"))]),
+                Node(vec![per(1969, 1999, None), per(2000, 2399, Some("alia/a"))]),
             ),
         ]);
         // Année sans cycle : chain() réussit…

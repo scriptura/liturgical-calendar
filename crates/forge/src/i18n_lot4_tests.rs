@@ -132,6 +132,10 @@ fn base(name: &str) -> Rite {
         )
         .write("conferentiarum/c/sanctorale/.keep", "")
         .write(
+            "conferentiarum/c/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        )
+        .write(
             "dioecesana/d/composition.yaml",
             "version: 1\nhistory:\n  - include: conferentiarum/c\n",
         );

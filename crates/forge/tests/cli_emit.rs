@@ -61,8 +61,16 @@ impl Sandbox {
         );
     }
 
+    fn composition(&self, source: &str) {
+        self.write(
+            &format!("{source}/composition.yaml"),
+            "version: 1\nhistory:\n  - from: 1969\n",
+        );
+    }
+
     fn conference(&self, id: &str, slug: &str, day: u8) {
         let source = format!("conferentiarum/{id}");
+        self.composition(&source);
         self.feast(&source, slug, day);
         self.label(&source, "la", slug, slug);
     }

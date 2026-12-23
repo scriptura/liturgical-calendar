@@ -146,6 +146,7 @@ fn rite(name: &str) -> Rite {
             "generale/sanctorale/a_g_mem.yaml",
             &fixed("sanctus", 7, 20, 10, "memoria"),
         )
+        .write("conferentiarum/c/composition.yaml", "version: 1\nhistory:\n  - from: 1969\n")
         .write(
             "conferentiarum/c/sanctorale/c_sol.yaml",
             &fixed("sanctus", 7, 10, 4, "sollemnitas"),

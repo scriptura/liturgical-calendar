@@ -114,11 +114,11 @@ Une source peut contenir `temporale/`, `sanctorale/` et `i18n/<locale>/`. La ré
 | Catégorie         | `composition.yaml`                                  | `include`  |
 | ----------------- | --------------------------------------------------- | ---------- |
 | `generale`        | non lu : toujours présent, en tête de chaîne        | —          |
-| `conferentiarum/` | facultatif ; absent = applicable de 1969 à 2399     | interdit   |
+| `conferentiarum/` | obligatoire                                         | interdit   |
 | `dioecesana/`     | obligatoire                                         | facultatif |
 | `alia/`           | obligatoire                                         | facultatif |
 
-Un propre de conférence est donc fondé directement et implicitement sur le général ; son `composition.yaml`, s'il existe, ne fait que borner son applicabilité. Une période de `dioecesana/` ou `alia/` inclut au plus un propre intermédiaire :
+Toute source hors `generale` doit posséder ce fichier, même si aucune cible ne l'atteint. Un propre de conférence est fondé directement et implicitement sur le général ; son `composition.yaml` ne fait que borner son applicabilité. Une période de `dioecesana/` ou `alia/` inclut au plus un propre intermédiaire :
 
 ```yaml
 # corpus/romanus/dioecesana/sancti_stephani/composition.yaml

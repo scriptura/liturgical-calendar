@@ -7,7 +7,9 @@
 use std::fs;
 use std::path::PathBuf;
 
+use liturgical_calendar_forge::ForgeError;
 use liturgical_calendar_forge::composition::{CompositionError, CompositionGraph, SourceId};
+use liturgical_calendar_forge::identity::list_rite_sources;
 
 struct Rite {
     root: PathBuf,
@@ -97,22 +99,29 @@ fn included_source_without_required_composition_is_missing_composition() {
     ));
 }
 
-// ── Conférences : sans fichier, avec fichier ────────────────────────────────
+// ── Conférences : fichier obligatoire ───────────────────────────────────────
 
 #[test]
-fn conference_without_file_applies_on_whole_range() {
+fn conference_without_composition_is_missing_composition() {
     let r = Rite::new("conf_nofile");
     r.source("conferentiarum/galliae", None);
+    assert!(matches!(
+        r.load("conferentiarum/galliae"),
+        Err(CompositionError::MissingComposition { source, .. })
+            if source == id("conferentiarum/galliae")
+    ));
+}
+
+#[test]
+fn conference_from_1969_applies_on_whole_range() {
+    let r = Rite::new("conf_full_range");
+    r.source("conferentiarum/galliae", Some(&comp("  - from: 1969\n")));
     for y in [1969, 1985, 2025, 2399] {
         assert_eq!(
             r.chain("conferentiarum/galliae", y),
             ["generale", "conferentiarum/galliae"]
         );
     }
-    r.load("conferentiarum/galliae")
-        .unwrap()
-        .validate_all_years(&id("conferentiarum/galliae"))
-        .unwrap();
 }
 
 #[test]
@@ -153,7 +162,7 @@ fn single_entry_history_defaults_from_1969() {
 #[test]
 fn multi_entry_history_changes_parent_by_year() {
     let r = Rite::new("multi");
-    r.source("conferentiarum/c", None)
+    r.source("conferentiarum/c", Some(&comp("  - from: 1969\n")))
         .source("alia/a", Some(&comp("  - {}\n")))
         .source(
             "dioecesana/d",
@@ -174,7 +183,7 @@ fn multi_entry_history_changes_parent_by_year() {
 #[test]
 fn transitive_chain_general_to_specific_with_alia_edges() {
     let r = Rite::new("transitive");
-    r.source("conferentiarum/c", None)
+    r.source("conferentiarum/c", Some(&comp("  - from: 1969\n")))
         .source(
             "dioecesana/d1",
             Some(&comp("  - include: conferentiarum/c\n")),
@@ -233,12 +242,13 @@ fn overlap_and_unordered_periods_are_rejected_on_load() {
 #[test]
 fn target_not_yet_applicable_falls_back_to_generale() {
     let r = Rite::new("fallback");
-    r.source("conferentiarum/galliae", None).source(
-        "dioecesana/sancti_stephani",
-        Some(&comp(
-            "  - from: 1970\n    include: conferentiarum/galliae\n",
-        )),
-    );
+    r.source("conferentiarum/galliae", Some(&comp("  - from: 1969\n")))
+        .source(
+            "dioecesana/sancti_stephani",
+            Some(&comp(
+                "  - from: 1970\n    include: conferentiarum/galliae\n",
+            )),
+        );
     assert_eq!(r.chain("dioecesana/sancti_stephani", 1969), ["generale"]);
     assert_eq!(
         r.chain("dioecesana/sancti_stephani", 1970),
@@ -283,6 +293,32 @@ fn explicit_absence_of_include_makes_intermediate_gap_valid() {
     let g = r.load("dioecesana/d").unwrap();
     g.validate_all_years(&id("dioecesana/d")).unwrap();
     assert_eq!(r.chain("dioecesana/d", 1989), ["generale", "dioecesana/d"]);
+}
+
+// ── Découverte : présence exigée hors de la cible ──────────────────────────
+
+#[test]
+fn discovery_requires_composition_for_every_non_general_source() {
+    for (n, source) in ["conferentiarum/c", "dioecesana/d", "alia/a"]
+        .into_iter()
+        .enumerate()
+    {
+        let r = Rite::new(&format!("discovery{n}"));
+        r.source(source, None);
+        // La cible `generale` ne l'atteint pas : le chargement du graphe passe.
+        r.load("generale").unwrap();
+        let err = list_rite_sources(&r.root).unwrap_err();
+        assert!(
+            matches!(
+                &err,
+                ForgeError::Composition(CompositionError::MissingComposition { source: s, .. })
+                    if *s == id(source)
+            ),
+            "{err:?}"
+        );
+        r.source(source, Some(&comp("  - from: 1969\n")));
+        list_rite_sources(&r.root).unwrap();
+    }
 }
 
 // ── Cycles ──────────────────────────────────────────────────────────────────
@@ -489,10 +525,11 @@ fn chain_rejects_years_outside_domain() {
 #[test]
 fn resolution_is_deterministic_across_loads() {
     let r = Rite::new("determinism");
-    r.source("conferentiarum/c", None).source(
-        "dioecesana/d",
-        Some(&comp("  - include: conferentiarum/c\n")),
-    );
+    r.source("conferentiarum/c", Some(&comp("  - from: 1969\n")))
+        .source(
+            "dioecesana/d",
+            Some(&comp("  - include: conferentiarum/c\n")),
+        );
     let a = r.chain("dioecesana/d", 2025);
     let b = r.chain("dioecesana/d", 2025);
     assert_eq!(a, b);
@@ -501,10 +538,6 @@ fn resolution_is_deterministic_across_loads() {
 
 #[test]
 fn composition_error_converts_into_forge_error() {
-    let e: liturgical_calendar_forge::ForgeError =
-        CompositionError::YearOutOfRange { year: 1 }.into();
-    assert!(matches!(
-        e,
-        liturgical_calendar_forge::ForgeError::Composition(_)
-    ));
+    let e: ForgeError = CompositionError::YearOutOfRange { year: 1 }.into();
+    assert!(matches!(e, ForgeError::Composition(_)));
 }

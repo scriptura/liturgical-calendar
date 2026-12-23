@@ -29,7 +29,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::composition::SourceId;
+use crate::composition::{SourceId, require_composition_file};
 use crate::error::{ForgeError, ParseError};
 use crate::ingestion::collect_yaml_recursive;
 use crate::lock::FeastRegistryLock;
@@ -111,6 +111,12 @@ pub fn parse_identity_probe(
 /// `conferentiarum/`, `dioecesana/` et `alia/` (facultatifs), chaque
 /// sous-répertoire est une source et doit former un `SourceId` valide ; les
 /// fichiers ordinaires sont ignorés. Le marqueur `DRAFT` n'est pas consulté.
+///
+/// Toute source autre que `generale` doit posséder `composition.yaml`, qu'elle
+/// soit ou non atteinte par une cible ([`CompositionError::MissingComposition`],
+/// première source fautive en ordre de `SourceId`).
+///
+/// [`CompositionError::MissingComposition`]: crate::composition::CompositionError::MissingComposition
 pub fn list_rite_sources(rite_root: &Path) -> Result<Vec<SourceId>, ForgeError> {
     let generale = rite_root.join(SourceId::GENERALE);
     if !generale.is_dir() {
@@ -132,13 +138,17 @@ pub fn list_rite_sources(rite_root: &Path) -> Result<Vec<SourceId>, ForgeError> 
         }
     }
     sources.sort();
+    for source in &sources {
+        require_composition_file(rite_root, source)?;
+    }
     Ok(sources)
 }
 
 /// Inventaire global : un probe par fichier de célébration non vide de
 /// chaque source (`temporale/**` et `sanctorale/**`, `.yaml`/`.yml`).
 ///
-/// Ni `composition.yaml`, ni `i18n/`, ni les autres fichiers ne sont lus.
+/// Le contenu de `composition.yaml`, `i18n/` et les autres fichiers ne sont
+/// pas lus.
 /// Sortie triée par `(source, slug)`, indépendante de l'ordre du système de
 /// fichiers. Un même slug présent deux fois dans une source produit
 /// [`ForgeError::DuplicateSlugInSource`].

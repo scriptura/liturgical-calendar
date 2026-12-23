@@ -93,6 +93,10 @@ fn reference_rite(name: &str) -> Rite {
     r.write("generale/temporale/dominica_resurrectionis.yaml", PASCHA)
         .feast("generale", "a", &full("sanctus", 1, 10))
         .feast("generale", "b", &full("sanctus", 1, 11))
+        .write(
+            "conferentiarum/c/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        )
         .feast("conferentiarum/c", "n", &full("sanctus", 2, 10))
         .feast("conferentiarum/c", "a", "version: 1\n")
         .write(
@@ -107,6 +111,10 @@ fn reference_rite(name: &str) -> Rite {
         .feast("dioecesana/e", "y", &full("proprium", 4, 10))
         .feast("dioecesana/e", "n", &full("sanctus", 2, 11))
         .write("alia/z/DRAFT", "")
+        .write(
+            "alia/z/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        )
         .feast("alia/z", "w", &full("proprium", 5, 10))
         // Bruit : jamais lu par l'inventaire.
         .write(
@@ -136,6 +144,22 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
     let r2 = Rite::new("order_2");
     r2.feast("alia/z", "w", &full("proprium", 5, 10))
         .write("alia/z/DRAFT", "")
+        .write(
+            "alia/z/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        )
+        .write(
+            "conferentiarum/c/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        )
+        .write(
+            "dioecesana/d/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        )
+        .write(
+            "dioecesana/e/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        )
         .feast("dioecesana/e", "n", &full("sanctus", 2, 11))
         .feast("dioecesana/e", "y", &full("proprium", 4, 10))
         .feast("dioecesana/d", "x", &full("proprium", 3, 10))
@@ -362,12 +386,16 @@ fn adding_a_source_or_slug_does_not_move_existing_ids() {
     let r = reference_rite("additions");
     let lock = r.lock_path("feast_registry.lock");
     let t0 = r.sync(&lock).unwrap();
-    r.feast("alia/q", "aa", &full("sanctus", 6, 1)) // nouvelle source
-        .feast("generale", "aaa", &full("sanctus", 6, 2)) // slug lexicographiquement tôt
-        .write(
-            "dioecesana/e/composition.yaml",
-            "version: 1\nhistory:\n  - include: conferentiarum/c\n",
-        );
+    r.write(
+        "alia/q/composition.yaml",
+        "version: 1\nhistory:\n  - from: 1969\n",
+    )
+    .feast("alia/q", "aa", &full("sanctus", 6, 1)) // nouvelle source
+    .feast("generale", "aaa", &full("sanctus", 6, 2)) // slug lexicographiquement tôt
+    .write(
+        "dioecesana/e/composition.yaml",
+        "version: 1\nhistory:\n  - include: conferentiarum/c\n",
+    );
     let t1 = r.sync(&lock).unwrap();
     for (slug, id) in t0.as_map() {
         assert_eq!(t1.get(slug), Some(*id), "{slug}");

@@ -187,6 +187,8 @@ fn assert_matches_reference(rite: &Rite, target: &str) -> FeastRegistry {
 /// - `alia/z` : présent sur disque, jamais dans la chaîne.
 fn scenario(name: &str) -> Rite {
     let r = Rite::new(name);
+    r.composition("conferentiarum/c1", "  - from: 1969\n");
+    r.composition("conferentiarum/c2", "  - from: 1969\n");
     r.composition(
         "dioecesana/d",
         "  - from: 1975\n    to: 1999\n    include: conferentiarum/c1\n  - from: 2000\n    to: 2049\n    include: conferentiarum/c2\n  - from: 2050\n",

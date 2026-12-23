@@ -19,7 +19,7 @@ struct Sandbox {
 }
 
 impl Sandbox {
-    /// `generale` compilable ; `alia/zz` sans `composition.yaml` et
+    /// `generale` compilable ; `alia/zz` (sans célébration) et
     /// `conferentiarum/draft` (marqueur `DRAFT`) ne sont pas compilés mais sont
     /// des sources.
     fn new(name: &str) -> Self {
@@ -35,6 +35,14 @@ impl Sandbox {
         sb.write("generale/i18n/la/sanctus_g.yaml", LABEL);
         sb.write("alia/zz/sanctorale/sanctus_z.yaml", "");
         sb.write("conferentiarum/draft/DRAFT", "");
+        sb.write(
+            "alia/zz/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        );
+        sb.write(
+            "conferentiarum/draft/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        );
         sb
     }
 

@@ -95,9 +95,17 @@ impl Sandbox {
         self.feast_with(source, slug, month, Some("sanctus"));
     }
 
+    fn composition(&self, source: &str) {
+        self.write(
+            &format!("{source}/composition.yaml"),
+            "version: 1\nhistory:\n  - from: 1969\n",
+        );
+    }
+
     /// Ajoute un propre de conférence valide, avec son label latin.
     fn conference(&self, id: &str, slug: &str, month: u8) {
         let source = format!("conferentiarum/{id}");
+        self.composition(&source);
         self.feast(&source, slug, month);
         self.label(&source, "la", slug);
     }
@@ -381,8 +389,10 @@ fn batch_reports_every_failure_and_compiles_the_others() {
     let sb = Sandbox::new("batch_failure");
     sb.conference("aa", "sanctus_aa", 5);
     // Échec dans la compilation effective : label latin absent (staging déjà créé).
+    sb.composition("conferentiarum/ab");
     sb.feast("conferentiarum/ab", "sanctus_ab", 6);
     // Échec structurel : `class` absente après fusion.
+    sb.composition("conferentiarum/ac");
     sb.feast_with("conferentiarum/ac", "sanctus_ac", 6, None);
     sb.label("conferentiarum/ac", "la", "sanctus_ac");
     sb.conference("bb", "sanctus_bb", 7);
@@ -438,6 +448,7 @@ fn batch_reports_every_failure_and_compiles_the_others() {
 fn global_identity_scan_failure_aborts_without_artifacts() {
     let sb = Sandbox::new("scan_failure");
     // YAML malformé : rejeté dès le scan global d'identités, avant toute cible.
+    sb.composition("conferentiarum/ad");
     sb.write("conferentiarum/ad/sanctorale/sanctus_ad.yaml", "version: [");
 
     sb.reserve();
@@ -452,6 +463,42 @@ fn global_identity_scan_failure_aborts_without_artifacts() {
         reserved
     );
     assert!(!sb.rite().join("feast_registry.lock").exists());
+}
+
+#[test]
+fn unreached_source_without_composition_aborts_without_artifacts() {
+    let sb = Sandbox::new("unreached_no_composition");
+    sb.conference("aa", "sanctus_aa", 5);
+    sb.reserve();
+    let lock = sb.rite().join("variant_registry.lock");
+    let reserved = fs::read(&lock).unwrap();
+    // Découverte mais non atteinte par `generale`.
+    sb.feast("alia/zz", "sanctus_zz", 6);
+
+    let compile = sb.run(&["--target", "generale"]);
+    // `--reserve-variants` refuse `--out` : invocation sans `sb.run`.
+    let reserve = Command::new(env!("CARGO_BIN_EXE_kal-forge"))
+        .arg("--corpus")
+        .arg(&sb.corpus)
+        .arg("--reserve-variants")
+        .output()
+        .expect("kal-forge doit s'exécuter");
+    for output in [compile, reserve] {
+        assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+        let err = stderr(&output);
+        assert!(err.contains("MissingComposition"), "{err}");
+        assert!(err.contains("alia/zz"), "{err}");
+    }
+    assert!(snapshot(&sb.out).is_empty());
+    assert_eq!(fs::read(&lock).unwrap(), reserved);
+    assert!(!sb.rite().join("feast_registry.lock").exists());
+
+    // Hors de la cible, seule la présence est contrôlée, pas le schéma.
+    sb.write(
+        "alia/zz/composition.yaml",
+        "version: 1\nhistory:\n  - from: 1969\n    unknown: []\n",
+    );
+    sb.run_ok(&["--target", "generale"]);
 }
 
 // ---------------------------------------------------------------------------

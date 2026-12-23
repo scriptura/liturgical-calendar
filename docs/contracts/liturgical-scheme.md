@@ -37,7 +37,7 @@ corpus/
     └── alia/<source>/               catégorie facultative
 
 <source>/
-├── composition.yaml                 selon la catégorie (§2)
+├── composition.yaml                 obligatoire, sauf generale (§2)
 ├── temporale/**/*.yaml
 ├── sanctorale/**/*.yaml
 └── i18n/<locale>/<slug>.yaml
@@ -56,7 +56,7 @@ corpus/
 
 Les catégories de répertoire rangent les propres. Elles ne créent aucune relation entre eux : seul `composition.yaml` le fait.
 
-Dans un répertoire de source, la Forge ne lit que `composition.yaml`, `temporale/`, `sanctorale/` et `i18n/`. Tout autre fichier ou sous-répertoire (par exemple un marqueur `DRAFT`, ou un répertoire mal orthographié) est ignoré sans erreur ni avertissement. L'absence de `generale/` est une erreur.
+Dans un répertoire de source, la Forge ne lit que `composition.yaml`, `temporale/`, `sanctorale/` et `i18n/`. Tout autre fichier ou sous-répertoire (par exemple un marqueur `DRAFT`, ou un répertoire mal orthographié) est ignoré sans erreur ni avertissement. L'absence de `generale/` est une erreur, de même que l'absence de `composition.yaml` dans toute autre source.
 
 ### Fichiers de célébration
 
@@ -96,17 +96,30 @@ history:
 | Catégorie | `composition.yaml` | `include` |
 | --- | --- | --- |
 | `generale` | non lu | — |
-| `conferentiarum/` | facultatif ; absent = applicable de 1969 à 2399 | interdit |
-| `dioecesana/` | obligatoire (voir ci-dessous) | facultatif |
-| `alia/` | obligatoire (voir ci-dessous) | facultatif |
+| `conferentiarum/` | obligatoire | interdit |
+| `dioecesana/` | obligatoire | facultatif |
+| `alia/` | obligatoire | facultatif |
 
-Le fichier n'est lu que pour les sources atteignables depuis la cible : la cible, puis les `include` de toutes ses périodes, de proche en proche. Il est exigé pour chacune d'elles selon le tableau. Une source que la cible n'atteint pas n'a pas besoin de `composition.yaml`.
+Deux contrôles distincts :
+
+- **Présence** : toute source découverte sous `conferentiarum/`, `dioecesana/` et `alia/` doit posséder `composition.yaml`, qu'elle soit ou non atteinte par une cible, marqueur `DRAFT` compris. Une absence fait échouer `kal-forge` (compilation de n'importe quelle cible et `--reserve-variants`) avant toute écriture des locks et des artefacts.
+- **Contenu** : le fichier n'est lu et validé que pour les sources atteignables depuis la cible : la cible, puis les `include` de toutes ses périodes, de proche en proche.
+
+Une source applicable sur tout le domaine, sans `include`, s'écrit :
+
+```yaml
+version: 1
+
+history:
+  - from: 1969
+```
 
 ### Validation
 
+- `version: 1` et `history` non vide.
 - Les bornes suivent le modèle du §3.
 - `include` est un identifiant de source conforme au §1. Une liste est une erreur de lecture.
-- `include` est rejeté sur une source `conferentiarum/`, y compris lorsqu'elle a un `composition.yaml`.
+- `include` est rejeté sur une source `conferentiarum/`.
 - `include: generale` est rejeté : le calendrier général est toujours présent.
 - Toute source référencée, dans n'importe quelle période, doit exister et être elle-même valide.
 - Pour chaque année : une source active ne peut pas inclure une source non applicable cette année-là.
@@ -129,8 +142,6 @@ Exemple pour `dioecesana/sancti_stephani` :
 | --- | --- |
 | 1969 | `generale` |
 | 1970–2399 | `generale` → `conferentiarum/galliae` → `dioecesana/sancti_stephani` |
-
-(`conferentiarum/galliae` n'a pas de `composition.yaml`.)
 
 ## 3. Historiques : bornes `from` / `to`
 
@@ -513,7 +524,7 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 **Source**
 
 - [ ] Nom conforme à `[a-z][a-z0-9_]*`
-- [ ] `composition.yaml` présent pour toute source `dioecesana/` ou `alia/` atteignable depuis une cible
+- [ ] `composition.yaml` présent (toute source hors `generale`)
 - [ ] Répertoires nommés exactement `temporale/`, `sanctorale/`, `i18n/` (un autre nom est ignoré)
 
 **Célébration**

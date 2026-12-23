@@ -190,6 +190,10 @@ fn long_locale_name_is_rejected_before_any_artifact() {
 fn locale_outside_the_composition_chain_is_not_read() {
     let base = rite("locale_hors_chaine", FIXED);
     locale(&base, "alia/x", "abcdefg");
+    write(
+        &base.join("corpus/romanus/alia/x/composition.yaml"),
+        "version: 1\nhistory:\n  - from: 1969\n",
+    );
     compile(&base).0.unwrap();
 }
 

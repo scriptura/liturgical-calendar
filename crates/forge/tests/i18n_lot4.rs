@@ -154,6 +154,10 @@ fn rite(name: &str) -> Rite {
             "  - label: \"Alpha général\"\n",
         )
         .write("conferentiarum/c/sanctorale/.keep", "")
+        .write(
+            "conferentiarum/c/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n",
+        )
         .i18n(
             "conferentiarum/c",
             "la",

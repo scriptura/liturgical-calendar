@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-22 23:14:41
+**Généré le:** 2026-12-23 03:16:08
 
 ## Racine du Workspace
 
@@ -55,9 +55,10 @@
 │   │   │   │   └── lot3d_rite
 │   │   │   │       ├── conferentiarum
 │   │   │   │       │   └── galliae
-│   │   │   │       │       └── temporale
-│   │   │   │       │           ├── in_epiphania_domini.yaml
-│   │   │   │       │           └── sanctissimi_corporis_et_sanguinis_christi.yaml
+│   │   │   │       │       ├── temporale
+│   │   │   │       │       │   ├── in_epiphania_domini.yaml
+│   │   │   │       │       │   └── sanctissimi_corporis_et_sanguinis_christi.yaml
+│   │   │   │       │       └── composition.yaml
 │   │   │   │       └── generale
 │   │   │   │           ├── sanctorale
 │   │   │   │           │   ├── 01
@@ -103,9 +104,11 @@
 │   └── tree.sh
 ├── Cargo.lock
 ├── Cargo.toml
+├── LICENSE-APACHE
+├── LICENSE-MIT
 └── rust-toolchain.toml
 
-26 directories, 73 files
+26 directories, 76 files
 ```
 
 ## Documentation du projet
