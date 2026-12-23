@@ -443,14 +443,16 @@ pub(crate) fn resolve_label_table<'a>(
         })
         .collect();
 
-    // D-6.1 — slug d'une source de la composition absent du registre effectif.
+    // D-6.1 — slug d'une source de la composition absent du registre effectif,
+    // hors slugs retirés par `exclude` (ADR-016) : leurs dictionnaires restent
+    // valides et ne produisent aucun enregistrement.
     for &source in &in_chain {
         let Some(by_lang) = dicts.get(source) else {
             continue;
         };
         for (lang, slugs) in by_lang {
             for slug in slugs.keys() {
-                if registry.get(slug).is_none() {
+                if registry.get(slug).is_none() && !registry.excluded.contains(slug) {
                     return Err(ParseError::I18nOrphanSlug {
                         source: source.as_str().to_owned(),
                         lang: lang.clone(),

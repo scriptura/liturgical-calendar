@@ -90,6 +90,18 @@ history:
 | `history[].from` | voir §3 | année |
 | `history[].to` | non | année |
 | `history[].include` | non | **un** identifiant de source (pas de liste) |
+| `history[].exclude` | non | liste **non vide** de slugs ([ADR-016](../architecture/adr/ADR-016-composition-exclusions.md)) |
+
+Une période peut retirer des célébrations héritées :
+
+```yaml
+version: 1
+
+history:
+  - from: 1969
+    exclude:
+      - cornelii_et_cypriani
+```
 
 ### Présence du fichier
 
@@ -121,6 +133,9 @@ history:
 - `include` est un identifiant de source conforme au §1. Une liste est une erreur de lecture.
 - `include` est rejeté sur une source `conferentiarum/`.
 - `include: generale` est rejeté : le calendrier général est toujours présent.
+- `exclude`, s'il est présent, est une liste non vide de slugs conformes à `[a-z][a-z0-9_]*`, sans doublon dans la liste. `[]`, `null`, une valeur scalaire ou un élément non textuel sont rejetés. Il est permis dans `conferentiarum/`, où `include` reste interdit.
+- Pour chaque année où une exclusion est active : le slug doit exister dans le résultat des sources moins spécifiques, juste avant l'application (sinon : exclusion orpheline).
+- Pour chaque année : une source ne peut pas exclure un slug et le déclarer avec un `history` actif.
 - Toute source référencée, dans n'importe quelle période, doit exister et être elle-même valide.
 - Pour chaque année : une source active ne peut pas inclure une source non applicable cette année-là.
 - Pour chaque année : les inclusions ne forment aucun cycle.
@@ -133,6 +148,9 @@ Pour une cible et une année :
 2. Si la cible n'a pas de période couvrant l'année, la chaîne est `[generale]`. Ce n'est pas une erreur.
 3. Sinon, les `include` actifs sont suivis de proche en proche, avec la même année à chaque niveau.
 4. Une période sans `include` rattache la source au seul général.
+5. Le long de la chaîne, du général au spécifique, chaque source applique d'abord ses `exclude` actifs au résultat hérité, puis fusionne ses propres déclarations (§5).
+
+`exclude` suit les bornes de sa période : il est évalué année par année. Quand il cesse, la célébration héritée redevient présente, sauf autre exclusion. Les exclusions d'une source qui n'appartient pas à la chaîne de l'année sont sans effet.
 
 Les années consécutives de même chaîne forment une **époque**. La fusion (§5) et la résolution i18n (§8) s'évaluent sur les chaînes de la cible, époque par époque.
 
@@ -388,15 +406,19 @@ Une règle s'applique lorsque la célébration est évincée **et** que la cél�
 
 La fusion porte sur chaque slug, année par année, le long de la chaîne.
 
-- **Existence :** la célébration existe une année donnée si au moins une source de la chaîne a une entrée active. Il n'existe aucun mécanisme de suppression.
+- **Existence :** la célébration existe une année donnée si au moins une source de la chaîne a une entrée active qu'aucune exclusion plus spécifique n'a retirée.
+- **Absence et exclusion :** un champ absent signifie toujours héritage. Seul `exclude`, dans `composition.yaml` (§2), retire une célébration héritée.
+- **Exclusion :** elle modifie l'ensemble hérité avant la fusion des déclarations de la source qui la porte. Elle agit sur la composition de la cible, non sur l'identité : la déclaration d'origine, le slug, le FeastID et les autres cibles sont inchangés (§7). Ce n'est pas un tombstone.
+- **Réintroduction :** une source plus spécifique que la source excluante rétablit le slug en le déclarant avec un `history` actif. Cette déclaration ne restaure aucun champ de `history` retiré : elle doit fournir elle-même les champs requis. `class`, propriété du slug, reste héritée. Une déclaration sans `history` ne réintroduit rien.
+- **Contradiction locale :** exclure et déclarer avec un `history` actif, la même année, dans la même source est une erreur. Des périodes disjointes sont valides ; une déclaration sans `history` n'annule pas l'exclusion.
 - **Fusion par champ :** la valeur retenue est celle de la source la plus spécifique qui la fournit.
 - **Blocs atomiques :** la temporalité (`date` ou `mobile`) et `transfers` sont remplacés en entier.
 - **Valeurs explicites :** `has_vigil_mass: false` et `transfers: []` remplacent une valeur héritée.
 - **Racine :** `class` est héritée et immuable.
 - **Introduction :** une source sans `history` ne peut qu'accompagner une source moins spécifique qui introduit le slug. Le contrôle porte sur chaque époque de la cible : dans la chaîne de l'époque, une source qui déclare un `history` pour ce slug doit précéder la source sans `history`, quelle que soit l'activité de ses entrées.
 - **Spécificité :** position dans la chaîne de la source active la plus spécifique, même si son entrée ne surcharge aucun champ.
-- **Segmentation :** la période d'une célébration est découpée à chaque borne d'époque et à chaque borne d'entrée des sources de la chaîne. Deux intervalles adjacents ne forment un même segment que si les mêmes entrées sont actives et si la spécificité est identique ; l'égalité des valeurs fusionnées ne suffit pas.
-- **Absence d'occurrence :** une célébration sans entrée active sur 1969–2399 pour la cible n'appartient pas à son registre effectif. Ce n'est pas une erreur.
+- **Segmentation :** la période d'une célébration est découpée à chaque borne d'époque, à chaque borne d'entrée des sources de la chaîne et à chaque borne d'une exclusion qui la vise. Deux intervalles adjacents ne forment un même segment que si les mêmes entrées sont actives et si la spécificité est identique ; l'égalité des valeurs fusionnées ne suffit pas.
+- **Absence d'occurrence :** une célébration sans entrée active non exclue sur 1969–2399 pour la cible n'appartient pas à son registre effectif. Ce n'est pas une erreur.
 
 Surcharge partielle réelle : le propre de France redéfinit la temporalité (`pascha` + 63 au lieu de + 60) d'une célébration générale.
 
@@ -496,7 +518,7 @@ history:
 
 - `label` : au moins 3 caractères, sans espace en début ni en fin, sans caractère de contrôle autre que la tabulation.
 - `annotation` : non vide après suppression des espaces, sans caractère U+0000.
-- Le slug d'un dictionnaire lu doit appartenir au registre effectif de la cible.
+- Le slug d'un dictionnaire lu doit appartenir au registre effectif de la cible, établi après exclusions, ou avoir été retiré de cette cible par `exclude`. Un slug inconnu reste une erreur.
 - Un label **latin** doit exister dans la chaîne pour toute année où la célébration existe.
 
 Les bornes i18n sont indépendantes des bornes de la célébration : aucune correspondance entre les `from` n'est exigée.
@@ -504,6 +526,7 @@ Les bornes i18n sont indépendantes des bornes de la célébration : aucune corr
 ### Sémantique
 
 - Seules les sources des chaînes de la cible sont lues.
+- La résolution porte sur le registre effectif après exclusions. Les dictionnaires hérités d'un slug exclu restent valides (et leur syntaxe reste vérifiée) : ils ne produisent aucun enregistrement pour les années exclues, et aucun libellé latin n'est exigé pour ces années.
 - Les locales produites sont l'union des répertoires de locale de ces sources, plus `la`. Une locale dont le répertoire existe sans dictionnaire est produite. Dans `i18n/`, les entrées qui ne sont pas des répertoires de locale, et dans une locale les fichiers sans extension `.yaml` (donc `.yml`), sont ignorés.
 - `label` et `annotation` sont résolus séparément, année par année : la source la plus spécifique qui fournit le champ l'emporte.
 - Un champ absent ou `null` n'est ni une suppression ni un tombstone (marque de retrait) : il peut être hérité d'une **source** moins spécifique de la chaîne.
@@ -525,6 +548,7 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 
 - [ ] Nom conforme à `[a-z][a-z0-9_]*`
 - [ ] `composition.yaml` présent (toute source hors `generale`)
+- [ ] Chaque slug d'`exclude` est hérité pendant toute la période, et n'est pas déclaré par la même source sur ces années
 - [ ] Répertoires nommés exactement `temporale/`, `sanctorale/`, `i18n/` (un autre nom est ignoré)
 
 **Célébration**
@@ -548,7 +572,7 @@ Chaque ligne indique son statut : **limite** (comportement implémenté, assumé
 | Statut | Sujet | État |
 | --- | --- | --- |
 | limite | Granularité temporelle | Annuelle. Un acte prenant effet en cours d'année n'est pas représentable ; aucune granularité journalière n'est définie. |
-| limite | Retrait d'une célébration | Aucun mécanisme : ni suppression, ni tombstone générique. Un champ absent signifie héritage (§5). |
+| limite | Retrait d'une célébration | `exclude` retire une célébration héritée d'une composition (§2, §5). La suppression globale et le tombstone d'identité déclaratif ne sont pas pris en charge. |
 | limite | Composition | Un seul `include` par période, jamais une liste. `generale` n'est pas incluable explicitement. |
 | limite | Sélection de la cible | Explicite. Aucune relation géographique, canonique ou alphabétique n'est déduite des répertoires. |
 | limite | Rattachement avant la première période | Une cible sans période pour l'année retombe sur `generale`. Aucun ancien rattachement n'est reconstruit. |

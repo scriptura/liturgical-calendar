@@ -40,8 +40,9 @@ La Forge compile **une cible, sélectionnée explicitement ou par défaut** (`ge
 ## Chaîne
 
 - `generale` est toujours présent, en tête.
+- `conferentiarum/`, `dioecesana/` et `alia/` déclarent leur `composition.yaml`.
 - `conferentiarum/` s'appuie directement sur le général et ne déclare pas d'`include`.
-- `dioecesana/` et `alia/` déclarent leur `composition.yaml` : au plus **un** `include` par période. Les inclusions transitives forment une chaîne.
+- `dioecesana/` et `alia/` déclarent au plus **un** `include` par période. Les inclusions transitives forment une chaîne.
 - La composition est **historisée** : toute la chaîne est évaluée pour la même année.
 - Cible non applicable une année : elle ne contribue pas et le calendrier général reste applicable.
 - `include` actif désignant une source non applicable la même année : composition invalide, la compilation échoue.
@@ -56,7 +57,7 @@ Par célébration (slug), puis par champ, année par année.
 | --- | --- |
 | La source la plus spécifique qui fournit un champ l'emporte | surcharge partielle |
 | Un champ absent | héritage, jamais suppression |
-| Aucun tombstone | une composition ne retire pas une célébration |
+| Exclusion explicite | seule façon de retirer localement une célébration héritée ([ADR-016](ADR-016-composition-exclusions.md)) ; l'identité et la déclaration d'origine sont conservées, sans tombstone |
 | Temporalité et `transfers` | blocs remplacés en entier |
 | `class` | non historisée ; facultative dans une source ; toutes les déclarations d'un slug identiques à l'échelle du rite ; valeur obligatoire dans le registre effectif, sans défaut |
 
@@ -77,7 +78,7 @@ Principes retenus :
 
 - Un calendrier diocésain intègre les propres nationaux, régionaux ou plus étendus avant les propres diocésains.
 - Le calendrier d'une famille religieuse est une composition distincte : il ne reçoit pas automatiquement le calendrier diocésain des lieux où résident ses membres.
-- Une inclusion exprime la contribution complète du propre amont visé, non une sélection de ses célébrations.
+- Une inclusion exprime la contribution complète du propre amont visé, non une sélection de ses célébrations. Un retrait se déclare séparément ([ADR-016](ADR-016-composition-exclusions.md)).
 - La catégorie `dioecesana/` n'est pas limitée aux diocèses au sens étroit ; `alia/` reçoit les propres qui ne relèvent d'aucune des autres catégories. Ces dossiers classent des sources ; ils ne reproduisent pas le droit canonique.
 
 Ces textes fondent le principe de composition. Les contraintes de modélisation — un seul `include` par période, chaîne transitive, granularité annuelle — sont des choix du projet, non des prescriptions canoniques.

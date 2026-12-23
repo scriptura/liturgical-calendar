@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 // ---------------------------------------------------------------------------
 // Enums sémantiques — INV-FORGE-DERIVE : PartialOrd + Ord requis
@@ -257,12 +257,17 @@ impl FeastDef {
 pub struct FeastRegistry {
     /// slug → FeastDef, ordre lexicographique garanti
     pub(crate) feasts: BTreeMap<String, FeastDef>,
+    /// Slugs retirés de la cible par `exclude` (ADR-016), sur tout ou partie
+    /// du domaine. La projection i18n en a besoin pour ne pas traiter leurs
+    /// dictionnaires hérités comme orphelins.
+    pub(crate) excluded: BTreeSet<String>,
 }
 
 impl FeastRegistry {
     pub fn new() -> Self {
         Self {
             feasts: BTreeMap::new(),
+            excluded: BTreeSet::new(),
         }
     }
 

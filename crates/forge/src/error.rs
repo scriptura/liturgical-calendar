@@ -206,6 +206,26 @@ pub enum ForgeError {
         field: &'static str,
     },
 
+    // ── Exclusions de composition (ADR-016) ────────────────────────────────
+    /// `source` exclut un slug qu'aucune source moins spécifique ne fournit
+    /// sur `[from, to]` pour la cible.
+    OrphanExclusion {
+        target: SourceId,
+        source: SourceId,
+        slug: String,
+        from: u16,
+        to: u16,
+    },
+    /// `source` exclut et déclare (avec un `history` actif) le même slug sur
+    /// `[from, to]`.
+    ExcludedSlugDeclared {
+        target: SourceId,
+        source: SourceId,
+        slug: String,
+        from: u16,
+        to: u16,
+    },
+
     // ── Résolution, matérialisation, packing ───────────────────────────────
     /// V7 — Deux Solennités irréconciliables sur le même slot DOY.
     SolemnityCollision {

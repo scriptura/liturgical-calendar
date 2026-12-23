@@ -14,6 +14,8 @@
 //! - `composition.yaml` (racine du propre) : exigé pour toute source
 //!   `conferentiarum/`, `dioecesana/` et `alia/` ; `include` est interdit dans
 //!   `conferentiarum/`.
+//! - `history[].exclude` (ADR-016) : slugs hérités retirés de la composition
+//!   pendant la période ; appliqués par `effective`, lus ici.
 //! - Domaine temporel fermé : 1969–2399, granularité annuelle.
 //!
 //! # Séparation I/O / logique
@@ -47,6 +49,14 @@ pub enum CompositionError {
     /// Identifiant de source non conforme à la taxonomie plate.
     InvalidSourceId {
         raw: String,
+        reason: &'static str,
+    },
+    /// Valeur `exclude` invalide dans une période : forme, liste vide, slug
+    /// non conforme ou dupliqué. `slug` est renseigné quand il est identifiable.
+    InvalidExclude {
+        source: SourceId,
+        index: usize,
+        slug: Option<String>,
         reason: &'static str,
     },
     /// Valeur `include` invalide dans une période.
@@ -238,6 +248,15 @@ struct RawEntry {
     to: Option<i64>,
     /// Scalaire : une liste est rejetée à la désérialisation.
     include: Option<String>,
+    /// Valeur brute : `Some(Null)` distingue `exclude: null` de la clé absente.
+    #[serde(default, deserialize_with = "present_value")]
+    exclude: Option<serde_yml::Value>,
+}
+
+fn present_value<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<serde_yml::Value>, D::Error> {
+    serde_yml::Value::deserialize(d).map(Some)
 }
 
 /// Période normalisée : bornes concrètes incluses, `include` éventuel.
@@ -246,6 +265,49 @@ pub struct Period {
     pub from: u16,
     pub to: u16,
     pub include: Option<SourceId>,
+}
+
+/// Exclusions actives sur `[from, to]` (bornes incluses) pour une source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ExclusionSpan {
+    pub(crate) from: u16,
+    pub(crate) to: u16,
+    pub(crate) slugs: BTreeSet<String>,
+}
+
+/// `source → périodes portant un `exclude`` ; une source sans exclusion est
+/// absente.
+pub(crate) type Exclusions = BTreeMap<SourceId, Vec<ExclusionSpan>>;
+
+/// Valide la valeur d'un `exclude` : liste non vide de slugs distincts.
+fn parse_exclude(
+    owner: &SourceId,
+    index: usize,
+    value: &serde_yml::Value,
+) -> Result<BTreeSet<String>, CompositionError> {
+    let invalid = |slug: Option<&str>, reason: &'static str| CompositionError::InvalidExclude {
+        source: owner.clone(),
+        index,
+        slug: slug.map(str::to_owned),
+        reason,
+    };
+    let serde_yml::Value::Sequence(items) = value else {
+        return Err(invalid(None, "liste attendue"));
+    };
+    if items.is_empty() {
+        return Err(invalid(None, "liste vide"));
+    }
+    let mut slugs = BTreeSet::new();
+    for item in items {
+        let serde_yml::Value::String(slug) = item else {
+            return Err(invalid(None, "élément non textuel"));
+        };
+        crate::parsing::validate_slug(slug).map_err(|_| invalid(Some(slug), "slug invalide"))?;
+        if !slugs.insert(slug.clone()) {
+            return Err(invalid(Some(slug), "slug dupliqué"));
+        }
+    }
+    Ok(slugs)
 }
 
 fn in_domain(y: i64) -> bool {
@@ -257,7 +319,18 @@ fn in_domain(y: i64) -> bool {
 /// Les périodes sont retournées dans l'ordre déclaré, avec `from`/`to`
 /// concrets. Les intervalles sans période sont autorisés (source non
 /// applicable pendant l'intervalle).
+///
+/// Les `exclude` sont validés ici aussi ; leur contenu n'est consommé que par
+/// [`CompositionGraph::load`].
 pub fn parse_composition(owner: &SourceId, content: &str) -> Result<Vec<Period>, CompositionError> {
+    parse_composition_full(owner, content).map(|(periods, _)| periods)
+}
+
+/// [`parse_composition`] avec les exclusions des périodes qui en portent.
+fn parse_composition_full(
+    owner: &SourceId,
+    content: &str,
+) -> Result<(Vec<Period>, Vec<ExclusionSpan>), CompositionError> {
     let raw: RawComposition =
         serde_yml::from_str(content).map_err(|e| CompositionError::MalformedYaml {
             source: owner.clone(),
@@ -319,7 +392,9 @@ pub fn parse_composition(owner: &SourceId, content: &str) -> Result<Vec<Period>,
         froms.push(from);
     }
 
-    // Passe 2 : `to` (inféré / ouvert / explicite), chevauchements, `include`.
+    // Passe 2 : `to` (inféré / ouvert / explicite), chevauchements, `include`,
+    // `exclude`.
+    let mut exclusions: Vec<ExclusionSpan> = Vec::new();
     for (index, e) in entries.iter().enumerate() {
         let from = froms[index];
         let to = match (e.to, froms.get(index + 1)) {
@@ -371,13 +446,20 @@ pub fn parse_composition(owner: &SourceId, content: &str) -> Result<Vec<Period>,
         };
 
         // Les bornes sont dans [1969, 2399] (passe 1) : la conversion est sûre.
+        if let Some(value) = &e.exclude {
+            exclusions.push(ExclusionSpan {
+                from: from as u16,
+                to: to as u16,
+                slugs: parse_exclude(owner, index, value)?,
+            });
+        }
         periods.push(Period {
             from: from as u16,
             to: to as u16,
             include,
         });
     }
-    Ok(periods)
+    Ok((periods, exclusions))
 }
 
 // ---------------------------------------------------------------------------
@@ -433,6 +515,7 @@ pub(crate) fn require_composition_file(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompositionGraph {
     nodes: BTreeMap<SourceId, Node>,
+    exclusions: Exclusions,
 }
 
 impl CompositionGraph {
@@ -446,6 +529,7 @@ impl CompositionGraph {
     /// construction de chemin. Le répertoire `generale/` n'est pas exigé ici.
     pub fn load(rite_root: &Path, target: &SourceId) -> Result<Self, CompositionError> {
         let mut nodes: BTreeMap<SourceId, Node> = BTreeMap::new();
+        let mut exclusions = Exclusions::new();
         let mut queue: VecDeque<(SourceId, Option<SourceId>)> = VecDeque::new();
         queue.push_back((target.clone(), None));
 
@@ -476,13 +560,22 @@ impl CompositionGraph {
                     });
                 }
             };
-            let node = Node(parse_composition(&id, &content)?);
+            let (periods, spans) = parse_composition_full(&id, &content)?;
+            if !spans.is_empty() {
+                exclusions.insert(id.clone(), spans);
+            }
+            let node = Node(periods);
             for inc in node.0.iter().filter_map(|p| p.include.as_ref()) {
                 queue.push_back((inc.clone(), Some(id.clone())));
             }
             nodes.insert(id, node);
         }
-        Ok(CompositionGraph { nodes })
+        Ok(CompositionGraph { nodes, exclusions })
+    }
+
+    /// Exclusions déclarées par les sources atteignables.
+    pub(crate) fn exclusions(&self) -> &Exclusions {
+        &self.exclusions
     }
 
     /// Chaîne de composition de `target` pour `year`, du général au spécifique.
@@ -571,6 +664,7 @@ mod tests {
     fn graph(entries: &[(&str, Node)]) -> CompositionGraph {
         CompositionGraph {
             nodes: entries.iter().map(|(k, n)| (id(k), n.clone())).collect(),
+            exclusions: Exclusions::new(),
         }
     }
 
@@ -641,6 +735,100 @@ mod tests {
                 "devrait être rejeté : {raw:?}"
             );
         }
+    }
+
+    // ── exclude (ADR-016) ──────────────────────────────────────────────────
+
+    fn parse_excl(body: &str) -> Result<Vec<ExclusionSpan>, CompositionError> {
+        parse_composition_full(
+            &id("conferentiarum/x"),
+            &format!("version: 1\nhistory:\n{body}"),
+        )
+        .map(|(_, spans)| spans)
+    }
+
+    fn span(from: u16, to: u16, slugs: &[&str]) -> ExclusionSpan {
+        ExclusionSpan {
+            from,
+            to,
+            slugs: slugs.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn exclude_follows_period_bounds() {
+        assert_eq!(parse_excl("  - from: 1969\n").unwrap(), vec![]);
+        assert_eq!(
+            parse_excl("  - exclude: [a, b_2]\n").unwrap(),
+            vec![span(1969, 2399, &["a", "b_2"])]
+        );
+        assert_eq!(
+            parse_excl("  - from: 1969\n  - from: 2025\n    exclude:\n      - a\n  - from: 2031\n")
+                .unwrap(),
+            vec![span(2025, 2030, &["a"])]
+        );
+    }
+
+    #[test]
+    fn exclude_invalid_values_are_rejected() {
+        for (value, slug, reason) in [
+            ("[]", None, "liste vide"),
+            ("a", None, "liste attendue"),
+            ("12", None, "liste attendue"),
+            ("{ a: 1 }", None, "liste attendue"),
+            ("null", None, "liste attendue"),
+            ("~", None, "liste attendue"),
+            ("", None, "liste attendue"),
+            ("[1]", None, "élément non textuel"),
+            ("[true]", None, "élément non textuel"),
+            ("[null]", None, "élément non textuel"),
+            ("[[a]]", None, "élément non textuel"),
+            ("[a, a]", Some("a"), "slug dupliqué"),
+            ("[Abc]", Some("Abc"), "slug invalide"),
+            ("[_a]", Some("_a"), "slug invalide"),
+            ("[a-b]", Some("a-b"), "slug invalide"),
+            ("['']", Some(""), "slug invalide"),
+        ] {
+            let err = parse_excl(&format!("  - from: 1969\n    exclude: {value}\n")).unwrap_err();
+            assert_eq!(
+                err,
+                CompositionError::InvalidExclude {
+                    source: id("conferentiarum/x"),
+                    index: 0,
+                    slug: slug.map(str::to_owned),
+                    reason,
+                },
+                "exclude: {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn exclude_keeps_closed_schema_and_general_bounds_rules() {
+        for body in [
+            "  - from: 1969\n    excludes: [a]\n",
+            "  - from: 1969\n    exclude: [a]\n    exclude: [b]\n",
+        ] {
+            assert!(
+                matches!(
+                    parse_excl(body),
+                    Err(CompositionError::MalformedYaml { .. })
+                ),
+                "{body}"
+            );
+        }
+        assert!(matches!(
+            parse_excl("  - from: 1968\n    exclude: [a]\n"),
+            Err(CompositionError::InvalidRange { .. })
+        ));
+        assert!(matches!(
+            parse_excl("  - from: 2000\n    to: 1999\n    exclude: [a]\n"),
+            Err(CompositionError::InvalidRange { .. })
+        ));
+        assert!(matches!(
+            parse_excl("  - from: 1969\n    to: 2000\n    exclude: [a]\n  - from: 2000\n"),
+            Err(CompositionError::OverlappingPeriods { .. })
+        ));
     }
 
     // ── parse_composition ──────────────────────────────────────────────────

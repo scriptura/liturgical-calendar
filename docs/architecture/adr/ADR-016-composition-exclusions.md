@@ -1,6 +1,6 @@
 # ADR-016 — Exclusion explicite des célébrations dans la composition
 
-**Statut** : Accepté — implémentation à venir  
+**Statut** : Accepté\
 **Date** : 22 décembre 2026  
 **Portée** : composition des sources et présence effective des célébrations dans une cible
 
@@ -183,7 +183,7 @@ L'opération est déclarative, historisée et vérifiable. Elle conserve les don
 - Les substitutions entre célébrations collectives et individuelles sont exprimées par l'exclusion de l'entrée héritée et la déclaration des identités distinctes.
 - L'ensemble effectif des célébrations doit être établi avant la résolution i18n et la production des artefacts.
 - La Forge doit valider les exclusions contre le résultat hérité, année par année.
-- Le contrat YAML devra documenter la syntaxe, les validations et la sémantique de `exclude`.
+- Le [contrat YAML](../../contracts/liturgical-scheme.md) documente la syntaxe, les validations et la sémantique de `exclude`.
 
 ## Voir aussi
 

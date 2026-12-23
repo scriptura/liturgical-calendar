@@ -11,6 +11,12 @@
 //! - **Existence** : un slug est actif l'année `Y` si au moins une source de
 //!   la chaîne de `Y` a une entrée d'historique active pour `Y` (union, pas de
 //!   tombstone).
+//! - **Exclusion** (ADR-016) : à chaque niveau de la chaîne, les `exclude`
+//!   actifs de la source retirent les contributions héritées avant que ses
+//!   propres déclarations ne soient fusionnées. Exclusion sans contribution
+//!   héritée ([`ForgeError::OrphanExclusion`]) ou slug à la fois exclu et
+//!   déclaré avec un historique actif
+//!   ([`ForgeError::ExcludedSlugDeclared`]) : erreurs.
 //! - **Fusion** : pour chaque champ historique, la valeur de l'entrée active
 //!   la plus spécifique qui le fournit ; absence = héritage. Temporalité et
 //!   `transfers` sont des blocs atomiques. Défauts (`has_vigil_mass = false`,
@@ -31,12 +37,21 @@
 //!
 //! - [`build_effective_registry`] : seule fonction d'I/O (précondition
 //!   `generale/`, chargement du graphe, chargement unique de chaque source).
-//! - [`composition_epochs`], [`merge_effective`] : fonctions pures.
+//! - [`composition_epochs`] : fonction pure.
+//! - `merge_effective` (privée, pure) : seule construction du registre
+//!   effectif, exclusions comprises. Non exposée, pour qu'aucun appelant ne
+//!   puisse composer des sources en les ignorant :
+//!
+//! ```compile_fail,E0603
+//! use liturgical_calendar_forge::effective::merge_effective;
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::composition::{CompositionError, CompositionGraph, SourceId, YEAR_MAX, YEAR_MIN};
+use crate::composition::{
+    CompositionError, CompositionGraph, Exclusions, SourceId, YEAR_MAX, YEAR_MIN,
+};
 use crate::error::{ForgeError, ParseError};
 use crate::ingestion::{
     SourceRegistry, load_source, validate_collides_targets, validate_transfer_eligibility,
@@ -112,7 +127,7 @@ pub fn load_epoch_sources(
 /// 2. [`CompositionGraph::load`] puis validation de chaque année (via
 ///    [`composition_epochs`]) ;
 /// 3. chargement unique des sources des chaînes ([`load_epoch_sources`]) ;
-/// 4. fusion temporelle et validations ([`merge_effective`]).
+/// 4. exclusions, fusion temporelle et validations (`merge_effective`).
 pub fn build_effective_registry(
     rite_root: &Path,
     target: &SourceId,
@@ -136,7 +151,7 @@ pub(crate) fn build_effective_registry_with_epochs(
     let graph = CompositionGraph::load(rite_root, target)?;
     let epochs = composition_epochs(&graph, target)?;
     let sources = load_epoch_sources(rite_root, &epochs)?;
-    let registry = merge_effective(&epochs, &sources)?;
+    let registry = merge_effective(target, &epochs, &sources, graph.exclusions())?;
     Ok((epochs, registry))
 }
 
@@ -144,14 +159,17 @@ pub(crate) fn build_effective_registry_with_epochs(
 // Fusion (pure)
 // ---------------------------------------------------------------------------
 
-/// Fusionne les sources selon les époques. Fonction pure et déterministe
-/// (itération `BTreeMap` / `BTreeSet`).
+/// Fusionne les sources selon les époques, en appliquant les exclusions.
+/// Fonction pure et déterministe (itération `BTreeMap` / `BTreeSet`).
 ///
 /// `sources` doit contenir chaque source des chaînes ; les entrées
 /// surnuméraires sont ignorées (aucune source hors chaîne ne contribue).
-pub fn merge_effective(
+/// `target` ne sert qu'aux diagnostics d'exclusion.
+fn merge_effective(
+    target: &SourceId,
     epochs: &[CompositionEpoch],
     sources: &BTreeMap<SourceId, SourceRegistry>,
+    exclusions: &Exclusions,
 ) -> Result<FeastRegistry, ForgeError> {
     for epoch in epochs {
         for id in &epoch.chain {
@@ -165,15 +183,28 @@ pub fn merge_effective(
         }
     }
 
+    // Les slugs exclus sont visités même si aucune source ne les déclare :
+    // c'est ce qui rend une exclusion d'un slug inconnu orpheline.
+    let excluded_slugs = epochs
+        .iter()
+        .flat_map(|e| e.chain.iter())
+        .filter_map(|id| exclusions.get(id))
+        .flatten()
+        .flat_map(|span| span.slugs.iter().map(String::as_str));
     let slugs: BTreeSet<&str> = epochs
         .iter()
         .flat_map(|e| e.chain.iter())
         .flat_map(|id| sources[id].feasts.keys().map(String::as_str))
+        .chain(excluded_slugs)
         .collect();
 
     let mut registry = FeastRegistry::new();
     for slug in slugs {
-        if let Some(def) = merge_feast(slug, epochs, sources)? {
+        let merged = merge_feast(slug, target, epochs, sources, exclusions)?;
+        if merged.excluded {
+            registry.excluded.insert(slug.to_string());
+        }
+        if let Some(def) = merged.def {
             registry.insert(def);
         }
     }
@@ -189,11 +220,20 @@ pub fn merge_effective(
 /// Couple actif : (source, indice de l'entrée dans `history` de la source).
 type Active<'a> = Vec<(&'a SourceId, usize)>;
 
+struct Merged {
+    /// `None` : aucune présence effective sur 1969–2399.
+    def: Option<FeastDef>,
+    /// Au moins une exclusion a effectivement retiré ce slug.
+    excluded: bool,
+}
+
 fn merge_feast(
     slug: &str,
+    target: &SourceId,
     epochs: &[CompositionEpoch],
     sources: &BTreeMap<SourceId, SourceRegistry>,
-) -> Result<Option<FeastDef>, ForgeError> {
+    exclusions: &Exclusions,
+) -> Result<Merged, ForgeError> {
     let def_in = |id: &SourceId| -> Option<&SourceFeast> { sources[id].feasts.get(slug) };
     let history_in = |id: &SourceId| -> Option<&Vec<SourceHistoryEntry>> {
         def_in(id).and_then(|f| f.history.as_ref())
@@ -221,10 +261,27 @@ fn merge_feast(
         }
         introduced_somewhere |= introduced;
     }
-    if !introduced_somewhere {
+    // Périodes pendant lesquelles `id` exclut ce slug.
+    let excluding = |id: &SourceId| {
+        exclusions
+            .get(id)
+            .into_iter()
+            .flatten()
+            .filter(|span| span.slugs.contains(slug))
+    };
+    let has_exclusion = epochs
+        .iter()
+        .flat_map(|e| e.chain.iter())
+        .any(|id| excluding(id).next().is_some());
+    let mut excluded = false;
+
+    if !introduced_somewhere && !has_exclusion {
         // Slug défini uniquement par des sources hors chaîne : impossible par
         // construction de `merge_effective`, mais rien à produire.
-        return Ok(None);
+        return Ok(Merged {
+            def: None,
+            excluded,
+        });
     }
 
     // ── class : immuable, déclarations explicites identiques ────────────────
@@ -264,6 +321,10 @@ fn merge_feast(
                     cuts.insert(e.to + 1);
                 }
             }
+            for span in excluding(id) {
+                cuts.insert(span.from);
+                cuts.insert(span.to + 1);
+            }
         }
     }
     let cuts: Vec<u16> = cuts.into_iter().collect();
@@ -280,9 +341,33 @@ fn merge_feast(
         let mut active: Active<'_> = Vec::new();
         let mut specificity = 0usize;
         for (position, id) in epoch.chain.iter().enumerate() {
-            let Some(idx) =
-                history_in(id).and_then(|h| h.iter().position(|e| e.from <= from && from <= e.to))
-            else {
+            let declared =
+                history_in(id).and_then(|h| h.iter().position(|e| e.from <= from && from <= e.to));
+            // ADR-016 — l'exclusion précède la fusion des déclarations de `id`.
+            if excluding(id).any(|span| span.from <= from && from <= span.to) {
+                if declared.is_some() {
+                    return Err(ForgeError::ExcludedSlugDeclared {
+                        target: target.clone(),
+                        source: id.clone(),
+                        slug: slug.to_string(),
+                        from,
+                        to,
+                    });
+                }
+                if active.is_empty() {
+                    return Err(ForgeError::OrphanExclusion {
+                        target: target.clone(),
+                        source: id.clone(),
+                        slug: slug.to_string(),
+                        from,
+                        to,
+                    });
+                }
+                active.clear();
+                excluded = true;
+                continue;
+            }
+            let Some(idx) = declared else {
                 continue;
             };
             active.push((id, idx));
@@ -304,7 +389,10 @@ fn merge_feast(
 
     if segments.is_empty() {
         // Jamais actif sur 1969–2399 pour cette cible : aucune contribution.
-        return Ok(None);
+        return Ok(Merged {
+            def: None,
+            excluded,
+        });
     }
 
     let Some((_, class)) = class else {
@@ -383,11 +471,14 @@ fn merge_feast(
         });
     }
 
-    Ok(Some(FeastDef {
-        slug: slug.to_string(),
-        class: Some(class),
-        history,
-    }))
+    Ok(Merged {
+        def: Some(FeastDef {
+            slug: slug.to_string(),
+            class: Some(class),
+            history,
+        }),
+        excluded,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -409,6 +500,15 @@ mod tests {
     }
 
     type Sources = BTreeMap<SourceId, SourceRegistry>;
+
+    /// Fusion sans exclusion (celles-ci sont testées de bout en bout dans
+    /// `tests/composition_exclusions.rs`).
+    fn merge_effective(
+        epochs: &[CompositionEpoch],
+        sources: &Sources,
+    ) -> Result<FeastRegistry, ForgeError> {
+        super::merge_effective(&sid(G), epochs, sources, &Exclusions::new())
+    }
 
     fn sources(defs: &[(&str, &[(&str, &str)])]) -> Sources {
         defs.iter()

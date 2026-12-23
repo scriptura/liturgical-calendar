@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-23 03:16:08
+**Généré le:** 2026-12-23 23:05:52
 
 ## Racine du Workspace
 
@@ -76,6 +76,7 @@
 │   │   │   ├── cli_emit.rs
 │   │   │   ├── cli_lot0.rs
 │   │   │   ├── cli_lot5.rs
+│   │   │   ├── composition_exclusions.rs
 │   │   │   ├── composition_lot1.rs
 │   │   │   ├── conformity_2025.rs
 │   │   │   ├── effective_lot2.rs
@@ -108,7 +109,7 @@
 ├── LICENSE-MIT
 └── rust-toolchain.toml
 
-26 directories, 76 files
+26 directories, 77 files
 ```
 
 ## Documentation du projet
