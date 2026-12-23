@@ -107,9 +107,9 @@ jobs:
         if: matrix.wasm
         run: node --test bindings/wasm/tests/lifecycle.test.mjs
 
-      # Les artefacts `.kald` / `.lits` ne sont pas versionnés (`./artifacts/`,
-      # ignoré par Git). Ils sont compilés ici depuis le corpus réel par la Forge,
-      # programme HÔTE : pas de `--target`, donc binaire x86_64 exécuté sur le
+      # Les artefacts `.kald` / `.lits` consommés par `www/app.js` sont générés
+      # ici depuis le corpus réel par la Forge, dans `www/artifacts/`.
+      # Programme HÔTE : pas de `--target`, donc binaire x86_64 exécuté sur le
       # runner, jamais un binaire wasm32. Aucun code de retour n'est masqué.
       - name: Génération des artefacts (Forge, corpus réel)
         if: matrix.wasm
@@ -117,11 +117,12 @@ jobs:
           cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
             -t generale \
             -t conferentiarum/galliae \
-            -t dioecesana/sancti_stephani
+            -t dioecesana/sancti_stephani \
+            --out www/artifacts
 
       # `www/` : le binaire livré, puis le binaire fraîchement compilé, contre
-      # les artefacts générés ci-dessus (`./artifacts/`, emplacement déclaré par
-      # `ARTIFACTS_ROOT` dans `www/app.js`). Le second détecte un binaire périmé.
+      # les artefacts générés ci-dessus (`www/artifacts/`), emplacement déclaré
+      # par `ARTIFACTS_ROOT` dans `www/app.js`. Le second détecte un binaire périmé.
       - name: Test intégration www/ (Node)
         if: matrix.wasm
         run: |
