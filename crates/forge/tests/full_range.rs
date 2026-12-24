@@ -70,8 +70,17 @@ fn build(name: &str) -> (Vec<u8>, std::collections::BTreeMap<String, u16>) {
     let ids = table.ids_for(&registry).expect("FeastID de generale");
 
     let kald_path = work.join("generale.kald");
-    compile_effective_with_i18n(&rite_root, "romanus", &target, &ids, &kald_path, 0, &work)
-        .expect("compilation effective de generale");
+    compile_effective_with_i18n(
+        &rite_root,
+        "romanus",
+        &target,
+        &ids,
+        &kald_path,
+        0,
+        &work,
+        liturgical_calendar_forge::YearRange::DEFAULT,
+    )
+    .expect("compilation effective de generale");
     (fs::read(&kald_path).unwrap(), ids)
 }
 

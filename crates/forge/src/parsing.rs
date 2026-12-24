@@ -297,16 +297,16 @@ fn parse_mobile_temporality(slug: &str, m: &YamlMobile) -> Result<Temporality, F
 /// - `from` : absent ⇒ 1969 si l'historique a une seule entrée ; obligatoire
 ///   sinon (`HistoryMissingFrom`) ; strictement croissant
 ///   (`HistoryPeriodsUnordered`).
-/// - `to` : absent ⇒ `from` suivant − 1, ou 2399 sur la dernière entrée ;
+/// - `to` : absent ⇒ `from` suivant − 1, ou ouvert (9999) sur la dernière
+///   entrée, quelle que soit la plage compilée ;
 ///   explicite ⇒ respecté, mais `to ≥ from` suivant est un chevauchement
 ///   (`TemporalOverlap`). Les lacunes sont autorisées.
-/// - Domaine [1969, 2399] et `from ≤ to` (`InvalidTemporalRange`).
+/// - Domaine [1969, 9999] et `from ≤ to` (`InvalidTemporalRange`).
 pub(crate) fn resolve_history_bounds(
     slug: &str,
     raw: &[(Option<u16>, Option<u16>)],
 ) -> Result<Vec<(u16, u16)>, ForgeError> {
-    const MIN: u16 = 1969;
-    const MAX: u16 = 2399;
+    use crate::years::{MAX_CORPUS_YEAR as MAX, MIN_SUPPORTED_YEAR as MIN};
     let single = raw.len() == 1;
 
     // Passe 1 : `from`, domaine, ordre strict.
@@ -535,7 +535,7 @@ fn parse_transfers(
 pub struct SourceHistoryEntry {
     /// Borne incluse ; 1969 si omise.
     pub from: u16,
-    /// Borne incluse ; 2399 si omise.
+    /// Borne incluse ; 9999 (ouverte) si omise.
     pub to: u16,
     /// Bloc atomique (`date` | `mobile`) ; `None` = hérité.
     pub temporality: Option<Temporality>,
@@ -772,7 +772,7 @@ mod tests {
         assert_eq!(h[0].nature, Some(Nature::Sollemnitas));
         assert_eq!(h[0].color, Some(Color::Viridis));
         assert_eq!(h[0].has_vigil_mass, Some(true));
-        assert_eq!((h[1].from, h[1].to), (2000, 2399));
+        assert_eq!((h[1].from, h[1].to), (2000, 9999));
         assert_eq!(h[1].nature, Some(Nature::Dominica));
         assert_eq!(h[1].color, Some(Color::Albus));
     }
@@ -1562,7 +1562,7 @@ history:
         assert_eq!(h[0].precedence, Some(1)); // 2 − 1 interne
         assert_eq!(h[0].has_vigil_mass, None);
         assert_eq!(h[0].transfers, None);
-        assert_eq!((h[1].from, h[1].to), (2000, 2399));
+        assert_eq!((h[1].from, h[1].to), (2000, 9999));
         assert_eq!(
             h[1].temporality,
             Some(Temporality::Mobile {
@@ -1588,7 +1588,7 @@ history:
         assert_eq!(h[0].precedence, None);
         assert_eq!(h[0].nature, None);
         assert_eq!(h[0].color, None);
-        assert_eq!((h[0].from, h[0].to), (1969, 2399));
+        assert_eq!((h[0].from, h[0].to), (1969, 9999));
     }
 
     #[test]
@@ -1833,14 +1833,14 @@ history:
         let n = None;
         type RawEntries = Vec<(Option<u16>, Option<u16>)>;
         let cases: Vec<(RawEntries, Bounds)> = vec![
-            // Entrée unique : `from` absent = 1969, `to` absent = 2399.
-            (vec![(n, n)], Ok(vec![(1969, 2399)])),
-            (vec![(Some(1980), n)], Ok(vec![(1980, 2399)])),
+            // Entrée unique : `from` absent = 1969, `to` absent = 9999.
+            (vec![(n, n)], Ok(vec![(1969, 9999)])),
+            (vec![(Some(1980), n)], Ok(vec![(1980, 9999)])),
             (vec![(n, Some(2000))], Ok(vec![(1969, 2000)])),
             // Inférence : `to` = `from` suivant − 1 ; dernière ouverte.
             (
                 vec![(Some(1969), n), (Some(2008), n)],
-                Ok(vec![(1969, 2007), (2008, 2399)]),
+                Ok(vec![(1969, 2007), (2008, 9999)]),
             ),
             (
                 vec![(Some(1969), n), (Some(1990), n), (Some(2020), Some(2030))],
@@ -1849,11 +1849,11 @@ history:
             // `to` explicite respecté ; lacune autorisée ; borne contiguë.
             (
                 vec![(Some(1969), Some(1975)), (Some(1990), n)],
-                Ok(vec![(1969, 1975), (1990, 2399)]),
+                Ok(vec![(1969, 1975), (1990, 9999)]),
             ),
             (
                 vec![(Some(1969), Some(1989)), (Some(1990), n)],
-                Ok(vec![(1969, 1989), (1990, 2399)]),
+                Ok(vec![(1969, 1989), (1990, 9999)]),
             ),
             // Chevauchement : `to` explicite ≥ `from` suivant.
             (vec![(Some(1969), Some(1990)), (Some(1990), n)], Overlap),
@@ -1870,7 +1870,7 @@ history:
             ),
             // Domaine et `from ≤ to`.
             (vec![(Some(1968), n)], Range),
-            (vec![(n, Some(2400))], Range),
+            (vec![(n, Some(10000))], Range),
             (vec![(Some(2000), Some(1999))], Range),
         ];
         for (raw, expected) in cases {
@@ -1935,7 +1935,7 @@ history:
         let yaml = "version: 1\nclass: sanctus\nhistory:\n  - from: 1969\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n  - from: 2008\n    date:\n      month: 3\n      day: 19\n    precedence: 3\n    nature: sollemnitas\n    color: albus\n";
         let f = parse_source_feast("ioseph", yaml).unwrap();
         let b: Vec<(u16, u16)> = f.history.unwrap().iter().map(|e| (e.from, e.to)).collect();
-        assert_eq!(b, vec![(1969, 2007), (2008, 2399)]);
+        assert_eq!(b, vec![(1969, 2007), (2008, 9999)]);
 
         // Premier `from` absent d'un historique multi-entrées : rejeté
         // explicitement (`HistoryMissingFrom`), pas par un chevauchement implicite.

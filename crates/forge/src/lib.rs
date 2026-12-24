@@ -18,6 +18,7 @@ pub mod parsing;
 pub mod registry;
 pub mod resolution;
 pub mod variant_lock;
+pub mod years;
 
 // ── Exports publics ───────────────────────────────────────────────────────────
 
@@ -32,11 +33,15 @@ pub use identity::{FeastIdTable, IdentityUniverse, sync_feast_registry_lock};
 pub use parsing::parse_source_feast;
 pub use registry::FeastRegistry;
 pub use variant_lock::VariantRegistryLock;
+pub use years::YearRange;
 
 // ── Imports internes ──────────────────────────────────────────────────────────
 
 use liturgical_calendar_core::entry::TimelineEntry;
-use materialization::{PoolBuilder, build_feast_registry, generate_year, vespers_lookahead_pass};
+use materialization::{
+    FeastRegistryBuilder, PoolBuilder, generate_year, register_year, vespers_lookahead_pass,
+    vespers_probe,
+};
 use packing::write_kald;
 use resolution::resolve_year;
 use std::path::Path;
@@ -52,6 +57,10 @@ use std::path::Path;
 /// découverte de sources indépendante, aucun lock lu ou écrit : `feast_ids`
 /// provient de [`identity::FeastIdTable::ids_for`].
 ///
+/// - `years` : plage sérialisée dans le `.kald` et les `.lits` (ADR-018). Le
+///   registre effectif et les validations du corpus n'en dépendent pas ;
+///   l'année `years.guard_year()` est calculée pour les vêpres du dernier
+///   31 décembre, sans être sérialisée ;
 /// - `.lits` : couvre tout le registre effectif, segment par segment
 ///   (sur-ensemble des célébrations placées dans le `.kald`) ; une
 ///   célébration sans FeastID est une erreur ;
@@ -63,6 +72,10 @@ use std::path::Path;
 ///   (`ForgeError::UnsupportedRite` sinon, avant toute lecture ou écriture) ;
 /// - `compat_id` des `.lits` = checksum du `.kald` ; chaque couple est revalidé
 ///   par le Core après écriture.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "entrées indépendantes de la compilation, toutes explicites"
+)]
 pub fn compile_effective_with_i18n(
     rite_root: &Path,
     rite: &str,
@@ -71,6 +84,7 @@ pub fn compile_effective_with_i18n(
     output: &Path,
     variant_id: u16,
     lits_dir: &Path,
+    years: YearRange,
 ) -> Result<[u8; 32], ForgeError> {
     if !artifacts::is_valid_rite(rite) {
         return Err(ForgeError::InvalidRite {
@@ -87,7 +101,7 @@ pub fn compile_effective_with_i18n(
 
     let dicts = i18n::load_epoch_dicts(rite_root, &epochs)?;
     let (table, langs, diagnostics) =
-        i18n::resolve_label_table(&epochs, &dicts, &registry, feast_ids)?;
+        i18n::resolve_label_table(&epochs, &dicts, &registry, feast_ids, years)?;
     for d in &diagnostics {
         eprintln!("{}", d.message(target));
     }
@@ -97,7 +111,7 @@ pub fn compile_effective_with_i18n(
         langs,
         lits_dir,
     };
-    compile_core(registry, feast_ids, output, rite, variant_id, lits)
+    compile_core(registry, feast_ids, output, rite, variant_id, years, lits)
 }
 
 /// Projection `.lits` déjà résolue : tout ce dont l'empaquetage a besoin.
@@ -129,61 +143,58 @@ fn compile_core(
     output: &Path,
     rite: &str,
     variant_id: u16,
+    years: YearRange,
     plan: LitsPlan<'_>,
 ) -> Result<[u8; 32], ForgeError> {
-    // ── Étapes 3–5a — Canonicalization → Resolution (toutes les années) ──────
+    // ── Étapes 3–5 — une année à la fois ─────────────────────────────────────
     //
-    // Les `ResolvedCalendar` sont accumulés en mémoire : la Pass 1 (build_feast_registry)
-    // requiert la vue complète du corpus avant de pouvoir générer les TimelineEntry.
+    // Le Feast Registry et le pool sont alimentés dans l'ordre des années :
+    // seules les `TimelineEntry` sont conservées (366 × 8 octets par année).
 
-    let mut all_resolved: Vec<(
-        resolution::ResolvedCalendar,
-        canonicalization::SeasonBoundaries,
-    )> = Vec::with_capacity(431);
-    // Fin du Temps de Noël de chaque année, dérivée du Baptême résolu.
-    let mut christmas_ends: Vec<u16> = Vec::with_capacity(431);
-
-    for year in 1969u16..=2399 {
+    let resolve = |year: u16| -> Result<_, ForgeError> {
         let canon = canonicalize_year(year, &registry)?;
         let sb = canon.season_boundaries.clone();
         let resolved = resolve_year(canon, &registry, feast_ids)?;
-        christmas_ends.push(resolution::christmas_end_doy(&resolved)?);
-        all_resolved.push((resolved, sb));
-    }
+        Ok((resolved, sb))
+    };
 
-    // ── Étape 5b — Pass 1 : Feast Registry ───────────────────────────────────
-
-    let refs: Vec<(
-        &resolution::ResolvedCalendar,
-        &canonicalization::SeasonBoundaries,
-    )> = all_resolved.iter().map(|(r, s)| (r, s)).collect();
-
-    let feast_registry = build_feast_registry(&refs)?;
-
-    // ── Étape 5c — Pass 2 : Timeline + Pool + vespers lookahead ──────────────
-
+    let mut feast_registry = FeastRegistryBuilder::new();
     let mut pool = PoolBuilder::new();
-    let mut all_entries: Vec<[TimelineEntry; 366]> = Vec::with_capacity(431);
+    let mut all_entries: Vec<[TimelineEntry; 366]> =
+        Vec::with_capacity(usize::from(years.year_count()));
 
-    for ((resolved, sb), &christmas_end) in all_resolved.iter().zip(&christmas_ends) {
-        let entries = generate_year(resolved, &mut pool, sb, christmas_end, &feast_registry)?;
+    for year in years.years() {
+        let (resolved, sb) = resolve(year)?;
+        // Fin du Temps de Noël, dérivée du Baptême résolu.
+        let christmas_end = resolution::christmas_end_doy(&resolved)?;
+        register_year(&mut feast_registry, &resolved)?;
+        let entries = generate_year(&resolved, &mut pool, &sb, christmas_end, &feast_registry)?;
         all_entries.push(entries);
     }
 
+    // Année de garde : seul son 1er janvier est lu ; rien n'entre dans le
+    // Feast Registry ni dans le pool.
+    let guard_jan1 = vespers_probe(&resolve(years.guard_year())?.0);
+
     // Vespers lookahead — accès simultané i et i+1 via split_at_mut.
-    for (i, (resolved, _)) in all_resolved.iter().enumerate() {
+    for (i, year) in years.years().enumerate() {
         let (left, right) = all_entries.split_at_mut(i + 1);
-        let next_jan1 = right.first().map(|e| &e[0]);
-        vespers_lookahead_pass(
-            resolved.year,
-            &mut left[i],
-            feast_registry.as_slice(),
-            next_jan1,
-        )?;
+        let next_jan1 = right.first().map_or(guard_jan1, |next| {
+            materialization::VespersProbe::of_entry(&next[0], feast_registry.as_slice())
+        });
+        vespers_lookahead_pass(year, &mut left[i], feast_registry.as_slice(), next_jan1)?;
     }
 
     // ── Étape 6 — Binary Packing `.kald` ─────────────────────────────────────
-    let kald_checksum = write_kald(output, all_entries, &feast_registry, pool, variant_id, rite)?;
+    let kald_checksum = write_kald(
+        output,
+        years,
+        all_entries,
+        &feast_registry,
+        pool,
+        variant_id,
+        rite,
+    )?;
 
     // ── Étape 6 — Binary Packing `.lits` (une par langue) ────────────────────
     for lang in &plan.langs {

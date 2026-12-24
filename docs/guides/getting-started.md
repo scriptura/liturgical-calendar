@@ -78,7 +78,19 @@ Les nombres et le `compat_id` changent quand le corpus évolue.
 | `-c`, `--corpus` | `./corpus` | dossier du corpus |
 | `-o`, `--out` | `./artifacts` | dossier de sortie, créé au besoin |
 | `--emit` | `all` | fichiers à publier |
+| `--from-year` | `1969` | première année compilée, au moins 1969 |
+| `--to-year` | `2399` | dernière année compilée, au plus 9998 |
 | `--reserve-variants` | — | réserve les identifiants de cibles manquants, sans compiler (voir plus bas) |
+
+### Choisir la plage d'années
+
+```bash
+./target/release/kal-forge --from-year 1990 --to-year 2030
+```
+
+**Résultat attendu :** `romanus_generale_1990_2030.kald` et ses `.lits` (`romanus_generale_la_1990_2030.lits`, …). Les deux options sont indépendantes. Une plage de 1969 à 2399, saisie ou non, garde les noms sans années.
+
+`kal-read` cherche les noms de la plage par défaut : pour lire une autre plage, désignez les fichiers avec `--kald` et `--lits`.
 
 ### Compiler un propre de conférence
 
@@ -243,7 +255,7 @@ Les recettes suivantes supposent que `generale` et `dioecesana/sancti_stephani` 
 | `--artifacts` | `./artifacts` | dossier des fichiers |
 | `--lang` | `la` | langue des libellés |
 
-Les artefacts produits par le corpus actuel couvrent les années 1969 à 2399. Cette couverture n'est pas une constante de `kal-read` : il lit les bornes dans l'en-tête du `.kald` consulté.
+Les artefacts compilés sans `--from-year` ni `--to-year` couvrent les années 1969 à 2399. Cette couverture n'est pas une constante de `kal-read` : il lit les bornes dans l'en-tête du `.kald` consulté.
 
 ### Lire une journée
 

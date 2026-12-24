@@ -93,9 +93,17 @@ fn fixture() -> &'static Fixture {
         let registry = build_effective_registry(&rite, &target).expect("registre effectif");
         let ids = table.ids_for(&registry).expect("FeastID de generale");
 
-        let kald_checksum =
-            compile_effective_with_i18n(&rite, "romanus", &target, &ids, &kald, 0, &lits_dir)
-                .expect("compilation effective");
+        let kald_checksum = compile_effective_with_i18n(
+            &rite,
+            "romanus",
+            &target,
+            &ids,
+            &kald,
+            0,
+            &lits_dir,
+            liturgical_calendar_forge::YearRange::DEFAULT,
+        )
+        .expect("compilation effective");
 
         let kald_bytes = fs::read(&kald).expect("lecture .kald");
         let lits_bytes = fs::read(lits_dir.join("la.lits")).expect("lecture la.lits");

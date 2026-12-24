@@ -538,7 +538,7 @@ Tous les labels sont décodés zero-copy : `TextDecoder` opère directement sur 
 
 | Buffer          | Capacité | Dimensionnement                                 |
 | --------------- | -------- | ----------------------------------------------- |
-| `KALD_BUF`      | 2 MB     | 431 ans × 366 jours × 8 octets ≈ 1.26 MB + pool |
+| `KALD_BUF`      | 2 MB     | 431 ans (plage par défaut) × 366 jours × 8 octets ≈ 1.26 MB + pool ; au-delà d'environ 700 ans, le `.kald` est refusé |
 | `LITS_BUF`      | 512 KB   | Labels UTF-8 multi-langues                      |
 | `ENTRY_BUF`     | 8 octets | Une `TimelineEntry`                             |
 | `FEAST_BUF`     | 4 octets | Un `FeastEntry`                                 |

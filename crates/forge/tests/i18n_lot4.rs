@@ -89,6 +89,7 @@ impl Rite {
             &kald,
             0,
             &dir,
+            liturgical_calendar_forge::YearRange::DEFAULT,
         )
         .unwrap();
         let mut lits = BTreeMap::new();
@@ -429,6 +430,7 @@ fn missing_latin_label_fails_compilation() {
         &dir.join("t.kald"),
         0,
         &dir,
+        liturgical_calendar_forge::YearRange::DEFAULT,
     )
     .unwrap_err();
     assert!(format!("{err:?}").contains("I18nNoLatinLabel"), "{err:?}");

@@ -18,6 +18,7 @@ use liturgical_calendar_forge::{
     MONTH_STARTS, artifacts,
     composition::{CompositionError, SourceId},
     is_leap_year,
+    years::YearRange,
 };
 
 // ── Arguments CLI ─────────────────────────────────────────────────────────────
@@ -426,7 +427,7 @@ fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
             lang,
         } => {
             let stem = artifacts::artifact_stem(rite, target);
-            let kald = dir.join(artifacts::kald_file_name(&stem));
+            let kald = dir.join(artifacts::kald_file_name(&stem, YearRange::DEFAULT));
             // Une erreur d'accès n'est pas une absence : la lecture la rapportera.
             if matches!(kald.try_exists(), Ok(false)) {
                 return Err(Failure::Runtime(format!(
@@ -436,11 +437,12 @@ fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
                     dir.display()
                 )));
             }
-            let lits = lang.map(|l| dir.join(artifacts::lits_file_name(&stem, l)));
+            let lits =
+                lang.map(|l| dir.join(artifacts::lits_file_name(&stem, l, YearRange::DEFAULT)));
             if let Some(path) = &lits
                 && matches!(path.try_exists(), Ok(false))
             {
-                let available = artifacts::companion_lits(dir, &stem)
+                let available = artifacts::companion_lits(dir, &stem, YearRange::DEFAULT)
                     .map_err(|e| Failure::Runtime(format!("lecture {} : {e}", dir.display())))?;
                 let list = if available.is_empty() {
                     "aucune".to_owned()

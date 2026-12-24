@@ -16,7 +16,8 @@
 //!   `conferentiarum/`.
 //! - `history[].exclude` (ADR-016) : slugs hérités retirés de la composition
 //!   pendant la période ; appliqués par `effective`, lus ici.
-//! - Domaine temporel fermé : 1969–2399, granularité annuelle.
+//! - Domaine temporel fermé : 1969–9999 ([`crate::years`]), granularité
+//!   annuelle, indépendant de la plage compilée.
 //!
 //! # Séparation I/O / logique
 //!
@@ -32,10 +33,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-/// Première année du domaine de composition.
-pub const YEAR_MIN: u16 = 1969;
-/// Dernière année du domaine de composition.
-pub const YEAR_MAX: u16 = 2399;
+use crate::years::{MAX_CORPUS_YEAR, MIN_SUPPORTED_YEAR};
 
 /// Nom du fichier de composition, à la racine du propre.
 pub const COMPOSITION_FILE: &str = "composition.yaml";
@@ -95,7 +93,7 @@ pub enum CompositionError {
         source: SourceId,
         index: usize,
     },
-    /// Borne hors de 1969–2399, ou `to` < `from`.
+    /// Borne hors de 1969–9999, ou `to` < `from`.
     InvalidRange {
         source: SourceId,
         index: usize,
@@ -160,7 +158,7 @@ pub enum CompositionError {
         year: u16,
         path: Vec<SourceId>,
     },
-    /// Année hors de 1969–2399.
+    /// Année hors de 1969–9999.
     YearOutOfRange {
         year: u16,
     },
@@ -332,7 +330,7 @@ fn parse_exclude(
 }
 
 fn in_domain(y: i64) -> bool {
-    (i64::from(YEAR_MIN)..=i64::from(YEAR_MAX)).contains(&y)
+    (i64::from(MIN_SUPPORTED_YEAR)..=i64::from(MAX_CORPUS_YEAR)).contains(&y)
 }
 
 /// Parse et normalise un `composition.yaml` appartenant à `owner`.
@@ -380,7 +378,7 @@ fn parse_composition_full(
     for (index, e) in entries.iter().enumerate() {
         let from = match (e.from, single) {
             (Some(f), _) => f,
-            (None, true) => i64::from(YEAR_MIN),
+            (None, true) => i64::from(MIN_SUPPORTED_YEAR),
             (None, false) => {
                 return Err(CompositionError::MissingFrom {
                     source: owner.clone(),
@@ -430,7 +428,7 @@ fn parse_composition_full(
             }
             (Some(to), None) => to,
             (None, Some(&next)) => next - 1,
-            (None, None) => i64::from(YEAR_MAX),
+            (None, None) => i64::from(MAX_CORPUS_YEAR),
         };
 
         let include = match &e.include {
@@ -466,7 +464,7 @@ fn parse_composition_full(
             }
         };
 
-        // Les bornes sont dans [1969, 2399] (passe 1) : la conversion est sûre.
+        // Les bornes sont dans [1969, 9999] (passe 1) : la conversion est sûre.
         if let Some(value) = &e.exclude {
             exclusions.push(ExclusionSpan {
                 from: from as u16,
@@ -665,7 +663,7 @@ impl CompositionGraph {
     ///
     /// Fonction pure ; la même année est utilisée à chaque niveau.
     pub fn chain(&self, target: &SourceId, year: u16) -> Result<Vec<SourceId>, CompositionError> {
-        if !(YEAR_MIN..=YEAR_MAX).contains(&year) {
+        if !(MIN_SUPPORTED_YEAR..=MAX_CORPUS_YEAR).contains(&year) {
             return Err(CompositionError::YearOutOfRange { year });
         }
         if target.is_generale() {
@@ -716,11 +714,22 @@ impl CompositionGraph {
         Ok(chain)
     }
 
-    /// Valide `target` pour chaque année effective 1969–2399 : aucun cycle
+    /// Premières années des intervalles sur lesquels aucune période du graphe
+    /// ne commence ni ne finit : toute chaîne y est constante. Croissantes,
+    /// première valeur 1969.
+    pub(crate) fn breakpoints(&self) -> BTreeSet<u16> {
+        let periods = self.nodes.values().flat_map(|node| node.0.iter());
+        std::iter::once(MIN_SUPPORTED_YEAR)
+            .chain(periods.flat_map(|p| [p.from, p.to.saturating_add(1)]))
+            .filter(|&year| year <= MAX_CORPUS_YEAR)
+            .collect()
+    }
+
+    /// Valide `target` pour chaque année effective 1969–9999 : aucun cycle
     /// effectif, aucun `include` actif vers une source non applicable.
     /// Retourne la première erreur par année croissante.
     pub fn validate_all_years(&self, target: &SourceId) -> Result<(), CompositionError> {
-        for year in YEAR_MIN..=YEAR_MAX {
+        for year in self.breakpoints() {
             self.chain(target, year)?;
         }
         Ok(())
@@ -838,7 +847,7 @@ mod tests {
         assert_eq!(parse_excl("  - from: 1969\n").unwrap(), vec![]);
         assert_eq!(
             parse_excl("  - exclude: [a, b_2]\n").unwrap(),
-            vec![span(1969, 2399, &["a", "b_2"])]
+            vec![span(1969, 9999, &["a", "b_2"])]
         );
         assert_eq!(
             parse_excl("  - from: 1969\n  - from: 2025\n    exclude:\n      - a\n  - from: 2031\n")
@@ -918,7 +927,7 @@ mod tests {
     #[test]
     fn parse_single_entry_defaults() {
         let ps = parse("dioecesana/a", "version: 1\nhistory:\n  - {}\n").unwrap();
-        assert_eq!(ps, vec![per(1969, 2399, None)]);
+        assert_eq!(ps, vec![per(1969, 9999, None)]);
     }
 
     #[test]
@@ -928,7 +937,7 @@ mod tests {
             "version: 1\nhistory:\n  - from: 1970\n    include: conferentiarum/galliae\n",
         )
         .unwrap();
-        assert_eq!(ps, vec![per(1970, 2399, Some("conferentiarum/galliae"))]);
+        assert_eq!(ps, vec![per(1970, 9999, Some("conferentiarum/galliae"))]);
     }
 
     #[test]
@@ -947,7 +956,7 @@ history:
             vec![
                 per(1969, 1979, Some("alia/x")),
                 per(1980, 1999, None),
-                per(2000, 2399, Some("alia/y")),
+                per(2000, 9999, Some("alia/y")),
             ]
         );
     }
@@ -962,7 +971,7 @@ history:
     to: null
 ";
         let ps = parse("dioecesana/a", y).unwrap();
-        assert_eq!(ps, vec![per(1969, 1975, None), per(1990, 2399, None)]);
+        assert_eq!(ps, vec![per(1969, 1975, None), per(1990, 9999, None)]);
     }
 
     #[test]
@@ -974,7 +983,7 @@ history:
   - from: 1971
 ";
         let ps = parse("dioecesana/a", y).unwrap();
-        assert_eq!(ps, vec![per(1970, 1970, None), per(1971, 2399, None)]);
+        assert_eq!(ps, vec![per(1970, 1970, None), per(1971, 9999, None)]);
     }
 
     #[test]
@@ -1038,8 +1047,8 @@ history:
         let o = "dioecesana/a";
         for y in [
             "version: 1\nhistory:\n  - from: 1968\n",
-            "version: 1\nhistory:\n  - from: 2400\n",
-            "version: 1\nhistory:\n  - from: 1970\n    to: 2400\n",
+            "version: 1\nhistory:\n  - from: 10000\n",
+            "version: 1\nhistory:\n  - from: 1970\n    to: 10000\n",
             "version: 1\nhistory:\n  - from: 1970\n    to: 1968\n",
             "version: 1\nhistory:\n  - from: 1980\n    to: 1979\n",
             "version: 1\nhistory:\n  - from: -5\n",
@@ -1367,10 +1376,10 @@ history:
             Err(CompositionError::YearOutOfRange { year: 1968 })
         );
         assert_eq!(
-            g.chain(&id("dioecesana/s"), 2400),
-            Err(CompositionError::YearOutOfRange { year: 2400 })
+            g.chain(&id("dioecesana/s"), 10000),
+            Err(CompositionError::YearOutOfRange { year: 10000 })
         );
-        assert!(g.chain(&id("dioecesana/s"), 2399).is_ok());
+        assert!(g.chain(&id("dioecesana/s"), 9999).is_ok());
         assert!(g.chain(&id("dioecesana/s"), 1969).is_ok());
         assert!(matches!(
             g.chain(&id("alia/nope"), 2000),

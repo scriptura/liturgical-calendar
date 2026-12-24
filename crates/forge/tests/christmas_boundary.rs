@@ -75,8 +75,17 @@ fn compiled(target: &'static str) -> &'static Compiled {
                 let dir = work.join(t.replace('/', "_"));
                 fs::create_dir_all(&dir).unwrap();
                 let kald = dir.join("calendar.kald");
-                compile_effective_with_i18n(&rite, "romanus", &source, &ids, &kald, 0, &dir)
-                    .unwrap();
+                compile_effective_with_i18n(
+                    &rite,
+                    "romanus",
+                    &source,
+                    &ids,
+                    &kald,
+                    0,
+                    &dir,
+                    liturgical_calendar_forge::YearRange::DEFAULT,
+                )
+                .unwrap();
                 (
                     t,
                     Compiled {

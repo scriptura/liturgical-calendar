@@ -200,35 +200,44 @@ fn ensure_leap_slot_empty(resolved: &ResolvedCalendar) -> Result<(), ForgeError>
 /// Pass 1 — collecte tous les `feast_id` du corpus et construit le Feast Registry.
 ///
 /// `season_boundaries` n'est pas utilisé : `encode_feast_flags` ignore la période.
+pub(crate) fn register_year(
+    builder: &mut FeastRegistryBuilder,
+    resolved: &ResolvedCalendar,
+) -> Result<(), ForgeError> {
+    ensure_leap_slot_empty(resolved)?;
+
+    for day in resolved.days.values() {
+        let primary_flags = encode_feast_flags(
+            day.primary.precedence,
+            day.primary.color,
+            day.primary.nature,
+            day.primary.has_vigil_mass,
+        );
+        builder.get_or_insert(day.primary.feast_id, primary_flags)?;
+
+        for secondary in &day.secondary_feasts {
+            let sec_flags = encode_feast_flags(
+                secondary.precedence,
+                secondary.color,
+                secondary.nature,
+                secondary.has_vigil_mass,
+            );
+            builder.get_or_insert(secondary.feast_id, sec_flags)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// [`register_year`] sur une suite d'années.
+#[cfg(test)]
 pub(crate) fn build_feast_registry<'a>(
     all_inputs: &[(&'a ResolvedCalendar, &'a SeasonBoundaries)],
 ) -> Result<FeastRegistryBuilder, ForgeError> {
     let mut builder = FeastRegistryBuilder::new();
-
     for &(resolved, _season_boundaries) in all_inputs {
-        ensure_leap_slot_empty(resolved)?;
-
-        for day in resolved.days.values() {
-            let primary_flags = encode_feast_flags(
-                day.primary.precedence,
-                day.primary.color,
-                day.primary.nature,
-                day.primary.has_vigil_mass,
-            );
-            builder.get_or_insert(day.primary.feast_id, primary_flags)?;
-
-            for secondary in &day.secondary_feasts {
-                let sec_flags = encode_feast_flags(
-                    secondary.precedence,
-                    secondary.color,
-                    secondary.nature,
-                    secondary.has_vigil_mass,
-                );
-                builder.get_or_insert(secondary.feast_id, sec_flags)?;
-            }
-        }
+        register_year(&mut builder, resolved)?;
     }
-
     Ok(builder)
 }
 
@@ -361,6 +370,44 @@ pub(crate) fn generate_year(
 
 // ─── vespers_lookahead_pass ────────────────────────────────────────────────────
 
+/// Ce que les vêpres de la veille lisent d'un jour : préséance de la
+/// principale (`0xFF` sans célébration) et messe de la veille.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct VespersProbe {
+    precedence: u8,
+    vigil: bool,
+}
+
+impl VespersProbe {
+    const EMPTY: Self = Self {
+        precedence: 0xFF,
+        vigil: false,
+    };
+
+    pub(crate) fn of_entry(e: &TimelineEntry, registry: &[FeastEntry]) -> Self {
+        if e.primary_index == 0 {
+            return Self::EMPTY;
+        }
+        registry
+            .get(e.primary_index as usize - 1)
+            .map_or(Self::EMPTY, |fe| Self {
+                precedence: (fe.flags & 0x0F) as u8,
+                vigil: fe.flags & (1 << 14) != 0,
+            })
+    }
+}
+
+/// 1er janvier d'une année résolue, sans passer par le Feast Registry.
+pub(crate) fn vespers_probe(resolved: &ResolvedCalendar) -> VespersProbe {
+    resolved
+        .days
+        .get(&0)
+        .map_or(VespersProbe::EMPTY, |day| VespersProbe {
+            precedence: day.primary.precedence,
+            vigil: day.primary.has_vigil_mass,
+        })
+}
+
 /// Passe vespérale — positionne `occurrence_flags[1:0]` de chaque `TimelineEntry`.
 ///
 /// Opère APRÈS `generate_year`. Les bits [7:2] (`LiturgicalPeriod` + réservés)
@@ -381,31 +428,8 @@ pub(crate) fn vespers_lookahead_pass(
     year: u16,
     entries: &mut [TimelineEntry; 366],
     feast_registry: &[FeastEntry],
-    next_year_jan1: Option<&TimelineEntry>,
+    next_year_jan1: VespersProbe,
 ) -> Result<(), ForgeError> {
-    /// Extrait la préséance depuis le Feast Registry.
-    /// Retourne `0xFF` pour les slots padding (`primary_index == 0`) :
-    /// valeur hors domaine [0,12] garantissant qu'un slot vide ne bloque
-    /// jamais les Premières Vêpres du lendemain et n'est pas confondu
-    /// avec TriduumSacrum (prec 0).
-    #[inline]
-    fn prec_of(e: &TimelineEntry, r: &[FeastEntry]) -> u8 {
-        if e.primary_index == 0 {
-            return 0xFF;
-        }
-        r.get(e.primary_index as usize - 1)
-            .map_or(0xFF, |fe| (fe.flags & 0x0F) as u8)
-    }
-
-    #[inline]
-    fn vigil_of(e: &TimelineEntry, r: &[FeastEntry]) -> bool {
-        if e.primary_index == 0 {
-            return false;
-        }
-        r.get(e.primary_index as usize - 1)
-            .is_some_and(|fe| fe.flags & (1 << 14) != 0)
-    }
-
     let is_leap = is_leap_year(year);
 
     for doy in 0u16..=365u16 {
@@ -415,35 +439,28 @@ pub(crate) fn vespers_lookahead_pass(
 
         // `None` : `doy` est le 31 décembre.
         let tomorrow = match shift_civil_days(year, doy, 1)? {
-            Some(next) => &entries[next as usize],
-            None => match next_year_jan1 {
-                Some(jan1) => jan1,
-                None => continue,
-            },
+            Some(next) => VespersProbe::of_entry(&entries[next as usize], feast_registry),
+            None => next_year_jan1,
         };
-        let tomorrow_prec = prec_of(tomorrow, feast_registry);
-        let tomorrow_has_vigil = vigil_of(tomorrow, feast_registry);
 
-        // Demain doit être une fête à préséance élevée pour mériter des Premières Vêpres.
-        // 0xFF (padding) → has_first_vespers = false, correctement ignoré.
-        let has_first_vespers = tomorrow_prec <= 3 || tomorrow_prec == 5;
+        let has_first_vespers = tomorrow.precedence <= 3 || tomorrow.precedence == 5;
         if !has_first_vespers {
             continue;
         }
 
-        let today_prec = prec_of(&entries[doy as usize], feast_registry);
+        let today_prec = VespersProbe::of_entry(&entries[doy as usize], feast_registry).precedence;
         // Condition de blocage : aujourd'hui a une fête plus importante que demain
-        // (today_prec < tomorrow_prec, i.e. numéro plus faible = rang plus élevé),
+        // (today_prec < tomorrow.precedence, i.e. numéro plus faible = rang plus élevé),
         // SAUF TriduumSacrum (today_prec == 0) qui cède toujours ses Vêpres.
         // 0xFF (padding) ne bloque jamais : 0xFF < tomorrow_prec est false (0xFF > 12).
-        if today_prec != 0 && today_prec < tomorrow_prec {
+        if today_prec != 0 && today_prec < tomorrow.precedence {
             continue;
         }
 
         // Préserve les bits [7:2], positionne les bits [1:0].
         let mut occ = entries[doy as usize].occurrence_flags;
         occ |= 1 << 0;
-        if tomorrow_has_vigil {
+        if tomorrow.vigil {
             occ |= 1 << 1;
         }
         entries[doy as usize].occurrence_flags = occ;

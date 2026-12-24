@@ -314,7 +314,7 @@ fn reference_year_by_year_with_composition_changes() {
             (1975, 1990),
             (1991, 1999),
             (2000, 2010),
-            (2011, 2399)
+            (2011, 9999)
         ]
     );
     assert!(matches!(

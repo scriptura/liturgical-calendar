@@ -7,7 +7,7 @@
 ![Memory: no__std](https://img.shields.io/badge/Memory-no__std-orange?style=for-the-badge)
 ![Allocation: zero--alloc](https://img.shields.io/badge/Allocation-zero--alloc-red?style=for-the-badge)
 
-Moteur de référence pour le calendrier liturgique catholique (rite romain, Novus Ordo, 1969–2399). Un compilateur résout les règles liturgiques à la compilation, un runtime minimal lit le résultat en temps constant. Ce projet repose sur un changement de paradigme :
+Moteur de référence pour le calendrier liturgique catholique (rite romain, Novus Ordo, 1969–2399 par défaut). Un compilateur résout les règles liturgiques à la compilation, un runtime minimal lit le résultat en temps constant. Ce projet repose sur un changement de paradigme :
 
 > La donnée liturgique n'est pas modélisée comme un algorithme perpétuel, mais comme une vue matérialisée d'un état du droit à un instant T.
 
@@ -74,7 +74,7 @@ Chaque cible produit un `.kald` (structure) et un `.lits` par langue (libellés)
 .kald  v7  En-tête 96 octets (magic, version, variant_id, epoch, range, rite,
            layout_discriminant, checksum SHA-256…)
            Feast Registry   FeastEntry × registry_count   (4 octets chacune — invariants d'une fête)
-           Timeline         TimelineEntry × 157 746       (8 octets chacune — une journée)
+           Timeline         TimelineEntry × (années × 366) (8 octets chacune — une journée)
            Secondary Pool   registry_index (u16) des célébrations secondaires
 
 .lits  v2  En-tête 88 octets (magic, version, locale, compat_id, content_sha256)
@@ -82,7 +82,7 @@ Chaque cible produit un `.kald` (structure) et un `.lits` par langue (libellés)
            String Pool      UTF-8 (libellés et annotations)
 ```
 
-La Timeline couvre 431 années × 366 emplacements ; `doy` est l'indice 0-based dans ces 366 emplacements (en année non bissextile, `doy = 59` est un emplacement de remplissage). Les formats sont détaillés dans le [README du Core](../crates/core/README.md) et définis par les ADR [006](architecture/adr/ADR-006-binary-layout-and-vesperal-projection.md) et [011](<architecture/adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>).
+La Timeline couvre `range` années × 366 emplacements (431 années par défaut) ; `doy` est l'indice 0-based dans ces 366 emplacements (en année non bissextile, `doy = 59` est un emplacement de remplissage). Les formats sont détaillés dans le [README du Core](../crates/core/README.md) et définis par les ADR [006](architecture/adr/ADR-006-binary-layout-and-vesperal-projection.md) et [011](<architecture/adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>).
 
 ## Démarrage
 
@@ -167,4 +167,4 @@ Pour la syntaxe exacte de la ligne de commande, `kal-forge --help` et `kal-read 
 
 ## Couverture temporelle
 
-1969 (réforme du calendrier romain) → 2399 : 431 années, 157 746 emplacements, layout fixe.
+Par défaut : 1969 (réforme du calendrier romain) → 2399, soit 431 années et 157 746 emplacements. La plage est configurable à la compilation, de 1969 à 9998 (`kal-forge --from-year`, `--to-year`) ; le layout par année est fixe.

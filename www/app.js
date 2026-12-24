@@ -115,6 +115,9 @@ const engine = {
 	litsId: DEFAULT_LITS_ID,
 	locale: "la",
 	datasetReady: false,
+	// Couverture du .kald actif, lue dans son en-tête.
+	yearFrom: 0,
+	yearTo: 0,
 };
 
 // Un seul verrou protège les deux sélecteurs : aucune transition concurrente.
@@ -273,6 +276,11 @@ function commitKaldBuffer(kaldBuf) {
 	const rc = exports.kal_wasm_commit_kald();
 	if (rc !== KAL_ENGINE_OK)
 		throw new Error(`kald commit failed (${describeKalError(rc)})`);
+
+	// En-tête .kald validé : `epoch` (octet 8) et `range` (octet 10), u16 LE.
+	const header = new DataView(kaldBuf, 0, 12);
+	engine.yearFrom = header.getUint16(8, true);
+	engine.yearTo = engine.yearFrom + header.getUint16(10, true) - 1;
 }
 
 function commitLitsBuffer(litsBuf) {
@@ -544,7 +552,9 @@ function detectRoute() {
 	const mYear = raw.match(/^(\d{4})$/);
 	if (mYear) {
 		const year = parseInt(mYear[1], 10);
-		if (year < 1970 || year > 2399) return { type: "not-found" };
+		if (year < engine.yearFrom || year > engine.yearTo) {
+			return { type: "not-found" };
+		}
 		return { type: "year", year };
 	}
 

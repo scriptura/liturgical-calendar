@@ -47,7 +47,14 @@ fn compile(target: &str, run: &str) -> Compiled {
     let ids = table.ids_for(&registry).unwrap();
     let kald_path = work.join("target.kald");
     compile_effective_with_i18n(
-        &rite_root, "romanus", &source, &ids, &kald_path, 0, &lits_dir,
+        &rite_root,
+        "romanus",
+        &source,
+        &ids,
+        &kald_path,
+        0,
+        &lits_dir,
+        liturgical_calendar_forge::YearRange::DEFAULT,
     )
     .unwrap();
 

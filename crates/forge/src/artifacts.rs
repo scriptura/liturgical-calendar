@@ -14,6 +14,7 @@ use liturgical_calendar_core::{
 };
 
 use crate::composition::SourceId;
+use crate::years::YearRange;
 
 /// Checksum complet du `.kald`, porté par ses `.lits`.
 pub type CompatId = [u8; 32];
@@ -23,12 +24,21 @@ pub fn artifact_stem(rite: &str, target: &SourceId) -> String {
     format!("{rite}_{}", target.as_str().replace('/', "_"))
 }
 
-pub fn kald_file_name(stem: &str) -> String {
-    format!("{stem}.kald")
+/// Suffixe `_<début>_<fin>` ; vide pour la plage par défaut.
+fn year_suffix(years: YearRange) -> String {
+    if years == YearRange::DEFAULT {
+        String::new()
+    } else {
+        format!("_{}_{}", years.from_year(), years.to_year())
+    }
 }
 
-pub fn lits_file_name(stem: &str, locale: &str) -> String {
-    format!("{stem}_{locale}.lits")
+pub fn kald_file_name(stem: &str, years: YearRange) -> String {
+    format!("{stem}{}.kald", year_suffix(years))
+}
+
+pub fn lits_file_name(stem: &str, locale: &str, years: YearRange) -> String {
+    format!("{stem}_{locale}{}.lits", year_suffix(years))
 }
 
 /// Un nom de rite est un segment de chemin (mêmes règles qu'un slug) et tient
@@ -117,11 +127,16 @@ pub fn lits_header_locale(bytes: &[u8]) -> Option<&str> {
     std::str::from_utf8(&field[..end]).ok()
 }
 
-/// `.lits` présents dans `dir` et appartenant au radical `stem`, par locale.
+/// `.lits` présents dans `dir` pour le radical `stem` et la plage `years`, par
+/// locale.
 ///
 /// Un préfixe ne suffit pas (`…_sancti_` préfixe `…_sancti_stephani_la.lits`) :
-/// le nom doit valoir exactement `<stem>_<locale de l'en-tête>.lits`.
-pub fn companion_lits(dir: &Path, stem: &str) -> io::Result<BTreeMap<String, PathBuf>> {
+/// le nom doit valoir exactement [`lits_file_name`] pour la locale de l'en-tête.
+pub fn companion_lits(
+    dir: &Path,
+    stem: &str,
+    years: YearRange,
+) -> io::Result<BTreeMap<String, PathBuf>> {
     let mut found = BTreeMap::new();
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -140,7 +155,7 @@ pub fn companion_lits(dir: &Path, stem: &str) -> io::Result<BTreeMap<String, Pat
         }
         let bytes = std::fs::read(entry.path())?;
         if let Some(locale) = lits_header_locale(&bytes)
-            && name == lits_file_name(stem, locale)
+            && name == lits_file_name(stem, locale, years)
         {
             found.insert(locale.to_owned(), entry.path());
         }

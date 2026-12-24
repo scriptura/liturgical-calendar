@@ -516,10 +516,10 @@ fn chain_rejects_years_outside_domain() {
         Err(CompositionError::YearOutOfRange { .. })
     ));
     assert!(matches!(
-        g.chain(&id("dioecesana/d"), 2400),
+        g.chain(&id("dioecesana/d"), 10000),
         Err(CompositionError::YearOutOfRange { .. })
     ));
-    assert!(g.chain(&id("dioecesana/d"), 2399).is_ok());
+    assert!(g.chain(&id("dioecesana/d"), 9999).is_ok());
 }
 
 #[test]

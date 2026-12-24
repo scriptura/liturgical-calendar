@@ -52,7 +52,16 @@ fn compile(
     let registry = build_effective_registry(&root, &target)?;
     let ids = sync_feast_registry_lock(&root, &base.join("feast.lock"))?.ids_for(&registry)?;
     let kald = out.join("t.kald");
-    compile_effective_with_i18n(&root, rite, &target, &ids, &kald, variant_id, &out)?;
+    compile_effective_with_i18n(
+        &root,
+        rite,
+        &target,
+        &ids,
+        &kald,
+        variant_id,
+        &out,
+        liturgical_calendar_forge::YearRange::DEFAULT,
+    )?;
     Ok((
         fs::read(kald).unwrap(),
         fs::read(out.join("la.lits")).unwrap(),
@@ -127,6 +136,7 @@ fn an_unsupported_rite_is_refused_before_any_read_or_write() {
         &out.join("t.kald"),
         0,
         &out,
+        liturgical_calendar_forge::YearRange::DEFAULT,
     )
     .unwrap_err();
     assert!(matches!(err, ForgeError::UnsupportedRite { .. }), "{err:?}");

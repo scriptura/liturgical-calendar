@@ -80,6 +80,7 @@ fn compile(base: &Path) -> (Result<(), String>, BTreeMap<String, Vec<u8>>) {
         &out.join("t.kald"),
         0,
         &out,
+        liturgical_calendar_forge::YearRange::DEFAULT,
     )
     .map(|_| ())
     .map_err(|e| e.to_string());

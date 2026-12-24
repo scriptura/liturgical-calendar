@@ -192,6 +192,7 @@ impl Sandbox {
             &out.join("t.kald"),
             0,
             &out,
+            liturgical_calendar_forge::YearRange::DEFAULT,
         )?;
         let mut lits = BTreeMap::new();
         for entry in fs::read_dir(&out).unwrap() {
@@ -429,6 +430,7 @@ fn composition_apis_reject_draft_sources() {
         &out,
         0,
         &sb.base,
+        liturgical_calendar_forge::YearRange::DEFAULT,
     )
     .unwrap_err();
     assert!(

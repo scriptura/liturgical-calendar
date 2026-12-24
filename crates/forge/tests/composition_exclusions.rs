@@ -96,8 +96,16 @@ impl Rite {
         fs::create_dir_all(&dir).unwrap();
         let ids = table.ids_for(&self.build(target)?)?;
         let kald = dir.join("t.kald");
-        let result =
-            compile_effective_with_i18n(&self.root, "romanus", &id(target), &ids, &kald, 0, &dir);
+        let result = compile_effective_with_i18n(
+            &self.root,
+            "romanus",
+            &id(target),
+            &ids,
+            &kald,
+            0,
+            &dir,
+            liturgical_calendar_forge::YearRange::DEFAULT,
+        );
         result?;
         let mut lits = BTreeMap::new();
         for e in fs::read_dir(&dir).unwrap() {
@@ -394,9 +402,9 @@ fn exclusion_is_bounded_and_inclusive() {
     let reg = r.build(C).unwrap();
     assert_eq!(
         years(&reg, COLLECTIVE),
-        vec![(1969, 2024), (2031, 2099), (2101, 2399)]
+        vec![(1969, 2024), (2031, 2099), (2101, 9999)]
     );
-    assert_eq!(years(&reg, "alpha"), vec![(1969, 2399)]);
+    assert_eq!(years(&reg, "alpha"), vec![(1969, 9999)]);
 
     let table = r.table();
     let fid = table.get(COLLECTIVE).unwrap();
@@ -454,7 +462,7 @@ fn assert_orphan(r: &Rite, target: &str, source: &str, slug: &str, from: u16, to
 fn orphan_exclusions_are_rejected_without_output() {
     // Slug inconnu du corpus.
     let r = base("orphan_unknown", "  - exclude: [ignotus]\n");
-    assert_orphan(&r, C, C, "ignotus", 1969, 2399);
+    assert_orphan(&r, C, C, "ignotus", 1969, 9999);
     let out = r.root.join("orphan.kald");
     let err = compile_effective_with_i18n(
         &r.root,
@@ -464,6 +472,7 @@ fn orphan_exclusions_are_rejected_without_output() {
         &out,
         0,
         &r.root,
+        liturgical_calendar_forge::YearRange::DEFAULT,
     )
     .unwrap_err();
     assert!(matches!(err, ForgeError::OrphanExclusion { .. }), "{err:?}");
@@ -474,13 +483,13 @@ fn orphan_exclusions_are_rejected_without_output() {
     let r = base("orphan_outside_chain", "  - exclude: [localis]\n");
     r.composition(E, "  - from: 1969\n")
         .feast(E, "localis", 4, 4);
-    assert_orphan(&r, C, C, "localis", 1969, 2399);
+    assert_orphan(&r, C, C, "localis", 1969, 9999);
 
     // Déclaré seulement par la source elle-même ou par une plus spécifique.
     let r = base("orphan_more_specific", "  - exclude: [localis]\n");
     r.composition(D, "  - include: conferentiarum/c\n")
         .feast(D, "localis", 4, 4);
-    assert_orphan(&r, D, C, "localis", 1969, 2399);
+    assert_orphan(&r, D, C, "localis", 1969, 9999);
 
     // Déclaré en amont sans contribution pendant une partie de la période.
     let r = base("orphan_inactive_year", "  - exclude: [serus]\n");
@@ -497,7 +506,7 @@ fn orphan_exclusions_are_rejected_without_output() {
         D,
         "  - include: conferentiarum/c\n    exclude: [cornelii_et_cypriani]\n",
     );
-    assert_orphan(&r, D, D, COLLECTIVE, 1969, 2399);
+    assert_orphan(&r, D, D, COLLECTIVE, 1969, 9999);
 }
 
 // ── E — contradiction locale ─────────────────────────────────────────────────
@@ -534,7 +543,7 @@ fn disjoint_exclusion_and_declaration_are_accepted() {
     let reg = r.build(C).unwrap();
     assert_eq!(
         years(&reg, COLLECTIVE),
-        vec![(1969, 1999), (2011, 2020), (2021, 2399)]
+        vec![(1969, 1999), (2011, 2020), (2021, 9999)]
     );
 }
 
@@ -562,7 +571,7 @@ fn only_an_active_declaration_reintroduces_a_slug() {
     let entry = &reg.get(COLLECTIVE).unwrap().history[0];
     assert_eq!(entry.color, Some(Color::Rubeus));
     assert_eq!(entry.specificity, 2);
-    assert_eq!(years(&reg, COLLECTIVE), vec![(1969, 2399)]);
+    assert_eq!(years(&reg, COLLECTIVE), vec![(1969, 9999)]);
 
     let table = r.table();
     let out = r.compile(D, &table).unwrap();

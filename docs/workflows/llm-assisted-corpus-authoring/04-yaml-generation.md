@@ -137,7 +137,7 @@ N'écris jamais `id`, `scope`, `date` ou `mobile` à la racine. N'écris jamais 
 - Cette règle s'applique aussi bien à une nouvelle célébration locale qu'à une surcharge locale dont aucune borne de début différente n'est fournie. Pour une surcharge, elle signifie que la différence locale est applicable à partir de 1969 ; les données non redéclarées continuent d'être héritées de la source moins spécifique.
 - Si une année d'effet fiable différente est fournie, écris `from: <année>` explicitement. Ne fabrique pas plusieurs périodes historiques lorsque leur chronologie n'est pas connue.
 
-Les mêmes règles de bornes s'appliquent aux historiques de `composition.yaml` et aux dictionnaires i18n : `from` absent avec une seule entrée signifie 1969 ; avec plusieurs entrées, `from` doit être explicite sur chaque entrée. `to` absent signifie la borne calculée par le contrat, jusqu'à `2399` pour la dernière période.
+Les mêmes règles de bornes s'appliquent aux historiques de `composition.yaml` et aux dictionnaires i18n : `from` absent avec une seule entrée signifie 1969 ; avec plusieurs entrées, `from` doit être explicite sur chaque entrée. `to` absent signifie la borne calculée par le contrat, la dernière période restant ouverte (elle suit la fin de la plage compilée).
 
 La phase 2 peut conserver `history.from: INCONNU` pour signaler que la source ne donne pas de date d'effet. À la phase 4, applique le défaut contractuel ci-dessus pour un historique à une seule entrée ; si plusieurs périodes sont nécessaires mais que leurs bornes ne sont pas établies, classe l'entrée « à compléter » au lieu d'inventer une chronologie.
 

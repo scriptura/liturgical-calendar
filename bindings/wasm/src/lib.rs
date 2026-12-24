@@ -19,7 +19,8 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 
 // ── Capacités ─────────────────────────────────────────────────────────────────
 // .kald v7 : 96 octets header + Registry + Timeline + Pool.
-// 431 ans × 366 slots × 8 octets ≈ 1.26 MB Timeline.
+// Plage par défaut : 431 ans × 366 slots × 8 octets ≈ 1.26 MB Timeline.
+// KALD_CAP borne la plage chargeable à environ 700 ans.
 // Registry : ~4000 fêtes × 4 octets ≈ 16 KB.
 
 const KALD_CAP: usize = 2 * 1024 * 1024;

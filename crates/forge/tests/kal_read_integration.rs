@@ -97,8 +97,17 @@ fn artifacts() -> &'static Path {
         let table = sync_feast_registry_lock(&rite, &base.join("feast_registry.lock")).unwrap();
         let registry = build_effective_registry(&rite, &target).unwrap();
         let ids = table.ids_for(&registry).unwrap();
-        compile_effective_with_i18n(&rite, "romanus", &target, &ids, &out.join(KALD), 0, &lits)
-            .unwrap();
+        compile_effective_with_i18n(
+            &rite,
+            "romanus",
+            &target,
+            &ids,
+            &out.join(KALD),
+            0,
+            &lits,
+            liturgical_calendar_forge::YearRange::DEFAULT,
+        )
+        .unwrap();
         fs::rename(lits.join("la.lits"), out.join(LA)).unwrap();
         fs::rename(lits.join("fr_FR.lits"), out.join(FR)).unwrap();
         out

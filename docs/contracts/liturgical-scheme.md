@@ -19,10 +19,12 @@ Vocabulaire :
 | Cible | La source dont on compile le calendrier. |
 | Chaîne | Liste ordonnée des sources qui contribuent à une cible pour une année, de la plus générale à la plus spécifique. |
 | Époque | Intervalle maximal d'années consécutives pour lesquelles la chaîne d'une cible est identique. |
-| Registre effectif | Résultat de la fusion des chaînes d'une cible sur 1969–2399. |
+| Registre effectif | Résultat de la fusion des chaînes d'une cible sur tout le domaine temporel, indépendant de la plage compilée. |
 | Slug | Identifiant d'une célébration : nom du fichier sans extension. |
 
-Domaine temporel : années **1969 à 2399**, bornes incluses, granularité annuelle.
+Domaine temporel du corpus : années **1969 à 9999**, bornes incluses, granularité annuelle.
+
+La **plage compilée** est choisie à la compilation (`kal-forge --from-year`, `--to-year`), de 1969 à 2399 par défaut et au plus jusqu'à 9998 ([ADR-018](../architecture/adr/ADR-018-compiled-year-range.md)). Elle ne change ni la validation du corpus, ni le registre effectif, ni les identités : seule l'intersection des périodes déclarées avec cette plage figure dans les artefacts.
 
 ## 1. Organisation du corpus
 
@@ -168,7 +170,7 @@ Exemple pour `dioecesana/sancti_stephani` :
 | Années | Chaîne |
 | --- | --- |
 | 1969 | `generale` |
-| 1970–2399 | `generale` → `conferentiarum/galliae` → `dioecesana/sancti_stephani` |
+| 1970 et après | `generale` → `conferentiarum/galliae` → `dioecesana/sancti_stephani` |
 
 ## 3. Historiques : bornes `from` / `to`
 
@@ -179,15 +181,17 @@ Le même modèle s'applique aux trois historiques : composition, célébration, 
 | `from` absent, une seule entrée | 1969 |
 | `from` absent, plusieurs entrées | erreur |
 | `to` absent, une entrée suit | `from` suivant − 1 |
-| `to` absent, dernière entrée | 2399 |
+| `to` absent, dernière entrée (ou `~`) | ouverte : jusqu'à la fin de la plage compilée |
 | `to` explicite | respecté |
 
 Validation :
 
-- `1969 ≤ from ≤ to ≤ 2399` ;
+- `1969 ≤ from ≤ to ≤ 9999` ;
 - les `from` sont strictement croissants dans l'ordre du document ;
 - un `to` explicite supérieur ou égal au `from` suivant est un chevauchement, donc une erreur ;
 - les lacunes entre périodes sont autorisées.
+
+`from` est la date déclarée : une plage compilée qui commence plus tard ne le remplace pas. Une période entièrement hors de la plage compilée est valide ; elle ne produit rien.
 
 ## 4. Célébrations
 
@@ -427,7 +431,7 @@ La fusion porte sur chaque slug, année par année, le long de la chaîne.
 - **Introduction :** une source sans `history` ne peut qu'accompagner une source moins spécifique qui introduit le slug. Le contrôle porte sur chaque époque de la cible : dans la chaîne de l'époque, une source qui déclare un `history` pour ce slug doit précéder la source sans `history`, quelle que soit l'activité de ses entrées.
 - **Spécificité :** position dans la chaîne de la source active la plus spécifique, même si son entrée ne surcharge aucun champ.
 - **Segmentation :** la période d'une célébration est découpée à chaque borne d'époque, à chaque borne d'entrée des sources de la chaîne et à chaque borne d'une exclusion qui la vise. Deux intervalles adjacents ne forment un même segment que si les mêmes entrées sont actives et si la spécificité est identique ; l'égalité des valeurs fusionnées ne suffit pas.
-- **Absence d'occurrence :** une célébration sans entrée active non exclue sur 1969–2399 pour la cible n'appartient pas à son registre effectif. Ce n'est pas une erreur.
+- **Absence d'occurrence :** une célébration sans entrée active non exclue, sur tout le domaine, pour la cible n'appartient pas à son registre effectif. Ce n'est pas une erreur.
 
 Surcharge partielle réelle : le propre de France redéfinit la temporalité (`pascha` + 63 au lieu de + 60) d'une célébration générale.
 

@@ -11,6 +11,7 @@ use liturgical_calendar_forge::{
     identity::list_rite_sources,
     sync_feast_registry_lock,
     variant_lock::VariantRegistryLock,
+    years::{DEFAULT_END_YEAR, DEFAULT_START_YEAR, YearRange},
 };
 
 // ── Arguments CLI ─────────────────────────────────────────────────────────────
@@ -22,6 +23,11 @@ Exemples :
   kal-forge -t generale -t dioecesana/sancti_stephani
   kal-forge --emit lits                       libellés seuls, à côté d'un .kald compatible
   kal-forge --reserve-variants                réserve les variant_id manquants
+  kal-forge --from-year 1990 --to-year 2030   plage personnalisée
+
+Plage compilée : de 1969 à 2399 par défaut, extensible jusqu'à 9998. Hors plage
+par défaut, les noms portent les bornes : <radical>_1990_2030.kald et
+<radical>_<langue>_1990_2030.lits.
 
 Une source portant une entrée DRAFT à sa racine est ignorée : elle ne peut être
 ni ciblée ni incluse.
@@ -73,13 +79,21 @@ struct Args {
     #[arg(short, long, default_value = "./artifacts", value_name = "DIR")]
     out: PathBuf,
 
+    /// Première année compilée (au moins 1969).
+    #[arg(long, default_value_t = DEFAULT_START_YEAR, value_name = "ANNÉE")]
+    from_year: u16,
+
+    /// Dernière année compilée (au plus 9998).
+    #[arg(long, default_value_t = DEFAULT_END_YEAR, value_name = "ANNÉE")]
+    to_year: u16,
+
     /// Artefacts à publier.
     #[arg(long, value_enum, default_value_t = Emit::All)]
     emit: Emit,
 
     /// Réserve un `variant_id` à chaque source du rite qui n'en a pas, puis
     /// s'arrête : aucune compilation.
-    #[arg(long, conflicts_with_all = ["targets", "out", "emit"])]
+    #[arg(long, conflicts_with_all = ["targets", "out", "emit", "from_year", "to_year"])]
     reserve_variants: bool,
 }
 
@@ -132,7 +146,7 @@ fn main() {
 /// Retourne les clés de cible en échec (vide si tout a réussi).
 fn run(args: &Args) -> Result<Vec<String>, CliError> {
     // ── Sélection : validation complète avant tout effet de bord ─────────────
-    let targets = select_targets(args)?;
+    let (targets, years) = select_targets(args)?;
     let rite_root = args.corpus.join(&args.rite);
     if !args.reserve_variants {
         reject_draft_dependencies(&rite_root, &targets)?;
@@ -173,6 +187,7 @@ fn run(args: &Args) -> Result<Vec<String>, CliError> {
             out: &args.out,
             emit: args.emit,
             table: &table,
+            years,
         };
         if let Err(e) = compile_target(&ctx, target, key, *variant_id) {
             eprintln!("[kal-forge] erreur sur {key} : {e}");
@@ -299,7 +314,7 @@ fn is_draft(dir: &Path) -> Result<bool, CliError> {
 
 /// Parse, valide et ordonne les cibles. Toutes les erreurs de sélection sont
 /// rapportées ensemble ; une seule suffit à rejeter l'invocation.
-fn select_targets(args: &Args) -> Result<Vec<SourceId>, CliError> {
+fn select_targets(args: &Args) -> Result<(Vec<SourceId>, YearRange), CliError> {
     let mut seen = BTreeSet::new();
     let mut errors = Vec::new();
 
@@ -316,6 +331,10 @@ fn select_targets(args: &Args) -> Result<Vec<SourceId>, CliError> {
             artifacts::SUPPORTED_RITE
         ));
     }
+
+    let years = YearRange::new(args.from_year, args.to_year)
+        .map_err(|e| errors.push(e.to_string()))
+        .ok();
 
     for raw in &args.targets {
         match SourceId::parse(raw) {
@@ -373,11 +392,10 @@ fn select_targets(args: &Args) -> Result<Vec<SourceId>, CliError> {
         }
     }
 
-    if errors.is_empty() {
+    match years {
         // BTreeSet : ordre de traitement déterministe, indépendant de la ligne de commande.
-        Ok(seen.into_iter().collect())
-    } else {
-        Err(CliError::Usage(errors))
+        Some(years) if errors.is_empty() => Ok((seen.into_iter().collect(), years)),
+        _ => Err(CliError::Usage(errors)),
     }
 }
 
@@ -414,6 +432,7 @@ struct Shared<'a> {
     out: &'a Path,
     emit: Emit,
     table: &'a FeastIdTable,
+    years: YearRange,
 }
 
 fn compile_target(
@@ -443,6 +462,7 @@ fn compile_target(
         &staged_kald,
         variant_id,
         &staging.path,
+        ctx.years,
     )?;
     eprintln!(
         "[kal-forge]    compat_id = {}",
@@ -451,7 +471,7 @@ fn compile_target(
 
     let locales = staged_locales(&staging.path)?;
     check_coherence(ctx, &stem, compat_id, &locales)?;
-    publish(&staging.path, ctx.out, &stem, &locales, ctx.emit)?;
+    publish(&staging.path, ctx, &stem, &locales)?;
     Ok(())
 }
 
@@ -513,10 +533,10 @@ fn check_coherence(
     compat_id: CompatId,
     locales: &[String],
 ) -> Result<(), TargetError> {
-    let kald = ctx.out.join(artifacts::kald_file_name(stem));
+    let kald = ctx.out.join(artifacts::kald_file_name(stem, ctx.years));
     let lits: Vec<PathBuf> = locales
         .iter()
-        .map(|l| ctx.out.join(artifacts::lits_file_name(stem, l)))
+        .map(|l| ctx.out.join(artifacts::lits_file_name(stem, l, ctx.years)))
         .collect();
     let mut reasons = Vec::new();
 
@@ -560,7 +580,7 @@ fn check_coherence(
 
     // Locales qui ne sont plus produites : leurs fichiers restent à côté du
     // `.kald` publié ou conservé, quel que soit le mode.
-    let companions = artifacts::companion_lits(ctx.out, stem).map_err(ForgeError::Io)?;
+    let companions = artifacts::companion_lits(ctx.out, stem, ctx.years).map_err(ForgeError::Io)?;
     for (locale, path) in &companions {
         if !locales.contains(locale) {
             check_kept_lits(path, compat_id, &mut reasons);
@@ -601,21 +621,22 @@ fn mismatch(path: &Path, found: CompatId, compiled: CompatId, reasons: &mut Vec<
 /// alphabétique), puis le `.kald` en dernier. La suite n'est pas atomique.
 fn publish(
     staging: &Path,
-    out: &Path,
+    ctx: &Shared<'_>,
     stem: &str,
     locales: &[String],
-    emit: Emit,
 ) -> Result<(), ForgeError> {
-    if emit != Emit::Kald {
+    if ctx.emit != Emit::Kald {
         for locale in locales {
-            let target = out.join(artifacts::lits_file_name(stem, locale));
+            let target = ctx
+                .out
+                .join(artifacts::lits_file_name(stem, locale, ctx.years));
             std::fs::rename(staging.join(format!("{locale}.lits")), &target)
                 .map_err(ForgeError::Io)?;
             eprintln!("[kal-forge] ✓  {}", target.display());
         }
     }
-    if emit != Emit::Lits {
-        let kald = out.join(artifacts::kald_file_name(stem));
+    if ctx.emit != Emit::Lits {
+        let kald = ctx.out.join(artifacts::kald_file_name(stem, ctx.years));
         std::fs::rename(staging.join("target.kald"), &kald).map_err(ForgeError::Io)?;
         eprintln!("[kal-forge] ✓  {}", kald.display());
     }

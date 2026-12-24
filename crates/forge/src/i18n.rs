@@ -21,10 +21,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::composition::{SourceId, YEAR_MAX, YEAR_MIN, has_draft_marker};
+use crate::composition::{SourceId, has_draft_marker};
 use crate::effective::CompositionEpoch;
 use crate::error::{ForgeError, ParseError};
 use crate::registry::FeastRegistry;
+use crate::years::{MAX_CORPUS_YEAR, YearRange};
 
 pub type FeastID = u16;
 
@@ -428,6 +429,9 @@ fn push_run(runs: &mut Vec<(u16, u16)>, from: u16, to: u16) {
 /// - Tranches : contenues dans un segment ; réunies seulement si l'ensemble
 ///   des entrées actives `(source, indice)` est identique (D-2).
 /// - Locales : union des locales des sources des époques, plus `la` (D-10).
+/// - `years` : la résolution et ses contrôles portent sur tout le domaine du
+///   corpus ; seules les tranches, et les diagnostics de repli, sont
+///   restreints à la plage compilée (ADR-018).
 /// - Déterminisme : ne dépend que du contenu (`BTreeMap`/`BTreeSet`).
 ///
 /// Retourne `(table, locales triées, diagnostics)`.
@@ -436,18 +440,9 @@ pub(crate) fn resolve_label_table<'a>(
     dicts: &'a SourceDicts,
     registry: &FeastRegistry,
     feast_ids: &BTreeMap<String, FeastID>,
+    years: YearRange,
 ) -> Result<(LabelTable, Vec<String>, Vec<I18nDiagnostic>), ForgeError> {
     let in_chain: BTreeSet<&'a SourceId> = epochs.iter().flat_map(|e| e.chain.iter()).collect();
-
-    // Chaîne de chaque année (les époques couvrent 1969–2399).
-    let chain_of: Vec<&'a [SourceId]> = (YEAR_MIN..=YEAR_MAX)
-        .map(|y| {
-            epochs
-                .iter()
-                .find(|e| e.from <= y && y <= e.to)
-                .map_or(&[][..], |e| e.chain.as_slice())
-        })
-        .collect();
 
     // D-6.1 — slug d'une source de la composition absent du registre effectif,
     // hors slugs retirés par `exclude` (ADR-016) : leurs dictionnaires restent
@@ -482,6 +477,8 @@ pub(crate) fn resolve_label_table<'a>(
     let mut diagnostics: Vec<I18nDiagnostic> = Vec::new();
     let mut seen: BTreeSet<(&SourceId, &str, &str, usize)> = BTreeSet::new();
 
+    let breaks: BTreeSet<u16> = epochs.iter().map(|e| e.from).collect();
+
     for feast in registry.iter() {
         // D-8 — pas de `continue` silencieux.
         let feast_id =
@@ -509,26 +506,46 @@ pub(crate) fn resolve_label_table<'a>(
                     }
                     .into());
                 };
+                let Some((from, to)) = years.intersect(run.from, run.to) else {
+                    return Ok(());
+                };
                 table.insert(
-                    (feast_id, run.from, run.to, lang.to_owned()),
+                    (feast_id, from, to, lang.to_owned()),
                     ResolvedLabel {
                         label: label.to_owned(),
                         annotation: annotation.map(str::to_owned),
                     },
                 );
                 if run.fallback {
-                    push_run(&mut fallback_runs, run.from, run.to);
+                    push_run(&mut fallback_runs, from, to);
                 }
                 if run.annotation_ignored {
-                    push_run(&mut ignored_runs, run.from, run.to);
+                    push_run(&mut ignored_runs, from, to);
                 }
                 Ok(())
             };
 
             for &(seg_from, seg_to) in &segments {
                 let mut current: Option<Run<'_>> = None;
-                for year in seg_from..=seg_to {
-                    let chain = chain_of[(year - YEAR_MIN) as usize];
+                // Intervalles à chaîne et entrées i18n constantes.
+                let mut starts: BTreeSet<u16> = std::iter::once(seg_from)
+                    .chain(breaks.range(seg_from..=seg_to).copied())
+                    .collect::<BTreeSet<_>>();
+                for periods in map_l.values().chain(map_la.values()) {
+                    starts.extend(
+                        periods
+                            .iter()
+                            .flat_map(|p| [p.from, p.to.saturating_add(1)])
+                            .filter(|y| (seg_from..=seg_to).contains(y)),
+                    );
+                }
+                let mut starts = starts.into_iter().peekable();
+                while let Some(year) = starts.next() {
+                    let end = starts.peek().map_or(seg_to, |&next| next - 1);
+                    let chain = epochs
+                        .iter()
+                        .find(|e| e.from <= year && year <= e.to)
+                        .map_or(&[][..], |e| e.chain.as_slice());
                     let active_l = active_at(year, chain, &map_l);
                     let label_l = pick(&active_l, &map_l, true);
                     let annotation_l = pick(&active_l, &map_l, false);
@@ -550,7 +567,7 @@ pub(crate) fn resolve_label_table<'a>(
                     };
 
                     match &mut current {
-                        Some(run) if run.key == key => run.to = year,
+                        Some(run) if run.key == key => run.to = end,
                         _ => {
                             if let Some(done) = current.take() {
                                 close(done)?;
@@ -560,7 +577,7 @@ pub(crate) fn resolve_label_table<'a>(
                             }
                             current = Some(Run {
                                 from: year,
-                                to: year,
+                                to: end,
                                 key,
                                 record,
                                 fallback,
@@ -607,7 +624,12 @@ pub(crate) fn resolve_label_table<'a>(
                             lang: lang.clone(),
                             slug: slug.clone(),
                             from: p.from,
-                            to: p.to,
+                            // Borne ouverte : présentée à la fin de la plage.
+                            to: if p.to == MAX_CORPUS_YEAR {
+                                years.to_year().max(p.from)
+                            } else {
+                                p.to
+                            },
                         });
                     }
                 }

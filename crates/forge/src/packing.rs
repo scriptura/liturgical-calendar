@@ -1,7 +1,7 @@
 //! Étape 6 — Binary Packing : sérialisation `.kald` v7.
 //!
 //! `build_kald` et `write_kald` prennent les données PRÉ-CALCULÉES par `forge/lib.rs` :
-//!   - `all_entries`    : 431 × [TimelineEntry; 366] — après vespers_lookahead_pass
+//!   - `all_entries`    : `years.year_count()` × [TimelineEntry; 366] — après vespers_lookahead_pass
 //!   - `feast_registry` : FeastRegistryBuilder — après Pass 1 build_feast_registry
 //!   - `pool`           : PoolBuilder — rempli par generate_year
 //!
@@ -28,21 +28,19 @@ use sha2::{Digest, Sha256};
 use crate::{
     error::ForgeError,
     materialization::{FeastRegistryBuilder, PoolBuilder},
+    years::YearRange,
 };
 
-/// Années couvertes : 1969–2399.
-const YEAR_COUNT: u32 = 431;
 /// Slots par année (stride constant, incluant Padding doy=59).
 const SLOTS_PER_YEAR: u32 = 366;
-/// Entrées totales dans la Timeline.
-const ENTRY_COUNT: u32 = YEAR_COUNT * SLOTS_PER_YEAR; // 157 746
 
 // ─── build_kald ───────────────────────────────────────────────────────────────
 
 /// Sérialise le corpus en buffer binaire `.kald` v7 — sans I/O.
 ///
 /// Paramètres pré-calculés par `forge/lib.rs` :
-/// - `all_entries`    : 431 tableaux `[TimelineEntry; 366]`, index 0 = année 1969.
+/// - `years`          : plage sérialisée ; fournit `epoch`, `range`, `entry_count`.
+/// - `all_entries`    : un `[TimelineEntry; 366]` par année, index 0 = `epoch`.
 ///   La `vespers_lookahead_pass` DOIT avoir été appliquée.
 /// - `feast_registry` : FeastRegistryBuilder complet (Pass 1 terminée).
 /// - `pool`           : PoolBuilder rempli par `generate_year`.
@@ -51,19 +49,23 @@ const ENTRY_COUNT: u32 = YEAR_COUNT * SLOTS_PER_YEAR; // 157 746
 ///   `checksum`   : SHA-256(header[0..64] ∥ [Registry ∥ Timeline ∥ Pool]).
 ///   `full_bytes` : [Header ∥ Registry ∥ Timeline ∥ Pool].
 pub(crate) fn build_kald(
+    years: YearRange,
     all_entries: Vec<[TimelineEntry; 366]>,
     feast_registry: &FeastRegistryBuilder,
     pool: PoolBuilder,
     variant_id: u16,
     rite: &str,
 ) -> Result<([u8; 32], Vec<u8>), ForgeError> {
+    let year_count = years.year_count();
     assert_eq!(
-        all_entries.len() as u32,
-        YEAR_COUNT,
+        all_entries.len(),
+        usize::from(year_count),
         "build_kald : attendu {} années, reçu {}",
-        YEAR_COUNT,
+        year_count,
         all_entries.len()
     );
+    // Au plus 8 030 années : aucun dépassement en `u32`.
+    let entry_count = u32::from(year_count) * SLOTS_PER_YEAR;
 
     let registry_count = feast_registry.registry_count();
 
@@ -78,9 +80,9 @@ pub(crate) fn build_kald(
     debug_assert_eq!(registry_bytes.len(), registry_count as usize * 4);
 
     // ── Sérialisation de la Timeline ─────────────────────────────────────────
-    // Années croissantes (1969→2399), DOY croissants (0→365).
+    // Années croissantes (`epoch` en premier), DOY croissants (0→365).
 
-    let mut timeline_bytes: Vec<u8> = Vec::with_capacity((ENTRY_COUNT * 8) as usize);
+    let mut timeline_bytes: Vec<u8> = Vec::with_capacity((entry_count * 8) as usize);
     for year_entries in &all_entries {
         for e in year_entries.iter() {
             timeline_bytes.extend_from_slice(&e.primary_index.to_le_bytes());
@@ -91,7 +93,7 @@ pub(crate) fn build_kald(
             timeline_bytes.push(e._reserved);
         }
     }
-    debug_assert_eq!(timeline_bytes.len(), (ENTRY_COUNT * 8) as usize);
+    debug_assert_eq!(timeline_bytes.len(), (entry_count * 8) as usize);
 
     // ── Sérialisation du Secondary Pool ──────────────────────────────────────
 
@@ -99,7 +101,7 @@ pub(crate) fn build_kald(
     let pool_size = u32::try_from(pool_bytes.len()).map_err(|_| ForgeError::ArtifactTooLarge {
         section: "Secondary Pool",
     })?;
-    let pool_offset: u32 = HEADER_LEN as u32 + registry_count * 4 + ENTRY_COUNT * 8;
+    let pool_offset: u32 = HEADER_LEN as u32 + registry_count * 4 + entry_count * 8;
 
     // ── Header (96 octets) ───────────────────────────────────────────────────
 
@@ -115,9 +117,9 @@ pub(crate) fn build_kald(
     header[0..4].copy_from_slice(b"KALD");
     header[4..6].copy_from_slice(&KALD_FORMAT_VERSION.to_le_bytes());
     header[6..8].copy_from_slice(&variant_id.to_le_bytes());
-    header[8..10].copy_from_slice(&1969u16.to_le_bytes());
-    header[10..12].copy_from_slice(&(YEAR_COUNT as u16).to_le_bytes());
-    header[12..16].copy_from_slice(&ENTRY_COUNT.to_le_bytes());
+    header[8..10].copy_from_slice(&years.from_year().to_le_bytes());
+    header[10..12].copy_from_slice(&year_count.to_le_bytes());
+    header[12..16].copy_from_slice(&entry_count.to_le_bytes());
     header[16..20].copy_from_slice(&pool_offset.to_le_bytes());
     header[20..24].copy_from_slice(&pool_size.to_le_bytes());
     header[24..28].copy_from_slice(&(HEADER_LEN as u32).to_le_bytes()); // registry_offset
@@ -169,13 +171,14 @@ pub(crate) fn build_kald(
 /// Même pré-conditions que `build_kald` : vespers_lookahead_pass déjà appliquée.
 pub(crate) fn write_kald(
     path: &Path,
+    years: YearRange,
     all_entries: Vec<[TimelineEntry; 366]>,
     feast_registry: &FeastRegistryBuilder,
     pool: PoolBuilder,
     variant_id: u16,
     rite: &str,
 ) -> Result<[u8; 32], ForgeError> {
-    let (checksum, full) = build_kald(all_entries, feast_registry, pool, variant_id, rite)?;
+    let (checksum, full) = build_kald(years, all_entries, feast_registry, pool, variant_id, rite)?;
 
     let file = std::fs::File::create(path).map_err(ForgeError::Io)?;
     let mut w = BufWriter::new(file);

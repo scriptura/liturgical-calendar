@@ -5,6 +5,7 @@
 //! (la fonction pure ne les interprète pas) ; l'association au `FeastIdTable`
 //! global est testée en intégration (`tests/i18n_lot4.rs`).
 
+use crate::years::YearRange;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -65,7 +66,7 @@ fn run(r: &Rite, target: &str) -> Result<Resolved, ForgeError> {
     let (epochs, registry) = build_effective_registry_with_epochs(&r.root, &target)?;
     let dicts = load_epoch_dicts(&r.root, &epochs)?;
     let ids = ids_of(&registry);
-    resolve_label_table(&epochs, &dicts, &registry, &ids)
+    resolve_label_table(&epochs, &dicts, &registry, &ids, YearRange::DEFAULT)
 }
 
 fn ids_of(registry: &crate::FeastRegistry) -> BTreeMap<String, u16> {
@@ -323,7 +324,7 @@ fn missing_latin_label_is_an_error() {
     r.feast("generale", "gamma", 7, 12, 1969);
     let err = run(&r, "generale").unwrap_err();
     assert!(
-        matches!(&err, ForgeError::Parse(ParseError::I18nNoLatinLabel { slug, from: 1969, to: 2399 }) if slug == "gamma"),
+        matches!(&err, ForgeError::Parse(ParseError::I18nNoLatinLabel { slug, from: 1969, to: 9999 }) if slug == "gamma"),
         "{err:?}"
     );
 }
@@ -514,7 +515,8 @@ fn out_of_composition_source_is_never_read_nor_used() {
     .unwrap();
     let dicts_c: SourceDicts = load_epoch_dicts(&r.root, &epochs_c).unwrap();
     let ids = ids_of(&registry);
-    let (t, _, _) = resolve_label_table(&epochs, &dicts_c, &registry, &ids).unwrap();
+    let (t, _, _) =
+        resolve_label_table(&epochs, &dicts_c, &registry, &ids, YearRange::DEFAULT).unwrap();
     assert_eq!(at(&t, &ids, "alpha", "la", 2000).0, "Alpha generalis");
 }
 
@@ -553,7 +555,8 @@ fn missing_feast_id_is_an_error() {
     let dicts = load_epoch_dicts(&r.root, &epochs).unwrap();
     let mut ids = ids_of(&registry);
     ids.remove("beta");
-    let err = resolve_label_table(&epochs, &dicts, &registry, &ids).unwrap_err();
+    let err =
+        resolve_label_table(&epochs, &dicts, &registry, &ids, YearRange::DEFAULT).unwrap_err();
     assert!(
         matches!(&err, ForgeError::Parse(ParseError::I18nMissingFeastId { slug }) if slug == "beta"),
         "{err:?}"
@@ -655,10 +658,10 @@ fn parse_uses_the_shared_bounds_model() {
             .unwrap();
     assert_eq!(
         (ok[0].from, ok[0].to, ok[1].from, ok[1].to),
-        (1969, 1999, 2000, 2399)
+        (1969, 1999, 2000, 9999)
     );
     let single = parse("  - label: \"Alpha\"\n").unwrap();
-    assert_eq!((single[0].from, single[0].to), (1969, 2399));
+    assert_eq!((single[0].from, single[0].to), (1969, 9999));
     for body in [
         // `from` manquant en multi-entrées
         "  - label: \"Alpha\"\n  - from: 2000\n    label: \"Beta II\"\n",
@@ -687,7 +690,7 @@ fn real(target: &str) -> (Resolved, BTreeMap<String, u16>) {
     let dicts = load_epoch_dicts(&root, &epochs).unwrap();
     let ids = ids_of(&registry);
     (
-        resolve_label_table(&epochs, &dicts, &registry, &ids).unwrap(),
+        resolve_label_table(&epochs, &dicts, &registry, &ids, YearRange::DEFAULT).unwrap(),
         ids,
     )
 }

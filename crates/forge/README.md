@@ -1,8 +1,8 @@
 # liturgical-calendar-forge
 
-Compilateur du calendrier liturgique catholique (rite romain, Novus Ordo, 1969–2399).
+Compilateur du calendrier liturgique catholique (rite romain, Novus Ordo, 1969–2399 par défaut).
 
-La Forge lit un corpus de fichiers YAML qui décrivent le droit liturgique, résout la composition d'un propre explicitement choisi (la *cible*), calcule les 431 années et écrit deux familles d'artefacts binaires :
+La Forge lit un corpus de fichiers YAML qui décrivent le droit liturgique, résout la composition d'un propre explicitement choisi (la *cible*), calcule les années de la plage demandée et écrit deux familles d'artefacts binaires :
 
 - **`.kald`** — structure calendaire : Feast Registry, Timeline, Secondary Pool ;
 - **`.lits`** — libellés et annotations, un fichier par locale.
@@ -28,6 +28,8 @@ Les recettes pas à pas sont dans le [guide de prise en main](../../docs/guides/
 | `-c`  | `--corpus` | `./corpus`    | Racine du corpus YAML                                            |
 | `-o`  | `--out`    | `./artifacts` | Répertoire de sortie                                             |
 |       | `--emit`   | `all`         | Artefacts publiés : `all`, `kald` ou `lits`                      |
+|       | `--from-year` | `1969`     | Première année compilée (≥ 1969)                                 |
+|       | `--to-year` | `2399`       | Dernière année compilée (≤ 9998)                                 |
 |       | `--reserve-variants` | —   | Réserve les `variant_id` manquants, puis s'arrête : aucune compilation |
 
 Un `SourceId` est le chemin relatif du propre sous `corpus/<rite>/` : `generale`, `conferentiarum/<slug>`, `dioecesana/<slug>` ou `alia/<slug>`.
@@ -44,7 +46,7 @@ Comportement :
 - **Journal sur `stderr`** : `variant_id` de la cible, nombre de célébrations effectives, `compat_id` (64 caractères hexadécimaux), avertissements i18n, fichiers publiés.
 - **Codes de retour** : `0` succès ; `1` échec d'exécution, de compilation ou d'accès ; `2` invocation ou sélection invalide.
 
-Nommage : `<rite>/<SourceId>` aplati avec `_` ; une locale s'ajoute en suffixe du `.lits`.
+Nommage : `<rite>/<SourceId>` aplati avec `_` ; une locale s'ajoute en suffixe du `.lits`. Hors plage par défaut, les deux bornes précèdent l'extension : `romanus_generale_1990_2030.kald`, `romanus_generale_fr_FR_1990_2030.lits` ([ADR-018](../../docs/architecture/adr/ADR-018-compiled-year-range.md)).
 
 | Cible                            | `.kald`                               | `.lits` (une par locale)                            |
 | -------------------------------- | ------------------------------------- | --------------------------------------------------- |
@@ -77,7 +79,7 @@ corpus/<rite>/
   ↓ Composition        graphe de la cible (composition.yaml) → époques de chaîne          composition
   ↓ Registre effectif  fusion des sources par célébration, puis par champ                 effective
   ↓ i18n               dictionnaires des mêmes époques ; latin obligatoire, repli résolu  i18n
-  ↓ Canonicalisation   calendrier de chacune des 431 années (Pâques, bornes, ancres)      canonicalization
+  ↓ Canonicalisation   calendrier de chaque année de la plage (Pâques, bornes, ancres)      canonicalization
   ↓ Résolution         préséances, collisions et transferts, année par année             resolution
   ↓ Matérialisation    Feast Registry, puis Timeline, Secondary Pool et vêpres           materialization
   ↓ Packing            .kald, puis un .lits par locale                                   packing, lits_writer
@@ -206,8 +208,8 @@ use std::path::Path;
 
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::{
-    ForgeError, VariantRegistryLock, build_effective_registry, compile_effective_with_i18n,
-    sync_feast_registry_lock,
+    ForgeError, VariantRegistryLock, YearRange, build_effective_registry,
+    compile_effective_with_i18n, sync_feast_registry_lock,
 };
 
 fn main() -> Result<(), ForgeError> {
@@ -238,6 +240,7 @@ fn main() -> Result<(), ForgeError> {
         &out.join("generale.kald"),
         variant_id,
         out,
+        YearRange::DEFAULT,
     )?;
 
     // Le SHA-256 du .kald (32 octets) est le compat_id inscrit dans chaque .lits.
@@ -255,7 +258,7 @@ Cet exemple a été compilé et exécuté sur une copie du corpus. Il n'applique
 cargo test -p liturgical-calendar-forge
 ```
 
-Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`, `cli_emit`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), les réservations de `variant_id` (`variant_reservations`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la compatibilité des formats (`format_compat`), la plage complète 1969–2399 (`full_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
+Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`, `cli_emit`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), les réservations de `variant_id` (`variant_reservations`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la compatibilité des formats (`format_compat`), la plage par défaut (`full_range`), les plages personnalisées (`year_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
 
 ## Dépendances
 

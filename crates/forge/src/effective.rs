@@ -49,15 +49,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::composition::{
-    CompositionError, CompositionGraph, Exclusions, SourceId, YEAR_MAX, YEAR_MIN,
-};
+use crate::composition::{CompositionError, CompositionGraph, Exclusions, SourceId};
 use crate::error::{ForgeError, ParseError};
 use crate::ingestion::{
     SourceRegistry, load_source, validate_collides_targets, validate_transfer_eligibility,
 };
 use crate::parsing::{SourceFeast, SourceHistoryEntry, validate_field_combination};
 use crate::registry::{FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass};
+use crate::years::MAX_CORPUS_YEAR;
 
 // ---------------------------------------------------------------------------
 // Époques de composition
@@ -73,9 +72,9 @@ pub struct CompositionEpoch {
     pub chain: Vec<SourceId>,
 }
 
-/// Découpe 1969–2399 en époques de chaîne constante.
+/// Découpe 1969–9999 en époques de chaîne constante.
 ///
-/// Évalue `graph.chain(target, y)` pour chaque année : toute erreur de
+/// Évalue `graph.chain(target, y)` à chaque point de rupture : toute erreur de
 /// composition (cycle effectif, `include` actif vers une source non
 /// applicable) remonte pour la première année fautive, comme
 /// [`CompositionGraph::validate_all_years`].
@@ -84,15 +83,13 @@ pub fn composition_epochs(
     target: &SourceId,
 ) -> Result<Vec<CompositionEpoch>, CompositionError> {
     let mut epochs: Vec<CompositionEpoch> = Vec::new();
-    for year in YEAR_MIN..=YEAR_MAX {
-        let chain = graph.chain(target, year)?;
+    let starts: Vec<u16> = graph.breakpoints().into_iter().collect();
+    for (i, &from) in starts.iter().enumerate() {
+        let to = starts.get(i + 1).map_or(MAX_CORPUS_YEAR, |&next| next - 1);
+        let chain = graph.chain(target, from)?;
         match epochs.last_mut() {
-            Some(last) if last.chain == chain => last.to = year,
-            _ => epochs.push(CompositionEpoch {
-                from: year,
-                to: year,
-                chain,
-            }),
+            Some(last) if last.chain == chain => last.to = to,
+            _ => epochs.push(CompositionEpoch { from, to, chain }),
         }
     }
     Ok(epochs)
@@ -221,7 +218,7 @@ fn merge_effective(
 type Active<'a> = Vec<(&'a SourceId, usize)>;
 
 struct Merged {
-    /// `None` : aucune présence effective sur 1969–2399.
+    /// `None` : aucune présence effective sur 1969–9999.
     def: Option<FeastDef>,
     /// Au moins une exclusion a effectivement retiré ce slug.
     excluded: bool,
@@ -388,7 +385,7 @@ fn merge_feast(
     }
 
     if segments.is_empty() {
-        // Jamais actif sur 1969–2399 pour cette cible : aucune contribution.
+        // Jamais actif sur 1969–9999 pour cette cible : aucune contribution.
         return Ok(Merged {
             def: None,
             excluded,
@@ -490,6 +487,7 @@ mod tests {
     use super::*;
     use crate::parsing::parse_source_feast;
     use crate::registry::{Color, Nature, Temporality, TransferTarget};
+    use crate::years::MIN_SUPPORTED_YEAR;
 
     const G: &str = "generale";
     const C: &str = "conferentiarum/c";
@@ -532,7 +530,7 @@ mod tests {
     }
 
     fn whole(chain: &[&str]) -> Vec<CompositionEpoch> {
-        vec![ep(YEAR_MIN, YEAR_MAX, chain)]
+        vec![ep(MIN_SUPPORTED_YEAR, MAX_CORPUS_YEAR, chain)]
     }
 
     fn bounds(def: &FeastDef) -> Vec<(u16, u16)> {
@@ -585,7 +583,7 @@ history:
         let srcs = sources(&[(G, &[("iosephi", iosephi), ("x", FULL_G)])]);
         let reg = merge_effective(&whole(&[G]), &srcs).unwrap();
         let f = reg.get("iosephi").unwrap();
-        assert_eq!(bounds(f), vec![(1969, 2007), (2008, 2399)]);
+        assert_eq!(bounds(f), vec![(1969, 2007), (2008, 9999)]);
         // `generale` = position 0.
         assert_eq!(spec(f), vec![0, 0]);
         assert_eq!(f.history[0].transfers.len(), 1);
@@ -624,7 +622,7 @@ history:
         assert_eq!(spec(reg.get("g_only").unwrap()), vec![0]);
         let l = reg.get("local").unwrap();
         assert_eq!(spec(l), vec![1], "D en position 1 de [G, D]");
-        assert_eq!(bounds(l), vec![(1969, 2399)]);
+        assert_eq!(bounds(l), vec![(1969, 9999)]);
     }
 
     #[test]
@@ -731,7 +729,7 @@ history:
             .clone();
         assert_eq!(
             bounds(&f),
-            vec![(1969, 1984), (1985, 1999), (2000, 2009), (2010, 2399)]
+            vec![(1969, 1984), (1985, 1999), (2000, 2009), (2010, 9999)]
         );
         let row = |i: usize| {
             let e = &f.history[i];
@@ -752,7 +750,7 @@ history:
 
     #[test]
     fn gaps_and_union_of_sources() {
-        // G : 1969–1979 et 1990–2399 (trou 1980–1989) ; D comble 1983–1985 seul.
+        // G : 1969–1979 et 1990–9999 (trou 1980–1989) ; D comble 1983–1985 seul.
         let g = r#"
 version: 1
 class: sanctus
@@ -785,7 +783,7 @@ history:
             .get("f")
             .unwrap()
             .clone();
-        assert_eq!(bounds(&f), vec![(1969, 1979), (1983, 1985), (1990, 2399)]);
+        assert_eq!(bounds(&f), vec![(1969, 1979), (1983, 1985), (1990, 9999)]);
         assert_eq!(f.active_version_for(1981), None);
         assert_eq!(
             f.history[1].temporality,
@@ -804,7 +802,7 @@ history:
             .get("f")
             .unwrap()
             .clone();
-        assert_eq!(bounds(&f), vec![(1969, 1999), (2000, 2399)]);
+        assert_eq!(bounds(&f), vec![(1969, 1999), (2000, 9999)]);
         assert_eq!(f.history[0].color, f.history[1].color);
     }
 
@@ -1026,7 +1024,7 @@ history:
             err,
             ForgeError::MissingTemporality {
                 from: 1990,
-                to: 2399,
+                to: 9999,
                 ..
             }
         ));
@@ -1128,7 +1126,7 @@ history:
             .get("f")
             .unwrap()
             .clone();
-        assert_eq!(bounds(&f), vec![(1969, 2049), (2050, 2060), (2061, 2399)]);
+        assert_eq!(bounds(&f), vec![(1969, 2049), (2050, 2060), (2061, 9999)]);
         assert_eq!(
             spec(&f),
             vec![0, 2, 0],
@@ -1202,7 +1200,7 @@ history:
             .get("f")
             .unwrap()
             .clone();
-        assert_eq!(bounds(&f), vec![(1969, 1989), (1990, 2399)]);
+        assert_eq!(bounds(&f), vec![(1969, 1989), (1990, 9999)]);
         assert_eq!(spec(&f), vec![0, 1]);
         assert_eq!(
             f.history[0].color, f.history[1].color,
@@ -1246,7 +1244,7 @@ history:
     fn epochs_of_generale_cover_whole_range() {
         let g = CompositionGraph::load(std::path::Path::new("/nonexistent"), &sid(G)).unwrap();
         let e = composition_epochs(&g, &sid(G)).unwrap();
-        assert_eq!(e, vec![ep(YEAR_MIN, YEAR_MAX, &[G])]);
+        assert_eq!(e, vec![ep(MIN_SUPPORTED_YEAR, MAX_CORPUS_YEAR, &[G])]);
     }
 
     // ── V-T7 — règles de transfert sur segment non transférable ─────────────
@@ -1280,7 +1278,7 @@ history:
             assert!(
                 matches!(
                     &err,
-                    ForgeError::TransferOnNonTransferable { slug, from: 1969, to: 2399, precedence: p, .. }
+                    ForgeError::TransferOnNonTransferable { slug, from: 1969, to: 9999, precedence: p, .. }
                         if slug == "f" && *p == precedence
                 ),
                 "{precedence} {nature} : {err:?}"
@@ -1317,7 +1315,7 @@ history:
                 err,
                 ForgeError::TransferOnNonTransferable {
                     from: 2000,
-                    to: 2399,
+                    to: 9999,
                     precedence: 8,
                     ..
                 }

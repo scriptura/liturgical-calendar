@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-24 10:04:06
+**Généré le:** 2026-12-24 22:05:30
 
 ## Racine du Workspace
 
@@ -47,7 +47,8 @@
 │   │   │   ├── parsing.rs
 │   │   │   ├── registry.rs
 │   │   │   ├── resolution.rs
-│   │   │   └── variant_lock.rs
+│   │   │   ├── variant_lock.rs
+│   │   │   └── years.rs
 │   │   ├── tests
 │   │   │   ├── common
 │   │   │   │   └── mod.rs
@@ -90,7 +91,8 @@
 │   │   │   ├── resolution_lot3.rs
 │   │   │   ├── secondary_order.rs
 │   │   │   ├── timeline_civil_days.rs
-│   │   │   └── variant_reservations.rs
+│   │   │   ├── variant_reservations.rs
+│   │   │   └── year_range.rs
 │   │   ├── Cargo.toml
 │   │   └── README.md
 │   └── liturgical-calendar
@@ -110,7 +112,7 @@
 ├── LICENSE-MIT
 └── rust-toolchain.toml
 
-26 directories, 78 files
+26 directories, 80 files
 ```
 
 ## Documentation du projet
@@ -133,7 +135,8 @@
 │   │   ├── ADR-014-global-identity.md
 │   │   ├── ADR-015-temporal-reference-frame.md
 │   │   ├── ADR-016-composition-exclusions.md
-│   │   └── ADR-017-draft-markers.md
+│   │   ├── ADR-017-draft-markers.md
+│   │   └── ADR-018-compiled-year-range.md
 │   └── README.md
 ├── contracts
 │   └── liturgical-scheme.md
@@ -195,6 +198,6 @@
 │       └── README.md
 └── README.md
 
-13 directories, 65 files
+13 directories, 66 files
 ```
 
