@@ -21,17 +21,17 @@ Le résultat recherché est simple : créer uniquement les fichiers nécessaires
 
 Ne transmettez pas tout le corpus. Les seuls contenus nécessaires sont ceux des identités rapprochées et des fichiers de composition qui déterminent l'héritage concerné.
 
-## Prérequis d'architecture
+## Règles du dépôt
 
-Ce prompt cible le modèle après le refactor qui rend `composition.yaml` obligatoire pour toute source non générale (`conferentiarum/`, `dioecesana/`, `alia/`). Seul `generale/` est dispensé de ce fichier.
+`composition.yaml` est obligatoire pour toute source non générale et non `DRAFT` (`conferentiarum/`, `dioecesana/`, `alia/`). Seul `generale/` est dispensé de ce fichier.
 
-ADR-016 est accepté, mais son implémentation Forge est à venir. Si le contrat YAML fourni ne documente pas encore `exclude`, applique ADR-016 comme décision architecturale acceptée qui complète le contrat sur ce point. Tu peux préparer une composition contenant `exclude` selon ADR-016, mais tu ne dois jamais prétendre que Forge accepte déjà cette clé. Tant que l'implémentation n'est pas confirmée, toute composition qui contient `exclude` doit être marquée **PRÉPARATOIRE — NON VALIDABLE PAR FORGE À CE STADE** et séparée des fichiers immédiatement compilables.
+`exclude` est pris en charge par Forge conformément à ADR-016.
 
 ## Prompt
 
 Tu es chargé de préparer les contributions YAML d'un calendrier liturgique propre pour le dépôt `liturgical-calendar`.
 
-Tu dois utiliser les résultats des phases 1, 2 et 3, le contrat YAML et les ADR fournis. Le contrat et les décisions architecturales acceptées priment sur toute convention supposée. Pour `exclude`, applique la sémantique acceptée par ADR-016, en tenant compte du fait que son implémentation Forge peut encore être en attente.
+Tu dois utiliser les résultats des phases 1, 2 et 3, le contrat YAML et les ADR fournis. Le contrat et les décisions architecturales acceptées priment sur toute convention supposée. Pour `exclude`, applique la sémantique d'ADR-016.
 
 ### Paramètres de la contribution
 
@@ -65,12 +65,20 @@ Ne crée jamais un YAML de célébration local simplement parce qu'une célébra
 
 ### 2. Composition des sources
 
-`composition.yaml` est obligatoire pour toute source non générale : `conferentiarum/`, `dioecesana/` et `alia/`. Seul `generale/` en est dispensé.
+`composition.yaml` est obligatoire pour toute source non générale et non `DRAFT` : `conferentiarum/`, `dioecesana/` et `alia/`. Seul `generale/` en est dispensé.
+
+Marqueurs `DRAFT` (ADR-017), fichier ou répertoire, contenu jamais lu :
+
+- `<source>/DRAFT` exclut la source entière : son `composition.yaml` n'est pas exigé, elle ne peut être ni compilée ni incluse ;
+- `<source>/i18n/<locale>/DRAFT` exclut les dictionnaires de cette locale pour cette source seulement : la locale reste déclarée, l'héritage et le repli latin continuent ;
+- `generale` ne peut pas être `DRAFT`.
+
+Ne crée, ne supprime et ne déplace aucun marqueur `DRAFT` : c'est une décision du rédacteur/mainteneur. Si la cible, une source incluse ou une locale visée en porte un, signale-le dans la synthèse.
 
 - Si le `composition.yaml` de la cible existe, conserve ses périodes et ses `include` ; ne les réécris pas sans décision explicite.
 - Si la cible est une source `conferentiarum/`, `include` est interdit : le calendrier général est toujours présent implicitement. Le fichier reste obligatoire même lorsqu'il ne contient aucune exclusion.
 - Pour une source `dioecesana/` ou `alia/`, conserve la chaîne `include` existante. Pour une nouvelle source, ne devine jamais ses dépendances : demande au rédacteur/mainteneur les `include` attendus avant de produire un fichier présenté comme prêt.
-- Pour une nouvelle source non générale, prépare un `composition.yaml` avec `version: 1` et un `history` non vide. Reprends les périodes d'applicabilité confirmées ; si une seule période est définie et qu'aucune année de début différente n'est fournie, omets `from` (défaut contractuel 1969). Si plusieurs périodes sont nécessaires mais que leurs bornes ne sont pas établies, classe la composition « à compléter » au lieu d'inventer une chronologie.
+- Pour une nouvelle source non générale et non `DRAFT`, prépare un `composition.yaml` avec `version: 1` et un `history` non vide. Reprends les périodes d'applicabilité confirmées ; si une seule période est définie et qu'aucune année de début différente n'est fournie, omets `from` (défaut contractuel 1969). Si plusieurs périodes sont nécessaires mais que leurs bornes ne sont pas établies, classe la composition « à compléter » au lieu d'inventer une chronologie.
 - N'ajoute pas `include: generale` : le calendrier général est implicite et cette valeur est interdite.
 
 #### Déclarer `exclude` selon ADR-016
@@ -87,7 +95,7 @@ La clé `exclude` est facultative dans chaque entrée de `composition.yaml/histo
 - Les exclusions suivent les bornes de l'entrée `history` qui les porte. Pour commencer ou terminer une exclusion, utilise les périodes de composition adéquates ; lorsque plusieurs entrées existent, `from` doit être explicite sur chacune.
 - Ne produis pas une exclusion orpheline ou contradictoire. Si la présence héritée ou la période ne peut pas être vérifiée, classe la composition « à compléter ».
 
-Exemple minimal pour une source de conférence dont l'unique période de composition commence au défaut contractuel de 1969 (exemple préparatoire tant que le support ADR-016 n'est pas implémenté) :
+Exemple minimal pour une source de conférence dont l'unique période de composition commence au défaut contractuel de 1969 :
 
 ```yaml
 version: 1
@@ -189,8 +197,8 @@ Les blocs doivent être syntaxiquement valides et respecter le contrat. N'inclus
 
 Pour chaque composition, indique le chemin, l'action et son statut.
 
-- Une composition sans `exclude` peut être présentée comme prête à copier si elle respecte le refactor rendant le fichier obligatoire et si les périodes/`include` sont confirmés.
-- Une composition contenant `exclude` doit être marquée **PRÉPARATOIRE — NON VALIDABLE PAR FORGE À CE STADE** tant que l'implémentation ADR-016 n'est pas confirmée. Donne le contenu complet, les slugs exclus, les périodes et la preuve qu'ils sont hérités.
+- Une composition sans `exclude` peut être présentée comme prête à copier si les périodes/`include` sont confirmés.
+- Une composition contenant `exclude` suit la même règle, si de plus chaque exclusion est confirmée et héritée pendant toute la période. Donne le contenu complet, les slugs exclus, les périodes et la preuve qu'ils sont hérités.
 - N'inclus jamais `exclude: []`. Omet la clé lorsqu'aucune exclusion n'est applicable.
 - Si l'existence héritée, les périodes ou les `include` ne sont pas suffisamment établis, classe la composition « à compléter » et précise la décision attendue.
 
@@ -204,4 +212,4 @@ Liste les entrées pour lesquelles les données héritées et i18n existantes su
 
 Termine par une courte liste de contrôles humains prioritaires. Ne produis pas de rapport d'audit historique ou de justification longue.
 
-Le résultat est une proposition de rédaction. Le rédacteur reste responsable de relire les fichiers, de les copier dans la source cible et de corriger les points qu'il juge nécessaires. Ne déclare pas une compilation réussie tant que la version de Forge fournie ne prend pas effectivement en charge toutes les clés utilisées, notamment `exclude`.
+Le résultat est une proposition de rédaction. Le rédacteur reste responsable de relire les fichiers, de les copier dans la source cible et de corriger les points qu'il juge nécessaires. Ne déclare pas une compilation réussie sans l'avoir exécutée ; une source ou une locale `DRAFT` n'est pas validée par Forge.

@@ -13,8 +13,10 @@ use std::process::{Command, Output};
 
 use liturgical_calendar_core::lits_provider::LitsProvider;
 use liturgical_calendar_forge::composition::{CompositionError, CompositionGraph, SourceId};
+use liturgical_calendar_forge::effective::{CompositionEpoch, load_epoch_sources};
 use liturgical_calendar_forge::error::ParseError;
 use liturgical_calendar_forge::identity::{list_rite_sources, scan_identity_sources};
+use liturgical_calendar_forge::ingestion::load_source;
 use liturgical_calendar_forge::lock::FeastRegistryLock;
 use liturgical_calendar_forge::variant_lock::VariantRegistryLock;
 use liturgical_calendar_forge::{
@@ -571,4 +573,93 @@ fn a_draft_latin_locale_does_not_waive_the_latin_requirement() {
         ),
         "{err:?}"
     );
+}
+
+// ── Lecteurs publics bas niveau ─────────────────────────────────────────────
+
+/// Source dont toutes les célébrations sont illisibles.
+fn unreadable_source(sb: &Sandbox, source: &str) {
+    sb.write(&format!("{source}/temporale/a.yaml"), MALFORMED);
+    sb.write(&format!("{source}/sanctorale/b.yaml"), MALFORMED);
+}
+
+fn epoch(chain: &[&str]) -> CompositionEpoch {
+    CompositionEpoch {
+        from: 1969,
+        to: 2399,
+        chain: chain.iter().map(|s| sid(s)).collect(),
+    }
+}
+
+fn assert_draft_source(err: ForgeError, sb: &Sandbox, source: &str) {
+    let expected = CompositionError::DraftSource {
+        source: sid(source),
+        path: sb.rite().join(source).join("DRAFT"),
+    };
+    assert!(
+        matches!(&err, ForgeError::Composition(e) if *e == expected),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn low_level_loaders_reject_a_draft_source_before_reading_it() {
+    for form in FORMS {
+        let sb = Sandbox::new(&format!("g_loaders_{form:?}"));
+        unreadable_source(&sb, "alia/x");
+        // Sans marqueur, le contenu est lu : les fixtures sont bien invalides.
+        assert!(matches!(
+            load_source(&sb.rite(), &sid("alia/x")),
+            Err(ForgeError::Parse(_))
+        ));
+
+        sb.mark("alia/x", form);
+        let err = load_source(&sb.rite(), &sid("alia/x")).unwrap_err();
+        assert_draft_source(err, &sb, "alia/x");
+        let err = load_epoch_sources(&sb.rite(), &[epoch(&["generale", "alia/x"])]).unwrap_err();
+        assert_draft_source(err, &sb, "alia/x");
+    }
+}
+
+#[test]
+fn low_level_loaders_reject_a_draft_generale() {
+    for form in FORMS {
+        let sb = Sandbox::new(&format!("g_generale_{form:?}"));
+        unreadable_source(&sb, "generale");
+        sb.mark("generale", form);
+        let expected = CompositionError::DraftGenerale {
+            path: sb.rite().join("generale/DRAFT"),
+        };
+        for err in [
+            load_source(&sb.rite(), &sid("generale")).unwrap_err(),
+            load_epoch_sources(&sb.rite(), &[epoch(&["generale"])]).unwrap_err(),
+        ] {
+            assert!(
+                matches!(&err, ForgeError::Composition(e) if *e == expected),
+                "{err:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn low_level_loaders_keep_loading_published_sources() {
+    let sb = Sandbox::new("g_published");
+    sb.source("alia/x", None, "sanctus_x", 11);
+    sb.mark("alia/x/i18n/la", Marker::File);
+
+    let registry = load_source(&sb.rite(), &sid("alia/x")).unwrap();
+    assert_eq!(registry.source, sid("alia/x"));
+    assert_eq!(registry.feasts.keys().collect::<Vec<_>>(), ["sanctus_x"]);
+
+    let sources = load_epoch_sources(&sb.rite(), &[epoch(&["generale", "alia/x"])]).unwrap();
+    assert_eq!(sources[&sid("alia/x")], registry);
+    assert!(sources[&sid("generale")].feasts.contains_key("sanctus_g"));
+
+    assert!(matches!(
+        load_source(&sb.rite(), &sid("alia/absente")),
+        Err(ForgeError::Composition(
+            CompositionError::UnknownSource { .. }
+        ))
+    ));
 }

@@ -20,14 +20,20 @@ Le fichier `corpus/romanus/feast_registry.lock` est le registre global des ident
 
 ## État architectural attendu
 
-Ce workflow cible le modèle après le refactor rendant `composition.yaml` obligatoire pour toute source non générale : `conferentiarum/`, `dioecesana/` et `alia/`. Seul `generale/` est dispensé de ce fichier.
+`composition.yaml` est obligatoire pour toute source non générale et non `DRAFT` : `conferentiarum/`, `dioecesana/` et `alia/`. Seul `generale/` est dispensé de ce fichier.
 
 - Une source `conferentiarum/<slug>/` doit donc posséder son propre `composition.yaml`. Le calendrier général reste présent implicitement ; `include` demeure interdit dans une source de conférence.
 - Les règles d'`include` de `dioecesana/` et `alia/` restent celles du contrat.
-- Si le checkout fourni au rédacteur précède encore ce refactor et qu'un `composition.yaml` manque dans une source déjà présente, ne présente pas cette absence comme normale. Signale que le prérequis architectural n'est pas encore appliqué et demande le fichier après régularisation. N'invente pas silencieusement une composition.
+- Si un `composition.yaml` manque dans une source existante non `DRAFT`, ne présente pas cette absence comme normale. Signale-la et demande le fichier après régularisation. N'invente pas silencieusement une composition.
 - Si la source cible est une nouvelle source qui n'existe pas encore dans le dépôt, son `composition.yaml` sera préparé en phase 4 ; indique les décisions d'applicabilité et d'`include` encore nécessaires.
 
-ADR-016 est accepté, mais son implémentation Forge est à venir. Si le contrat YAML fourni ne documente pas encore `exclude`, ADR-016 constitue la décision architecturale acceptée qui complète le contrat sur ce point. Les règles ci-dessous décrivent le modèle cible. Une exclusion peut être préparée dans le rapport, mais ne doit pas être présentée comme déjà validable par Forge tant que l'implémentation n'est pas confirmée.
+`exclude` est pris en charge par Forge conformément à ADR-016.
+
+Marqueurs `DRAFT` (ADR-017), fichier ou répertoire, contenu jamais lu :
+
+- `<source>/DRAFT` : la source est entièrement ignorée. Elle n'apporte aucune célébration héritée ni identité publiée, et `composition.yaml` n'y est pas exigé. Ne la prends pas comme source d'héritage ; signale un `include` qui la désigne et une cible qui la porte.
+- `<source>/i18n/<locale>/DRAFT` : les dictionnaires de cette locale sont ignorés pour cette source seulement. L'héritage et le repli latin continuent ; ne les compte pas comme libellés existants.
+- `generale` ne peut pas être `DRAFT`.
 
 ## Prompt
 
@@ -47,7 +53,7 @@ Pour chaque entrée `E###` :
 - ne confonds pas deux personnes portant un nom semblable ;
 - indique le chemin exact du fichier lorsqu'il est connu. Le registre ne donnant pas les chemins, ne fabrique pas un chemin conventionnel. Si le chemin manque, fournis le slug exact à rechercher et demande les fichiers précis nécessaires lorsque leur contenu n'a pas été fourni.
 
-Dans `[entries]`, chaque clé est un slug enregistré et sa valeur est le FeastID numérique. Dans `[[tombstones]]`, le slug correspond à une identité retirée dont le FeastID reste réservé. Une entrée de `entries` confirme que l'identité est enregistrée ; un tombstone ne constitue pas une définition actuellement active, mais peut permettre de réintroduire la même identité avec le même slug et le même FeastID si son identité sémantique est confirmée.
+Dans `[entries]`, chaque clé est un slug enregistré et sa valeur est le FeastID numérique. Dans `[[tombstones]]`, le slug correspond à une identité retirée dont le FeastID reste réservé. Une entrée de `entries` confirme que l'identité est enregistrée ; un tombstone ne constitue pas une définition publiée actuellement (une source `DRAFT` peut encore porter le slug), mais peut permettre de réintroduire la même identité avec le même slug et le même FeastID si son identité sémantique est confirmée.
 
 Le registre ne fournit ni les chemins des YAML, ni leur contenu, ni `class`. N'infère jamais ce champ à partir du nombre FeastID, du slug ou du chemin. Une correspondance dans le registre ne prouve pas qu'un fichier existant est complet ou exploitable.
 
@@ -115,7 +121,7 @@ Une exception territoriale réservée à un futur propre diocésain (par exemple
 - Une date affichée différente dans le propre est une candidate à une date locale réassignée ; n'invente pas un bloc `transfers` Forge sans collision et règle technique établies.
 - Pour une identité existante, réutilise exactement la `class` lue dans son YAML ; si le contenu manque, note simplement « valeur à reprendre du fichier existant ».
 - Ne crée ni `feast_registry.lock`, ni `variant_registry.lock`. Ne modifie pas ces fichiers.
-- Toute source non générale doit disposer d'un `composition.yaml` après le refactor préalable. Pour une source `conferentiarum/`, le fichier est obligatoire même si aucun `include` n'est permis ; le calendrier général reste implicite. Ne signale jamais son absence comme un comportement normal.
+- Toute source non générale et non `DRAFT` doit disposer d'un `composition.yaml`. Pour une source `conferentiarum/`, le fichier est obligatoire même si aucun `include` n'est permis ; le calendrier général reste implicite. Ne signale jamais son absence comme un comportement normal.
 - Ne modifie pas toi-même la composition à cette phase : propose les exclusions et les périodes dans le rapport, sans générer de YAML.
 - N'allonge pas le rapport par un audit exhaustif des années. Vérifie uniquement les périodes nécessaires aux différences identifiées et signale les limites des éléments fournis.
 
@@ -133,7 +139,7 @@ Puis fournis :
 3. la liste des nouveaux slugs proposés, absents des deux sections du registre ;
 4. les chemins exacts des fichiers de célébration et i18n à lire ou à fournir ;
 5. les fichiers `composition.yaml` nécessaires pour comprendre la chaîne de la cible ;
-6. un tableau séparé des exclusions candidates : source qui exclut, slug, source d'origine héritée, période, preuve de présence héritée, raison du retrait, statut de confirmation humaine et état de l'implémentation ADR-016 ;
+6. un tableau séparé des exclusions candidates : source qui exclut, slug, source d'origine héritée, période, preuve de présence héritée, raison du retrait, statut de confirmation humaine ;
 7. un court relevé des décisions humaines indispensables (`class`, identité tombstonée, année d'effet, exclusion à confirmer, etc.).
 
 Dans la colonne « Statut du rapprochement », précise explicitement `entries`, `tombstone`, `ambigu` ou `absent du registre` lorsque le registre est fourni. Ne présente pas un chemin supposé comme vérifié. Ne produis aucun YAML à cette phase.

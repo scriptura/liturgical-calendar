@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::composition::{CompositionError, SourceId};
+use crate::composition::{CompositionError, DRAFT_MARKER, SourceId, is_draft_source};
 use crate::error::{ForgeError, ParseError};
 use crate::parsing::{SourceFeast, parse_source_feast, validate_slug};
 use crate::registry::{FeastRegistry, Nature};
@@ -24,6 +24,9 @@ pub struct SourceRegistry {
 /// - `generale/` absent → [`ForgeError::GeneraleMissing`] ; un `generale/`
 ///   vide (ou sans `temporale/`/`sanctorale/`) est accepté ;
 /// - autre source absente → [`CompositionError::UnknownSource`] ;
+/// - source portant le marqueur `DRAFT` → [`CompositionError::DraftSource`],
+///   ou [`CompositionError::DraftGenerale`] pour `generale`, avant toute lecture
+///   de son contenu (ADR-017) ;
 /// - deux fichiers de même slug dans la source → [`ForgeError::DuplicateSlugInSource`] ;
 /// - fichiers vides ignorés.
 ///
@@ -40,6 +43,18 @@ pub fn load_source(rite_root: &Path, source: &SourceId) -> Result<SourceRegistry
             }
             .into()
         });
+    }
+    if is_draft_source(rite_root, source)? {
+        let path = dir.join(DRAFT_MARKER);
+        return Err(if source.is_generale() {
+            CompositionError::DraftGenerale { path }
+        } else {
+            CompositionError::DraftSource {
+                source: source.clone(),
+                path,
+            }
+        }
+        .into());
     }
 
     let mut feasts: BTreeMap<String, SourceFeast> = BTreeMap::new();

@@ -10,16 +10,18 @@ Il est volontairement simple et tolérant aux imperfections : le LLM prépare un
 
 Les prompts sont indépendants du fournisseur de LLM. Aucune extension, API, MCP ou automatisation particulière n'est requise : il suffit de joindre les documents et de copier les résultats d'une étape vers la suivante.
 
-## Prérequis architecturaux
+## Règles du dépôt à connaître
 
-Ce workflow décrit le modèle cible après deux évolutions du dépôt :
+- `composition.yaml` est obligatoire pour toute source non générale et non `DRAFT` (`conferentiarum/`, `dioecesana/`, `alia/`) ; `generale/` en est dispensé.
+- `composition.yaml/history` peut déclarer `exclude` : Forge le prend en charge (ADR-016).
+- Les marqueurs `DRAFT` retirent un contenu de la production ([ADR-017](../../architecture/adr/ADR-017-draft-markers.md)). Fichier ou répertoire, leur contenu n'est jamais lu :
 
-1. le refactor préalable qui rend `composition.yaml` obligatoire pour toutes les sources non générales (`conferentiarum/`, `dioecesana/`, `alia/`) ; seul `generale/` reste dispensé ;
-2. l'implémentation Forge d'ADR-016, qui permettra à `composition.yaml/history` de déclarer `exclude`.
+| Marqueur | Effet |
+| --- | --- |
+| `<source>/DRAFT` | source entièrement ignorée : ni `composition.yaml` exigé, ni contenu lu |
+| `<source>/i18n/<locale>/DRAFT` | dictionnaires de cette locale ignorés pour cette source seulement ; la locale reste produite, l'héritage et le repli latin s'appliquent |
 
-ADR-016 est accepté, mais son implémentation est encore à venir. Si le contrat YAML du dépôt ne décrit pas encore `exclude`, ADR-016 complète le contrat sur ce point et fait foi pour le modèle cible. Les prompts savent préparer cette donnée. Tant que le support Forge n'est pas présent, une composition contenant `exclude` est préparatoire et ne doit pas être présentée comme compilable. Les contributions sans `exclude` peuvent être validées dès que le refactor rendant `composition.yaml` obligatoire est installé.
-
-Si vous utilisez un checkout antérieur au refactor, une source non générale sans `composition.yaml` n'est pas dans l'état architectural attendu. Faites d'abord appliquer le refactor ; ne traitez plus cette absence comme normale pour `conferentiarum/`.
+`generale` ne peut pas être `DRAFT`.
 
 ## Ordre d'application
 
@@ -133,13 +135,13 @@ Deux parties doivent être distinguées :
 - `[entries]` contient les slugs enregistrés actuellement et leur FeastID numérique ;
 - `[[tombstones]]` contient des slugs retirés, dont les FeastID restent réservés.
 
-Un slug tombstoné n'est pas une identité actuellement définie dans le corpus. Il peut néanmoins être réutilisé si la célébration à introduire est bien la même identité : Forge retrouvera alors l'identifiant réservé. Ne réutilisez jamais un tombstone pour une célébration différente.
+Un slug tombstoné n'est déclaré par aucune source publiée (non `DRAFT`) ; une source `DRAFT` peut encore le porter. Il peut néanmoins être réutilisé si la célébration à introduire est bien la même identité : Forge retrouvera alors l'identifiant réservé. Ne réutilisez jamais un tombstone pour une célébration différente.
 
 **Limite importante :** `feast_registry.lock` permet de vérifier si un slug est déjà enregistré ou réservé, mais ne donne pas le chemin de ses YAML, leur contenu, ni le champ `class`. Pour confirmer un rapprochement et comparer les données, il faut lire les fichiers réels.
 
 Vérifiez simplement que vous joignez le fichier du même checkout que celui dans lequel vous réaliserez ensuite la contribution. Ne modifiez pas ce fichier à la main.
 
-**Important :** le calendrier général reste présent implicitement, mais cela ne dispense plus une source de conférence de posséder son propre `composition.yaml`. Après le refactor préalable, toute source `conferentiarum/`, `dioecesana/` ou `alia/` doit avoir ce fichier. Dans `conferentiarum/`, `include` reste interdit : la composition sert notamment à historiser l'applicabilité et, après implémentation d'ADR-016, les éventuelles exclusions.
+**Important :** le calendrier général reste présent implicitement, mais cela ne dispense pas une source de conférence de posséder son propre `composition.yaml`. Toute source non `DRAFT` de `conferentiarum/`, `dioecesana/` ou `alia/` doit avoir ce fichier. Dans `conferentiarum/`, `include` reste interdit : la composition sert notamment à historiser l'applicabilité et les éventuelles exclusions.
 
 Si vous ciblez une source non générale déjà présente, joignez aussi son `composition.yaml`. Pour une cible `dioecesana/` ou `alia/`, joignez les compositions des sources incluses qui permettent de comprendre les célébrations héritées concernées. Le fichier `generale/` n'a pas de composition propre. Si vous préparez une nouvelle source qui n'existe pas encore, il est normal que son fichier n'existe pas : la phase 4 devra le créer, après confirmation de sa période d'applicabilité et, pour `dioecesana/` ou `alia/`, de ses `include`.
 
@@ -199,7 +201,7 @@ sed -n '1,240p' ~/Téléchargements/liturgical-calendar-work/mon-propre/existing
 
 Joignez `existing-data.txt` au LLM et demandez-lui de compléter le rapprochement avec le même prompt 03. Le registre reste la référence pour distinguer les slugs actifs des tombstones ; les YAML apportent les informations sémantiques et liturgiques absentes du registre.
 
-Fournissez également les `composition.yaml` indiqués par le rapport de phase 3. Pour une source de conférence, son propre `composition.yaml` est obligatoire après le refactor, même si `include` y est interdit. Pour une cible diocésaine ou `alia/`, fournissez aussi les compositions des sources moins spécifiques incluses, dans la mesure où elles déterminent l'héritage des slugs examinés. Le fichier `generale/` n'a pas de `composition.yaml`.
+Fournissez également les `composition.yaml` indiqués par le rapport de phase 3. Pour une source de conférence, son propre `composition.yaml` est obligatoire (hors source `DRAFT`), même si `include` y est interdit. Pour une cible diocésaine ou `alia/`, fournissez aussi les compositions des sources moins spécifiques incluses, dans la mesure où elles déterminent l'héritage des slugs examinés. Le fichier `generale/` n'a pas de `composition.yaml`.
 
 Enregistrez le résultat final sous `03-reconciliation.md`. Il n'est pas nécessaire d'auditer toutes les périodes du rite : concentrez-vous sur les intervalles utiles aux différences et exclusions candidates.
 
@@ -264,9 +266,9 @@ corpus/romanus/<source>/i18n/fr_FR/<slug>.yaml
 
 Respectez l'organisation réellement utilisée par la source. Certaines sources rangent le `sanctorale` par mois ; d'autres propres utilisent un répertoire `sanctorale/` plat. Ne déplacez pas un fichier uniquement pour harmoniser son chemin avec le mois.
 
-Toute source non générale doit posséder `composition.yaml`. Pour une source de conférence, conservez le cas général dans le fichier de conférence ; le calendrier général reste implicite et `include` est interdit. Si une exception territoriale est réservée à un futur propre diocésain, un commentaire documentaire bref peut rester dans le YAML de conférence. Lorsque ce diocèse sera modélisé, l'exclusion effective sera déclarée dans le `composition.yaml` de sa source diocésaine.
+Toute source non générale et non `DRAFT` doit posséder `composition.yaml`. Pour une source de conférence, conservez le cas général dans le fichier de conférence ; le calendrier général reste implicite et `include` est interdit. Si une exception territoriale est réservée à un futur propre diocésain, un commentaire documentaire bref peut rester dans le YAML de conférence. Lorsque ce diocèse sera modélisé, l'exclusion effective sera déclarée dans le `composition.yaml` de sa source diocésaine.
 
-Exemple préparatoire d'une exclusion dans une composition de conférence, avec une seule période commençant par défaut en 1969 :
+Exemple d'une exclusion dans une composition de conférence, avec une seule période commençant par défaut en 1969 :
 
 ```yaml
 version: 1
@@ -275,11 +277,13 @@ history:
       - cornelii_et_cypriani
 ```
 
-N'ajoutez pas `include: generale` : le calendrier général est implicite. Ne copiez cet exemple que si le rédacteur a confirmé le retrait et si la phase 3 a vérifié que le slug est effectivement hérité pendant toute la période. Tant que l'implémentation Forge d'ADR-016 n'est pas intégrée, cet exemple reste préparatoire et ne doit pas être compilé.
+N'ajoutez pas `include: generale` : le calendrier général est implicite. Ne copiez cet exemple que si le rédacteur a confirmé le retrait et si la phase 3 a vérifié que le slug est effectivement hérité pendant toute la période.
 
 Ne modifiez pas manuellement `feast_registry.lock` ou `variant_registry.lock`. Le premier sert de référence en lecture seule pour le rapprochement des slugs ; Forge gère les FeastID lors de la validation.
 
-**Attention à ADR-016 :** si la contribution contient `exclude`, ne lancez pas la compilation tant que l'implémentation correspondante n'est pas présente dans Forge. La composition peut être préparée maintenant, mais elle doit rester identifiée comme préparatoire. Une fois le support implémenté, la compilation doit notamment valider que chaque slug exclu est hérité pendant toute la période concernée, qu'il n'est pas déclaré simultanément par la même source et que la liste n'est ni vide ni dupliquée.
+La compilation valide les exclusions (ADR-016) : chaque slug exclu doit être hérité pendant toute la période concernée, ne pas être déclaré par la même source sur ces années, et la liste ne doit être ni vide ni dupliquée.
+
+**Attention aux marqueurs `DRAFT` :** Forge refuse de compiler une cible marquée `DRAFT`, ou dont un `include` désigne une source `DRAFT`. Il ne lit ni une source `DRAFT` ni les dictionnaires d'une locale `DRAFT` : une compilation réussie ne les valide pas. Pour les valider, le mainteneur retire le marqueur avant de compiler.
 
 Avant la compilation, exécutez séparément :
 
@@ -312,7 +316,7 @@ cargo run -p liturgical-calendar-forge --bin kal-forge -- \
 
 Si plusieurs cibles doivent être compilées ensemble, l'option `-t` peut être répétée avec chaque identifiant exact.
 
-Si la compilation échoue, lisez le premier message d'erreur, corrigez la donnée concernée puis relancez la commande. Une erreur sur un ancien placeholder ou sur une autre célébration ne prouve pas automatiquement que le nouveau fichier est fautif ; vérifiez le chemin et le fichier indiqués par Forge. Si le YAML contient `exclude` alors que le support ADR-016 n'est pas encore implémenté, l'échec attendu sur cette clé n'est pas un défaut de la contribution : reportez la validation de cette composition jusqu'à l'intégration de l'implémentation.
+Si la compilation échoue, lisez le premier message d'erreur, corrigez la donnée concernée puis relancez la commande. Une erreur sur un ancien placeholder ou sur une autre célébration ne prouve pas automatiquement que le nouveau fichier est fautif ; vérifiez le chemin et le fichier indiqués par Forge.
 
 Examinez ensuite les modifications :
 
@@ -341,6 +345,5 @@ Le bon usage n'est pas de recommencer toutes les phases pour chaque détail.
 - **Erreur de structure, entrée oubliée ou décalage de dates** : revenez à la phase qui a produit le relevé concerné.
 - **Décision liturgique inconnue** : laissez-la visible. N'inventez pas une valeur uniquement pour obtenir un YAML complet.
 - **Exclusion héritée incertaine** : ne l'ajoutez pas par précaution. Confirmez d'abord que le slug est présent dans la chaîne moins spécifique, que la période est exacte et que le rédacteur souhaite réellement le retirer.
-- **Support ADR-016 absent** : conservez la composition avec `exclude` comme proposition préparatoire ; ne la présentez pas comme compilable.
 
 Le but est d'obtenir une première contribution exploitable avec un minimum de manipulations. Les investigations approfondies et les corrections de fond peuvent être traitées ensuite, selon les points de friction réellement importants.
