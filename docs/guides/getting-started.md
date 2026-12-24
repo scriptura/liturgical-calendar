@@ -202,7 +202,7 @@ Les identifiants des cibles sont dans `corpus/<rite>/variant_registry.lock`. La 
 ./target/release/kal-forge --reserve-variants
 ```
 
-La commande réserve, pour toutes les sources présentes du rite, celles qui n'ont pas encore d'identifiant, et ne compile rien. La compilation, elle, n'alloue jamais d'identifiant. Pour une cible non réservée, elle s'arrête avant toute écriture :
+La commande réserve un identifiant à chaque source du rite qui n'en a pas encore, hors sources `DRAFT` ([ADR-017](../architecture/adr/ADR-017-draft-markers.md)), et ne compile rien. La compilation, elle, n'alloue jamais d'identifiant. Pour une cible non réservée, elle s'arrête avant toute écriture :
 
 ```text
 [kal-forge] erreur : variant_id non réservé : romanus/alia/essai

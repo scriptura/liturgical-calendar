@@ -37,10 +37,13 @@ corpus/
     └── alia/<source>/               catégorie facultative
 
 <source>/
+├── DRAFT                            facultatif : exclut la source (interdit dans generale)
 ├── composition.yaml                 obligatoire, sauf generale (§2)
 ├── temporale/**/*.yaml
 ├── sanctorale/**/*.yaml
-└── i18n/<locale>/<slug>.yaml
+└── i18n/<locale>/
+    ├── DRAFT                        facultatif : exclut les dictionnaires de la locale (§8)
+    └── <slug>.yaml
 ```
 
 ### Identifiants de source
@@ -56,7 +59,13 @@ corpus/
 
 Les catégories de répertoire rangent les propres. Elles ne créent aucune relation entre eux : seul `composition.yaml` le fait.
 
-Dans un répertoire de source, la Forge ne lit que `composition.yaml`, `temporale/`, `sanctorale/` et `i18n/`. Tout autre fichier ou sous-répertoire (par exemple un marqueur `DRAFT`, ou un répertoire mal orthographié) est ignoré sans erreur ni avertissement. L'absence de `generale/` est une erreur, de même que l'absence de `composition.yaml` dans toute autre source.
+Dans un répertoire de source, la Forge ne lit que `composition.yaml`, `temporale/`, `sanctorale/` et `i18n/`, et reconnaît les marqueurs `DRAFT`. Tout autre fichier ou sous-répertoire (par exemple un répertoire mal orthographié) est ignoré sans erreur ni avertissement. L'absence de `generale/` est une erreur, de même que l'absence de `composition.yaml` dans toute autre source non DRAFT.
+
+### Marqueurs `DRAFT`
+
+Une entrée nommée exactement `DRAFT`, fichier ou répertoire, n'a de sens qu'à deux emplacements : `<source>/DRAFT` et `<source>/i18n/<locale>/DRAFT` (§8). Son contenu n'est jamais lu ([ADR-017](../architecture/adr/ADR-017-draft-markers.md)).
+
+Une source `DRAFT` est entièrement ignorée : ni composition, ni compilation, ni identité, ni locale. Son identifiant reste soumis à la règle de nommage ci-dessus. La sélectionner comme cible, la référencer par `include` ou marquer `generale` est une erreur.
 
 ### Fichiers de célébration
 
@@ -114,7 +123,7 @@ history:
 
 Deux contrôles distincts :
 
-- **Présence** : toute source découverte sous `conferentiarum/`, `dioecesana/` et `alia/` doit posséder `composition.yaml`, qu'elle soit ou non atteinte par une cible, marqueur `DRAFT` compris. Une absence fait échouer `kal-forge` (compilation de n'importe quelle cible et `--reserve-variants`) avant toute écriture des locks et des artefacts.
+- **Présence** : toute source non `DRAFT` découverte sous `conferentiarum/`, `dioecesana/` et `alia/` doit posséder `composition.yaml`, qu'elle soit ou non atteinte par une cible. Une absence fait échouer `kal-forge` (compilation de n'importe quelle cible et `--reserve-variants`) avant toute écriture des locks et des artefacts.
 - **Contenu** : le fichier n'est lu et validé que pour les sources atteignables depuis la cible : la cible, puis les `include` de toutes ses périodes, de proche en proche.
 
 Une source applicable sur tout le domaine, sans `include`, s'écrit :
@@ -136,7 +145,7 @@ history:
 - `exclude`, s'il est présent, est une liste non vide de slugs conformes à `[a-z][a-z0-9_]*`, sans doublon dans la liste. `[]`, `null`, une valeur scalaire ou un élément non textuel sont rejetés. Il est permis dans `conferentiarum/`, où `include` reste interdit.
 - Pour chaque année où une exclusion est active : le slug doit exister dans le résultat des sources moins spécifiques, juste avant l'application (sinon : exclusion orpheline).
 - Pour chaque année : une source ne peut pas exclure un slug et le déclarer avec un `history` actif.
-- Toute source référencée, dans n'importe quelle période, doit exister et être elle-même valide.
+- Toute source référencée, dans n'importe quelle période, doit exister, ne pas être `DRAFT` et être elle-même valide.
 - Pour chaque année : une source active ne peut pas inclure une source non applicable cette année-là.
 - Pour chaque année : les inclusions ne forment aucun cycle.
 
@@ -447,13 +456,13 @@ Dans les autres cas, l'ordre est : `precedence`, puis `class`, puis spécificit�
 
 ## 7. Identité : slug et FeastID
 
-L'identité d'une célébration est commune à toutes les cibles d'un rite. Elle est établie sur **toutes** les sources du rite, quelle que soit la cible compilée.
+L'identité d'une célébration est commune à toutes les cibles d'un rite. Elle est établie sur toutes les sources **non `DRAFT`** du rite, quelle que soit la cible compilée.
 
 Le FeastID est un entier de 16 bits, global au rite et opaque : `1..=65535`. Sa valeur ne porte aucune signification.
 
-Une source **introduit** un slug lorsqu'elle le déclare avec un `history`. L'inventaire porte sur toutes les sources du rite, y compris celles qu'aucune composition n'atteint et celles qui portent un marqueur `DRAFT` (non consulté).
+Une source **introduit** un slug lorsqu'elle le déclare avec un `history`. L'inventaire porte sur toutes les sources non `DRAFT` du rite, y compris celles qu'aucune composition n'atteint.
 
-Validation globale, appliquée à chaque fichier de célébration du rite :
+Validation globale, appliquée à chaque fichier de célébration des sources non `DRAFT` :
 
 - schéma racine, `version`, `class` et forme de `history` ;
 - au moins une source introductrice par slug ;
@@ -462,7 +471,7 @@ Validation globale, appliquée à chaque fichier de célébration du rite :
 Persistance dans `feast_registry.lock` :
 
 - un slug conserve son FeastID, quelle que soit l'évolution de ses sources ;
-- un slug retiré de tout le rite garde son identifiant réservé (`[[tombstones]]`, avec `id` et `slug`) et le récupère s'il revient ;
+- un slug qui n'est plus déclaré par aucune source non `DRAFT` garde son identifiant réservé (`[[tombstones]]`, avec `id` et `slug`) et le récupère s'il revient, notamment au retrait d'un marqueur `DRAFT` ;
 - renommer un fichier crée une nouvelle identité.
 
 Un nouveau slug reçoit `max(FeastID actifs ∪ retirés) + 1`, les nouveaux slugs étant traités en ordre lexicographique : un identifiant déjà émis n'est jamais réémis.
@@ -483,7 +492,7 @@ Il associe à chaque cible un `variant_id` stable, inscrit dans l'en-tête du `.
 - La clé est `<rite>/<identifiant de source>` (§1).
 - Un `variant_id` est un entier non nul, unique dans `entries` et `tombstones` réunis. Un lock qui viole ces règles est rejeté sans être corrigé.
 - Une cible sans entrée est refusée avant toute écriture : la compilation ne réserve rien.
-- `--reserve-variants` réserve un `variant_id` à chaque source du rite qui n'en a pas, qu'elle compile ou non : le plus petit entier absent de `entries` et de `tombstones`, dans l'ordre trié des clés. Les entrées et tombstones existantes ne changent pas.
+- `--reserve-variants` réserve un `variant_id` à chaque source non `DRAFT` du rite qui n'en a pas, qu'elle compile ou non : le plus petit entier absent de `entries` et de `tombstones`, dans l'ordre trié des clés. Les entrées et tombstones existantes ne changent pas : une source devenue `DRAFT` conserve sa réservation et la retrouve.
 
 ## 8. Dictionnaires i18n
 
@@ -514,6 +523,15 @@ history:
 - Pour `label` et `annotation`, `null` (ou `~`) équivaut à un champ absent. Une entrée où les deux sont absents ou `null` est une erreur.
 - Le nom de locale tient en 6 octets UTF-8 (`la`, `fr_FR`, `en_EN`). Les octets sont comptés, pas les caractères. Un nom plus long dans une source de la chaîne est une erreur : aucun artefact de la cible n'est produit, le nom n'est jamais tronqué.
 
+### Locale `DRAFT`
+
+`<source>/i18n/<locale>/DRAFT` exclut les dictionnaires de cette locale pour cette seule source :
+
+- la locale reste déclarée et produite, et son nom reste limité à 6 octets ;
+- aucun fichier du répertoire n'est lu : ni syntaxe, ni slug orphelin, ni contribution ;
+- les valeurs des sources moins spécifiques restent héritées, puis le repli latin s'applique ;
+- `la` ne fait pas exception : un libellé latin effectif reste obligatoire.
+
 ### Validation
 
 - `label` : au moins 3 caractères, sans espace en début ni en fin, sans caractère de contrôle autre que la tabulation.
@@ -525,7 +543,7 @@ Les bornes i18n sont indépendantes des bornes de la célébration : aucune corr
 
 ### Sémantique
 
-- Seules les sources des chaînes de la cible sont lues.
+- Seules les sources des chaînes de la cible sont lues ; les dictionnaires d'une locale `DRAFT` ne le sont pas.
 - La résolution porte sur le registre effectif après exclusions. Les dictionnaires hérités d'un slug exclu restent valides (et leur syntaxe reste vérifiée) : ils ne produisent aucun enregistrement pour les années exclues, et aucun libellé latin n'est exigé pour ces années.
 - Les locales produites sont l'union des répertoires de locale de ces sources, plus `la`. Une locale dont le répertoire existe sans dictionnaire est produite. Dans `i18n/`, les entrées qui ne sont pas des répertoires de locale, et dans une locale les fichiers sans extension `.yaml` (donc `.yml`), sont ignorés.
 - `label` et `annotation` sont résolus séparément, année par année : la source la plus spécifique qui fournit le champ l'emporte.
@@ -547,9 +565,10 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 **Source**
 
 - [ ] Nom conforme à `[a-z][a-z0-9_]*`
-- [ ] `composition.yaml` présent (toute source hors `generale`)
+- [ ] `composition.yaml` présent (toute source non `DRAFT` hors `generale`)
 - [ ] Chaque slug d'`exclude` est hérité pendant toute la période, et n'est pas déclaré par la même source sur ces années
 - [ ] Répertoires nommés exactement `temporale/`, `sanctorale/`, `i18n/` (un autre nom est ignoré)
+- [ ] Aucun marqueur `DRAFT` resté sur une source ou une locale à publier ; jamais sur `generale`
 
 **Célébration**
 
@@ -578,4 +597,5 @@ Chaque ligne indique son statut : **limite** (comportement implémenté, assumé
 | limite | Rattachement avant la première période | Une cible sans période pour l'année retombe sur `generale`. Aucun ancien rattachement n'est reconstruit. |
 | limite | `class` | Une valeur par slug pour tout le rite, immuable. |
 | limite | Bornes i18n | Indépendantes de celles des célébrations (§8). |
+| limite | `DRAFT` | Deux emplacements seulement, sans bornes temporelles. Aucun marqueur par célébration ni par période. |
 | absent | Vigiles au-delà de `has_vigil_mass` | `has_vigil_mass` est accepté et implémenté (§4.2, §4.4). Aucun autre modèle de vigile n'est défini. |

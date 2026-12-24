@@ -39,6 +39,7 @@ Le contrat de données entre la Forge et le Core est constitué des formats `.ka
 | `.kald` et `.lits` issus de la même composition | [013](adr/ADR-013-source-composition.md) |
 | Une célébration, un slug ; un FeastID unique dans le rite, jamais réattribué après retrait | [007](adr/ADR-007-slug-neutrality.md), [014](adr/ADR-014-global-identity.md) |
 | Une célébration héritée peut être exclue explicitement d'une cible sans que son identité globale change | [013](adr/ADR-013-source-composition.md), [016](adr/ADR-016-composition-exclusions.md), [014](adr/ADR-014-global-identity.md) |
+| Un contenu `DRAFT` n'entre dans aucun artefact ; un identifiant retiré de ce fait reste réservé | [017](adr/ADR-017-draft-markers.md), [014](adr/ADR-014-global-identity.md) |
 | Aucune célébration perdue sans règle explicite | [002](adr/ADR-002-declarative-transfers.md) |
 | Ordre total des célébrations, conservé dans l'artefact | [012](adr/ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md) |
 | Donnée invalide ou insoluble = erreur de compilation | [010](adr/ADR-010-Boundary-Normalization.md), [002](adr/ADR-002-declarative-transfers.md) |
@@ -46,7 +47,7 @@ Le contrat de données entre la Forge et le Core est constitué des formats `.ka
 
 ## Parcours de lecture
 
-1. **Modèle d'ensemble** : [013](adr/ADR-013-source-composition.md) → [016](adr/ADR-016-composition-exclusions.md) → [014](adr/ADR-014-global-identity.md) → [015](adr/ADR-015-temporal-reference-frame.md)
+1. **Modèle d'ensemble** : [013](adr/ADR-013-source-composition.md) → [016](adr/ADR-016-composition-exclusions.md) → [014](adr/ADR-014-global-identity.md) → [017](adr/ADR-017-draft-markers.md) → [015](adr/ADR-015-temporal-reference-frame.md)
 2. **Pipeline de la Forge** : [010](adr/ADR-010-Boundary-Normalization.md) → [001](adr/ADR-001-doy-resolution-season-independence.md) → [008](adr/ADR-008-tempus-ordinarium-sunday-resolution.md) → [012](adr/ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md) → [002](adr/ADR-002-declarative-transfers.md) → [009](adr/ADR-009-encoding-of-operational-liturgical-phases.md)
 3. **Consommer les artefacts** : [015](adr/ADR-015-temporal-reference-frame.md) → [006](adr/ADR-006-binary-layout-and-vesperal-projection.md) → [000](adr/ADR-000-binary-validation-and-integrity-strategy.md) → [011](<adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>)
 4. **Écrire le corpus** : [contrat YAML](../contracts/liturgical-scheme.md), puis [007](adr/ADR-007-slug-neutrality.md)
@@ -71,6 +72,7 @@ La numérotation identifie une décision ; elle n'est ni continue ni réutilisé
 | [014](adr/ADR-014-global-identity.md) | Identité | identifiants globaux au rite, épinglés par des locks ; `variant_id` réservés explicitement |
 | [015](adr/ADR-015-temporal-reference-frame.md) | Référentiel temporel | pseudo-DOY à 366 slots, arithmétique en jours civils |
 | [016](adr/ADR-016-composition-exclusions.md) | Exclusions de composition | `exclude` retire localement et par période des célébrations héritées ; identité inchangée |
+| [017](adr/ADR-017-draft-markers.md) | Marqueurs `DRAFT` | exclusion d'une source, ou des dictionnaires d'une locale d'une source |
 
 ## Documents et autorité
 

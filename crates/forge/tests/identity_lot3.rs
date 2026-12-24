@@ -86,7 +86,7 @@ const PASCHA: &str = "version: 1\nclass: dominus\nhistory:\n  - mobile:\n      a
 /// - `conferentiarum/c` : introduit `n`, delta sur `a` ;
 /// - `dioecesana/d` → inclut `c` ; introduit `x` ;
 /// - `dioecesana/e` → général seul ; introduit `y` et réintroduit `n` ;
-/// - `alia/z` (DRAFT) : introduit `w`, hors de toute cible compilée ;
+/// - `alia/z` : introduit `w`, hors de toute cible compilée ;
 /// - bruit : i18n, README, `composition.yaml`, fichier au niveau catégorie.
 fn reference_rite(name: &str) -> Rite {
     let r = Rite::new(name);
@@ -110,7 +110,6 @@ fn reference_rite(name: &str) -> Rite {
         )
         .feast("dioecesana/e", "y", &full("proprium", 4, 10))
         .feast("dioecesana/e", "n", &full("sanctus", 2, 11))
-        .write("alia/z/DRAFT", "")
         .write(
             "alia/z/composition.yaml",
             "version: 1\nhistory:\n  - from: 1969\n",
@@ -143,7 +142,6 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
     // Même contenu, fichiers créés dans l'ordre inverse.
     let r2 = Rite::new("order_2");
     r2.feast("alia/z", "w", &full("proprium", 5, 10))
-        .write("alia/z/DRAFT", "")
         .write(
             "alia/z/composition.yaml",
             "version: 1\nhistory:\n  - from: 1969\n",
@@ -182,10 +180,11 @@ fn inventory_is_deterministic_and_independent_of_file_creation_order() {
 }
 
 #[test]
-fn draft_sources_are_part_of_the_universe() {
+fn draft_sources_are_outside_the_universe() {
     let r = reference_rite("draft");
+    r.write("alia/z/DRAFT", "");
     let table = r.sync(&r.lock_path("feast_registry.lock")).unwrap();
-    table.get("w").expect("slug d'une source DRAFT");
+    assert_eq!(table.get("w"), None);
 }
 
 #[test]

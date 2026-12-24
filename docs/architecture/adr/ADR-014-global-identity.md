@@ -19,7 +19,7 @@ Les deux mécanismes sont indépendants : les règles de l'un ne s'appliquent pa
 
 L'identité d'une célébration est **globale au rite**. Une célébration a le même FeastID dans tous les artefacts.
 
-- **Sources examinées** : toutes celles du rite, sources `DRAFT` comprises, indépendamment de la cible demandée, de la composition et de l'année.
+- **Sources examinées** : toutes les sources non `DRAFT` du rite, indépendamment de la cible demandée, de la composition et de l'année. Le filtrage est défini par [ADR-017](ADR-017-draft-markers.md).
 - **Fichiers examinés** : les `.yaml` et `.yml` de `temporale/` et `sanctorale/`, récursivement. Un fichier vide ne déclare rien.
 - **Introductrice** d'un slug : source dont le fichier porte un `history` non vide. L'applicabilité temporelle des entrées n'est pas une condition. Un `history: []` est une erreur.
 - **Présence** : tout slug déclaré a au moins une introductrice, sinon `IdentityWithoutIntroducer`. Un fichier sans `history` n'introduit rien, mais maintient le slug présent.
@@ -39,7 +39,7 @@ Entier global et **opaque**, dans `1..=65535` ; `0` n'est jamais un FeastID. Sa 
 | slug enregistré, sources modifiées | FeastID conservé |
 | introductrice retirée, une autre subsiste | FeastID conservé |
 | plus aucune introductrice, slug encore présent | `IdentityWithoutIntroducer`, pas de retrait |
-| slug absent de toutes les sources | identifiant réservé (*tombstone*) |
+| slug absent de toutes les sources non `DRAFT` | identifiant réservé (*tombstone*) |
 | slug réintroduit | récupère son FeastID |
 | identifiant `65535` atteint | `FeastIDExhausted` |
 
@@ -57,13 +57,13 @@ Le `variant_id` est unique **au sein d'un rite**, pas entre rites. Le Core ne l'
 
 | Situation | Effet |
 | --- | --- |
-| `kal-forge --reserve-variants` | chaque source du rite sans réservation reçoit le plus petit entier positif absent des `entries` et des `tombstones` |
+| `kal-forge --reserve-variants` | chaque source non `DRAFT` du rite sans réservation reçoit le plus petit entier positif absent des `entries` et des `tombstones` |
 | compilation d'une cible réservée | lecture seule du registre |
 | compilation d'une cible non réservée | erreur avant toute écriture |
 | cible disparue du corpus | entrée conservée ; la Forge ne crée pas de *tombstone* |
 | cible réintroduite sous la même clé | récupère son identifiant |
 
-**Postcondition de `--reserve-variants`** : une exécution réussie réserve toutes les sources découvertes pour le rite (`generale`, `conferentiarum/*`, `dioecesana/*`, `alia/*`), qu'elles compilent ou non. La découverte est celle de l'univers d'identité.
+**Postcondition de `--reserve-variants`** : une exécution réussie réserve toutes les sources découvertes pour le rite (`generale`, `conferentiarum/*`, `dioecesana/*`, `alia/*`, hors sources `DRAFT`), qu'elles compilent ou non. La découverte est celle de l'univers d'identité.
 
 La compilation exige la réservation des cibles demandées. Elle ne crée aucune réservation et ne modifie pas le registre. Une source ajoutée ensuite au corpus doit être réservée avant d'être compilée : le registre n'est pas exhaustif en permanence.
 

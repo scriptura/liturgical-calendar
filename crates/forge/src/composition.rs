@@ -40,6 +40,12 @@ pub const YEAR_MAX: u16 = 2399;
 /// Nom du fichier de composition, à la racine du propre.
 pub const COMPOSITION_FILE: &str = "composition.yaml";
 
+/// Nom exact du marqueur d'exclusion (ADR-017), fichier ou répertoire.
+///
+/// Reconnu à la racine d'une source et dans `i18n/<locale>/`, nulle part
+/// ailleurs.
+pub const DRAFT_MARKER: &str = "DRAFT";
+
 // ---------------------------------------------------------------------------
 // Erreurs
 // ---------------------------------------------------------------------------
@@ -119,6 +125,21 @@ pub enum CompositionError {
     /// `composition.yaml` absent pour une source autre que `generale`.
     MissingComposition {
         source: SourceId,
+        path: PathBuf,
+    },
+    /// Cible explicitement demandée portant le marqueur `DRAFT` (ADR-017).
+    DraftSource {
+        source: SourceId,
+        path: PathBuf,
+    },
+    /// `include` (toutes périodes confondues) vers une source `DRAFT`.
+    DraftInclude {
+        declaring: SourceId,
+        included: SourceId,
+        path: PathBuf,
+    },
+    /// `generale` porte le marqueur `DRAFT`, ce qui est interdit.
+    DraftGenerale {
         path: PathBuf,
     },
     /// Répertoire de source absent (cible ou référence d'`include`).
@@ -480,6 +501,50 @@ impl Node {
     }
 }
 
+/// `true` si `dir` contient une entrée nommée exactement [`DRAFT_MARKER`].
+///
+/// Comparaison sur le nom d'entrée : la casse reste significative sur un système
+/// de fichiers insensible à la casse. Le contenu du marqueur n'est jamais lu.
+/// Un `dir` absent ne porte pas de marqueur.
+pub fn has_draft_marker(dir: &Path) -> std::io::Result<bool> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(false);
+        }
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        if entry?.file_name() == DRAFT_MARKER {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// [`has_draft_marker`] à la racine d'une source du rite.
+pub(crate) fn is_draft_source(
+    rite_root: &Path,
+    source: &SourceId,
+) -> Result<bool, CompositionError> {
+    let dir = rite_root.join(source.as_str());
+    has_draft_marker(&dir).map_err(|e| CompositionError::Io {
+        path: dir,
+        message: e.to_string(),
+    })
+}
+
+/// Invariant du rite : `generale` n'est jamais `DRAFT`.
+pub(crate) fn require_published_generale(rite_root: &Path) -> Result<(), CompositionError> {
+    let generale = SourceId::generale();
+    if is_draft_source(rite_root, &generale)? {
+        return Err(CompositionError::DraftGenerale {
+            path: rite_root.join(generale.as_str()).join(DRAFT_MARKER),
+        });
+    }
+    Ok(())
+}
+
 /// Vérifie la présence de `composition.yaml` pour une source découverte, sans
 /// le lire. `generale` en est dispensée.
 ///
@@ -523,6 +588,7 @@ impl CompositionGraph {
     /// (`corpus/<rite>/`). Seule fonction du module qui lit des fichiers.
     ///
     /// Vérifie, pour chaque source atteignable : existence du répertoire,
+    /// absence du marqueur `DRAFT` (avant toute lecture de son contenu),
     /// présence de `composition.yaml`, validité du schéma,
     /// existence des sources référencées (toutes périodes confondues).
     /// Les identifiants sont validés par [`SourceId::parse`] avant toute
@@ -532,6 +598,7 @@ impl CompositionGraph {
         let mut exclusions = Exclusions::new();
         let mut queue: VecDeque<(SourceId, Option<SourceId>)> = VecDeque::new();
         queue.push_back((target.clone(), None));
+        require_published_generale(rite_root)?;
 
         while let Some((id, referenced_by)) = queue.pop_front() {
             if id.is_generale() || nodes.contains_key(&id) {
@@ -542,6 +609,17 @@ impl CompositionGraph {
                 return Err(CompositionError::UnknownSource {
                     source: id,
                     referenced_by,
+                });
+            }
+            if is_draft_source(rite_root, &id)? {
+                let path = dir.join(DRAFT_MARKER);
+                return Err(match referenced_by {
+                    Some(declaring) => CompositionError::DraftInclude {
+                        declaring,
+                        included: id,
+                        path,
+                    },
+                    None => CompositionError::DraftSource { source: id, path },
                 });
             }
             let file = dir.join(COMPOSITION_FILE);

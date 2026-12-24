@@ -73,7 +73,7 @@ kal-read list --from <AAAA-MM-JJ> --to <AAAA-MM-JJ>
 
 ```
 corpus/<rite>/
-  ↓ Identités          inventaire de toutes les sources → table globale des FeastID      identity, lock
+  ↓ Identités          inventaire des sources non DRAFT → table globale des FeastID      identity, lock
   ↓ Composition        graphe de la cible (composition.yaml) → époques de chaîne          composition
   ↓ Registre effectif  fusion des sources par célébration, puis par champ                 effective
   ↓ i18n               dictionnaires des mêmes époques ; latin obligatoire, repli résolu  i18n
@@ -83,7 +83,7 @@ corpus/<rite>/
   ↓ Packing            .kald, puis un .lits par locale                                   packing, lits_writer
 ```
 
-- **Identité.** Les FeastID sont communes à toutes les cibles d'un rite : elles sont établies à partir de toutes les sources de `corpus/<rite>/`, indépendamment de la cible et de l'année.
+- **Identité.** Les FeastID sont communes à toutes les cibles d'un rite : elles sont établies à partir de toutes les sources non `DRAFT` de `corpus/<rite>/` ([ADR-017](../../docs/architecture/adr/ADR-017-draft-markers.md)), indépendamment de la cible et de l'année.
 - **Composition.** Pour une cible et une année, la chaîne va du général au plus spécifique. Une *époque* est un intervalle maximal d'années à chaîne identique.
 - **Un seul chemin pour `.kald` et `.lits`.** Les époques qui construisent le registre effectif sélectionnent aussi les sources i18n. Il n'existe pas de découverte de sources propre aux libellés.
 - **Matérialisation en deux passes.** Le Feast Registry doit être complet, sur toutes les années, avant la génération de la Timeline : chaque `TimelineEntry` référence un `registry_index`. Les invariants d'une fête (couleur, nature, préséance) ne sont sérialisés qu'une fois.
@@ -118,7 +118,7 @@ Une source peut contenir `temporale/`, `sanctorale/` et `i18n/<locale>/`. La ré
 | `dioecesana/`     | obligatoire                                         | facultatif |
 | `alia/`           | obligatoire                                         | facultatif |
 
-Toute source hors `generale` doit posséder ce fichier, même si aucune cible ne l'atteint. Un propre de conférence est fondé directement et implicitement sur le général ; son `composition.yaml` ne fait que borner son applicabilité. Une période de `dioecesana/` ou `alia/` inclut au plus un propre intermédiaire :
+Toute source non `DRAFT` hors `generale` doit posséder ce fichier, même si aucune cible ne l'atteint. Un propre de conférence est fondé directement et implicitement sur le général ; son `composition.yaml` ne fait que borner son applicabilité. Une période de `dioecesana/` ou `alia/` inclut au plus un propre intermédiaire :
 
 ```yaml
 # corpus/romanus/dioecesana/sancti_stephani/composition.yaml
@@ -167,8 +167,8 @@ corpus/<rite>/feast_registry.lock     FeastID par slug, unique pour tout le rite
 corpus/<rite>/variant_registry.lock   variant_id par cible (<rite>/<SourceId>)
 ```
 
-- Un slug retiré de toutes les sources est tombstoné (`[[tombstones]]`) : son ID n'est jamais réalloué à un autre slug, et il le retrouve s'il réapparaît.
-- Un `variant_id` est réservé par `kal-forge --reserve-variants`, pour toutes les sources du rite. La compilation lit le lock sans le modifier et refuse une cible non réservée. Une clé historique reste une réservation.
+- Un slug retiré de toutes les sources non `DRAFT` est tombstoné (`[[tombstones]]`) : son ID n'est jamais réalloué à un autre slug, et il le retrouve s'il réapparaît.
+- Un `variant_id` est réservé par `kal-forge --reserve-variants`, pour toutes les sources non `DRAFT` du rite. La compilation lit le lock sans le modifier et refuse une cible non réservée. Une clé historique reste une réservation.
 - `feast_registry.lock` n'est écrit qu'en cas de succès de la synchronisation.
 
 ## i18n

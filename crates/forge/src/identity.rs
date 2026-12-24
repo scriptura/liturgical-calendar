@@ -3,8 +3,9 @@
 //! L'identité d'une célébration (slug → FeastID) est commune à toutes les
 //! cibles d'un rite. Elle est établie à partir de **toutes** les sources de
 //! `corpus/<rite>/` (`generale`, `conferentiarum/*`, `dioecesana/*`,
-//! `alia/*`, sources `DRAFT` comprises), indépendamment de toute chaîne de
-//! composition, de toute cible et de toute année.
+//! `alia/*`) à l'exception de celles qui portent le marqueur `DRAFT` (ADR-017),
+//! indépendamment de toute chaîne de composition, de toute cible et de toute
+//! année.
 //!
 //! # Étages
 //!
@@ -16,7 +17,7 @@
 //!    cohérence globale de `class`.
 //! 3. [`assign_feast_ids`] — fonction pure sur le lock : l'ID épinglé fait
 //!    autorité, résurrection des slugs réintroduits, allocation des nouveaux
-//!    slugs, tombstoning des slugs absents de tout le rite.
+//!    slugs, tombstoning des slugs absents de toutes les sources publiées.
 //!
 //! [`sync_feast_registry_lock`] enchaîne les trois étages et persiste le lock
 //! à un chemin **explicite** (jamais `variant_registry.lock`).
@@ -29,7 +30,9 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::composition::{SourceId, require_composition_file};
+use crate::composition::{
+    SourceId, is_draft_source, require_composition_file, require_published_generale,
+};
 use crate::error::{ForgeError, ParseError};
 use crate::ingestion::collect_yaml_recursive;
 use crate::lock::FeastRegistryLock;
@@ -105,23 +108,29 @@ pub fn parse_identity_probe(
 // Inventaire (I/O)
 // ---------------------------------------------------------------------------
 
-/// Énumère les sources du rite, triées par `SourceId`.
+/// Énumère les sources publiées (non `DRAFT`) du rite, triées par `SourceId`.
 ///
 /// `generale/` est obligatoire ([`ForgeError::GeneraleMissing`]). Sous
 /// `conferentiarum/`, `dioecesana/` et `alia/` (facultatifs), chaque
 /// sous-répertoire est une source et doit former un `SourceId` valide ; les
-/// fichiers ordinaires sont ignorés. Le marqueur `DRAFT` n'est pas consulté.
+/// fichiers ordinaires sont ignorés.
 ///
-/// Toute source autre que `generale` doit posséder `composition.yaml`, qu'elle
+/// Une source portant le marqueur `DRAFT` est écartée après validation de son
+/// identifiant et avant toute lecture de son contenu (ADR-017). Sur `generale`,
+/// le marqueur est une erreur ([`CompositionError::DraftGenerale`]).
+///
+/// Toute source publiée autre que `generale` doit posséder `composition.yaml`, qu'elle
 /// soit ou non atteinte par une cible ([`CompositionError::MissingComposition`],
 /// première source fautive en ordre de `SourceId`).
 ///
 /// [`CompositionError::MissingComposition`]: crate::composition::CompositionError::MissingComposition
+/// [`CompositionError::DraftGenerale`]: crate::composition::CompositionError::DraftGenerale
 pub fn list_rite_sources(rite_root: &Path) -> Result<Vec<SourceId>, ForgeError> {
     let generale = rite_root.join(SourceId::GENERALE);
     if !generale.is_dir() {
         return Err(ForgeError::GeneraleMissing { path: generale });
     }
+    require_published_generale(rite_root)?;
     let mut sources = vec![SourceId::generale()];
     for category in ["conferentiarum", "dioecesana", "alia"] {
         let dir = rite_root.join(category);
@@ -138,14 +147,19 @@ pub fn list_rite_sources(rite_root: &Path) -> Result<Vec<SourceId>, ForgeError> 
         }
     }
     sources.sort();
-    for source in &sources {
-        require_composition_file(rite_root, source)?;
+    let mut published = Vec::with_capacity(sources.len());
+    for source in sources {
+        if !source.is_generale() && is_draft_source(rite_root, &source)? {
+            continue;
+        }
+        require_composition_file(rite_root, &source)?;
+        published.push(source);
     }
-    Ok(sources)
+    Ok(published)
 }
 
 /// Inventaire global : un probe par fichier de célébration non vide de
-/// chaque source (`temporale/**` et `sanctorale/**`, `.yaml`/`.yml`).
+/// chaque source publiée (`temporale/**` et `sanctorale/**`, `.yaml`/`.yml`).
 ///
 /// Le contenu de `composition.yaml`, `i18n/` et les autres fichiers ne sont
 /// pas lus.

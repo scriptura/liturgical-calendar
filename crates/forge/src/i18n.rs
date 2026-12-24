@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::composition::{SourceId, YEAR_MAX, YEAR_MIN};
+use crate::composition::{SourceId, YEAR_MAX, YEAR_MIN, has_draft_marker};
 use crate::effective::CompositionEpoch;
 use crate::error::{ForgeError, ParseError};
 use crate::registry::FeastRegistry;
@@ -292,6 +292,9 @@ fn sorted_children(dir: &Path, want_dir: bool) -> Result<Vec<PathBuf>, ForgeErro
 /// Charge les dictionnaires i18n des **seules** sources présentes dans au
 /// moins une époque (D-6.4). Une source sans répertoire `i18n/` n'apparaît
 /// pas. Parcours trié ; entrées hors `{lang}/{slug}.yaml` ignorées.
+///
+/// Une locale portant le marqueur `DRAFT` reste déclarée, mais aucun de ses
+/// dictionnaires n'est lu (ADR-017).
 pub(crate) fn load_epoch_dicts(
     rite_root: &Path,
     epochs: &[CompositionEpoch],
@@ -320,6 +323,9 @@ pub(crate) fn load_epoch_dicts(
             crate::lits_writer::validate_locale(&lang)?;
             // Une locale déclarée sans fichier reste déclarée (D-10).
             let slugs = by_lang.entry(lang.clone()).or_default();
+            if has_draft_marker(&lang_path).map_err(ForgeError::Io)? {
+                continue;
+            }
             for yaml in sorted_children(&lang_path, false)? {
                 if yaml.extension().is_none_or(|x| x != "yaml") {
                     continue;

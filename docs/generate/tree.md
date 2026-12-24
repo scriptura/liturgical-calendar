@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-24 00:14:34
+**Généré le:** 2026-12-24 08:47:42
 
 ## Racine du Workspace
 
@@ -79,6 +79,7 @@
 │   │   │   ├── composition_exclusions.rs
 │   │   │   ├── composition_lot1.rs
 │   │   │   ├── conformity_2025.rs
+│   │   │   ├── draft_markers.rs
 │   │   │   ├── effective_lot2.rs
 │   │   │   ├── format_compat.rs
 │   │   │   ├── full_range.rs
@@ -109,7 +110,7 @@
 ├── LICENSE-MIT
 └── rust-toolchain.toml
 
-26 directories, 77 files
+26 directories, 78 files
 ```
 
 ## Documentation du projet
@@ -131,7 +132,8 @@
 │   │   ├── ADR-013-source-composition.md
 │   │   ├── ADR-014-global-identity.md
 │   │   ├── ADR-015-temporal-reference-frame.md
-│   │   └── ADR-016-composition-exclusions.md
+│   │   ├── ADR-016-composition-exclusions.md
+│   │   └── ADR-017-draft-markers.md
 │   └── README.md
 ├── contracts
 │   └── liturgical-scheme.md
@@ -193,6 +195,6 @@
 │       └── README.md
 └── README.md
 
-13 directories, 64 files
+13 directories, 65 files
 ```
 

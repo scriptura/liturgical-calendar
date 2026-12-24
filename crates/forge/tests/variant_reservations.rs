@@ -19,9 +19,9 @@ struct Sandbox {
 }
 
 impl Sandbox {
-    /// `generale` compilable ; `alia/zz` (sans célébration) et
-    /// `conferentiarum/draft` (marqueur `DRAFT`) ne sont pas compilés mais sont
-    /// des sources.
+    /// `generale` compilable ; `alia/zz` (sans célébration) n'est pas compilé
+    /// mais est une source ; `conferentiarum/draft` (marqueur `DRAFT`) est
+    /// ignorée.
     fn new(name: &str) -> Self {
         let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
             .join("variant_reservations")
@@ -129,7 +129,7 @@ fn one_unreserved_target_rejects_the_whole_invocation() {
 }
 
 #[test]
-fn reserve_covers_every_source_in_sorted_order_and_only_writes_the_lock() {
+fn reserve_covers_every_published_source_in_sorted_order_and_only_writes_the_lock() {
     let sb = Sandbox::new("all_sources");
     fs::write(
         sb.lock_path(),
@@ -142,14 +142,7 @@ fn reserve_covers_every_source_in_sorted_order_and_only_writes_the_lock() {
 
     let lock = VariantRegistryLock::load(&sb.lock_path()).unwrap();
     let entries: Vec<(&str, u16)> = lock.entries.iter().map(|(k, &v)| (k.as_str(), v)).collect();
-    assert_eq!(
-        entries,
-        [
-            ("romanus/alia/zz", 3),
-            ("romanus/conferentiarum/draft", 4),
-            ("romanus/generale", 2),
-        ]
-    );
+    assert_eq!(entries, [("romanus/alia/zz", 3), ("romanus/generale", 2),]);
     assert_eq!(lock.tombstones["romanus/universale"], 1);
 
     // Seul le lock des variantes a changé : ni FeastID, ni artefacts.

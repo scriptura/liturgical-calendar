@@ -7,7 +7,7 @@ use liturgical_calendar_forge::{
     FeastIdTable, ForgeError,
     artifacts::{self, CompatId},
     build_effective_registry, compile_effective_with_i18n,
-    composition::{CompositionError, SourceId},
+    composition::{CompositionError, CompositionGraph, DRAFT_MARKER, SourceId, has_draft_marker},
     identity::list_rite_sources,
     sync_feast_registry_lock,
     variant_lock::VariantRegistryLock,
@@ -23,13 +23,17 @@ Exemples :
   kal-forge --emit lits                       libellés seuls, à côté d'un .kald compatible
   kal-forge --reserve-variants                réserve les variant_id manquants
 
+Une source portant une entrée DRAFT à sa racine est ignorée : elle ne peut être
+ni ciblée ni incluse.
+
 Seul le rite « romanus » est pris en charge : --rite désigne le dossier
 <CORPUS>/<RITE>/ et le champ `rite` des artefacts, pas un jeu de règles.
 
 Les chemins relatifs partent du répertoire courant. La compilation met à jour
 feast_registry.lock dans <CORPUS>/<RITE>/. Elle ne modifie jamais
 variant_registry.lock : une cible sans réservation est refusée avant toute
-écriture. --reserve-variants réserve toutes les sources du rite, sans compiler.
+écriture. --reserve-variants réserve toutes les sources non DRAFT du rite, sans
+compiler.
 
 --emit kald|lits compile intégralement et ne limite que la publication. Une
 publication qui laisserait un couple .kald / .lits incompatible est refusée ;
@@ -130,6 +134,9 @@ fn run(args: &Args) -> Result<Vec<String>, CliError> {
     // ── Sélection : validation complète avant tout effet de bord ─────────────
     let targets = select_targets(args)?;
     let rite_root = args.corpus.join(&args.rite);
+    if !args.reserve_variants {
+        reject_draft_dependencies(&rite_root, &targets)?;
+    }
     let variant_lock_path = rite_root.join("variant_registry.lock");
     let mut variant_lock = VariantRegistryLock::load(&variant_lock_path)
         .map_err(|e| CliError::Runtime(format!("variant_registry.lock : {e}")))?;
@@ -175,6 +182,37 @@ fn run(args: &Args) -> Result<Vec<String>, CliError> {
     Ok(failed)
 }
 
+/// Refuse l'invocation, avant tout effet de bord, si la composition d'une cible
+/// atteint une source `DRAFT` (ADR-017). Sans ce contrôle anticipé, la
+/// synchronisation globale des FeastID écrirait le lock, ou échouerait sur un
+/// diagnostic qui ne nomme pas la dépendance fautive.
+///
+/// Les autres erreurs de composition restent rapportées cible par cible.
+fn reject_draft_dependencies(rite_root: &Path, targets: &[SourceId]) -> Result<(), CliError> {
+    let errors: Vec<String> = targets
+        .iter()
+        .filter_map(|target| match CompositionGraph::load(rite_root, target) {
+            Err(CompositionError::DraftInclude {
+                declaring,
+                included,
+                path,
+            }) => Some(format!(
+                "cible {target} : {declaring} inclut la source DRAFT {included} ({})",
+                path.display()
+            )),
+            Err(e @ CompositionError::DraftGenerale { .. }) => {
+                Some(format!("cible {target} : {e}"))
+            }
+            _ => None,
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CliError::Runtime(errors.join("\n[kal-forge] erreur : ")))
+    }
+}
+
 /// Clé d'une cible dans `variant_registry.lock`.
 fn variant_key(rite: &str, source: &SourceId) -> String {
     format!("{rite}/{}", source.as_str())
@@ -209,7 +247,8 @@ fn reserved_targets(
     }
 }
 
-/// Réserve toutes les sources présentes, qu'elles compilent ou non.
+/// Réserve toutes les sources publiées (non `DRAFT`), qu'elles compilent ou
+/// non. Les réservations existantes des sources `DRAFT` sont conservées.
 fn reserve_variants(
     rite: &str,
     rite_root: &Path,
@@ -251,6 +290,11 @@ fn is_directory(path: &Path) -> Result<bool, CliError> {
             path.display()
         ))),
     }
+}
+
+/// `true` si la source de répertoire `dir` porte le marqueur `DRAFT`.
+fn is_draft(dir: &Path) -> Result<bool, CliError> {
+    has_draft_marker(dir).map_err(|e| CliError::Runtime(format!("accès à {} : {e}", dir.display())))
 }
 
 /// Parse, valide et ordonne les cibles. Toutes les erreurs de sélection sont
@@ -315,6 +359,16 @@ fn select_targets(args: &Args) -> Result<Vec<SourceId>, CliError> {
                     id.as_str(),
                     dir.display()
                 ));
+            } else if is_draft(&dir)? {
+                let marker = dir.join(DRAFT_MARKER);
+                errors.push(if id.is_generale() {
+                    format!(
+                        "generale ne peut pas être DRAFT : retirez {}",
+                        marker.display()
+                    )
+                } else {
+                    format!("cible DRAFT : {id} ({})", marker.display())
+                });
             }
         }
     }
