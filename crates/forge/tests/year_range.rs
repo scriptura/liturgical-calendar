@@ -525,3 +525,152 @@ fn kal_read_follows_the_header_bounds() {
         assert_eq!(out.status.success(), ok, "{year}: {}", stderr(&out));
     }
 }
+
+impl Sandbox {
+    fn read(&self, args: &[&str], dir: &str) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_kal-read"))
+            .args(["day", "2000-05-04", "--artifacts"])
+            .arg(self.base.join(dir))
+            .args(args)
+            .output()
+            .unwrap()
+    }
+
+    /// Ajoute un propre diocésain vide et le réserve.
+    fn add_source(&self, slug: &str) {
+        self.write(
+            &format!("dioecesana/{slug}/composition.yaml"),
+            "version: 1\nhistory:\n  - from: 1969\n",
+        );
+        let out = self.forge(&["--reserve-variants"], "unused");
+        assert!(out.status.success(), "{}", stderr(&out));
+    }
+}
+
+#[test]
+fn kal_read_opens_the_names_published_by_kal_forge() {
+    let sb = Sandbox::new("read_names", &HISTORIES);
+    let ranges: [&[&str]; 4] = [
+        &[],
+        &["--from-year", "1990"],
+        &["--to-year", "2030"],
+        &["--from-year", "1990", "--to-year", "2030"],
+    ];
+    for (i, range) in ranges.iter().enumerate() {
+        // Un répertoire par plage : seul le nom attendu peut être ouvert.
+        let dir = format!("r{i}");
+        let out = sb.forge(range, &dir);
+        assert!(out.status.success(), "{}", stderr(&out));
+        let out = sb.read(range, &dir);
+        assert!(out.status.success(), "{range:?}: {}", stderr(&out));
+        let other = sb.read(ranges[(i + 1) % ranges.len()], &dir);
+        assert_eq!(other.status.code(), Some(1), "{range:?}");
+    }
+    // La plage par défaut écrite en clair ne suffixe pas les noms.
+    let explicit = ["--from-year", "1969", "--to-year", "2399"];
+    let out = sb.read(&explicit, "r0");
+    assert!(out.status.success(), "{}", stderr(&out));
+}
+
+#[test]
+fn kal_read_range_errors_and_explicit_paths() {
+    let sb = Sandbox::new("read_errors", &HISTORIES);
+    for range in [
+        &["--from-year", "1968"][..],
+        &["--to-year", "9999"],
+        &["--from-year", "2400"],
+        &["--from-year", "2001", "--to-year", "2000"],
+    ] {
+        let out = sb.read(range, "none");
+        assert_eq!(out.status.code(), Some(2), "{range:?}: {}", stderr(&out));
+    }
+    // --kald n'est jamais remplacé par une résolution conventionnelle.
+    for range in [["--from-year", "1990"], ["--to-year", "2030"]] {
+        let out = Command::new(env!("CARGO_BIN_EXE_kal-read"))
+            .args(["day", "2000-05-04", "--kald", "absent.kald"])
+            .args(range)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+        assert!(stderr(&out).contains("--kald"), "{}", stderr(&out));
+    }
+}
+
+#[test]
+fn colliding_kald_names_are_never_overwritten() {
+    let sb = Sandbox::new("collision", &HISTORIES);
+    sb.add_source("x");
+    sb.add_source("x_1990_2030");
+    let default = ["-t", "dioecesana/x_1990_2030"];
+    let ranged = [
+        "-t",
+        "dioecesana/x",
+        "--from-year",
+        "1990",
+        "--to-year",
+        "2030",
+    ];
+    let name = "romanus_dioecesana_x_1990_2030.kald";
+
+    for (dir, first, second) in [
+        ("a", &default[..], &ranged[..]),
+        ("b", &ranged[..], &default[..]),
+    ] {
+        let out = sb.forge(first, dir);
+        assert!(out.status.success(), "{}", stderr(&out));
+        let files = sb.names(dir);
+        let kald = fs::read(sb.base.join(dir).join(name)).unwrap();
+
+        let out = sb.forge(second, dir);
+        assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+        assert!(
+            stderr(&out).contains("collision de noms"),
+            "{}",
+            stderr(&out)
+        );
+        assert_eq!(sb.names(dir), files, "aucun fichier ajouté");
+        assert_eq!(fs::read(sb.base.join(dir).join(name)).unwrap(), kald);
+
+        // Recompiler la même cible reste permis.
+        let out = sb.forge(first, dir);
+        assert!(out.status.success(), "{}", stderr(&out));
+    }
+
+    // Lecture : le fichier de l'autre cible est refusé par sa plage.
+    let mut args = ranged[2..].to_vec();
+    args.extend(["-t", "dioecesana/x", "--no-labels"]);
+    let out = sb.read(&args, "a");
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("collision de noms"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn colliding_lits_names_are_never_overwritten() {
+    let sb = Sandbox::new("collision_lits", &HISTORIES);
+    sb.add_source("x");
+    sb.add_source("x_y");
+    // (x, langue « y_la ») et (x_y, langue « la ») portent le même nom.
+    sb.write(
+        "dioecesana/x/i18n/y_la/open_always.yaml",
+        "version: 1\nhistory:\n  - label: \"autre\"\n",
+    );
+    let name = "romanus_dioecesana_x_y_la.lits";
+    let out = sb.forge(&["-t", "dioecesana/x_y"], "a");
+    assert!(out.status.success(), "{}", stderr(&out));
+    let files = sb.names("a");
+    let lits = fs::read(sb.base.join("a").join(name)).unwrap();
+
+    let out = sb.forge(&["-t", "dioecesana/x"], "a");
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains("collision de noms"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(sb.names("a"), files, "aucun fichier ajouté");
+    assert_eq!(fs::read(sb.base.join("a").join(name)).unwrap(), lits);
+}

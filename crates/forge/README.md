@@ -64,7 +64,7 @@ kal-read list <ANNÉE>
 kal-read list --from <AAAA-MM-JJ> --to <AAAA-MM-JJ>
 ```
 
-- **Sources** : par convention (`--rite`, `--target`, `--artifacts`, `--lang`, `--no-labels`) ou par fichiers explicites (`--kald`, `--lits`) ; les deux modes sont exclusifs.
+- **Sources** : par convention (`--rite`, `--target`, `--artifacts`, `--lang`, `--no-labels`, `--from-year`, `--to-year`) ou par fichiers explicites (`--kald`, `--lits`) ; les deux modes sont exclusifs. `--from-year` / `--to-year` (défauts 1969 et 2399) désignent les artefacts à ouvrir ; l'en-tête du `.kald` doit couvrir exactement cette plage.
 - **Affichage** : `--role all|primary|secondary`, `--format text|tsv|labels` ; `--raw` sur `day`.
 - **`doy`** : position 0-based dans les 366 emplacements de l'année ; en année non bissextile, `59` est un remplissage.
 - **Contrôles** : validation complète du `.kald` (SHA-256 compris), puis du `.lits` (structure, contenu, `content_sha256`), puis égalité du `compat_id` du `.lits` avec le `checksum` du `.kald`, avant toute lecture. Une erreur du `.lits` ou un `compat_id` discordant est une erreur d'exécution (code `1`), jamais une traduction absente.

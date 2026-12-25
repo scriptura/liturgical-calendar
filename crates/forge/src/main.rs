@@ -525,8 +525,9 @@ fn staged_locales(staging: &Path) -> Result<Vec<String>, ForgeError> {
     Ok(locales)
 }
 
-/// Vérifie, avant tout déplacement, que la publication ne laissera dans `out`
-/// aucun couple `.kald` / `.lits` de `compat_id` différents pour cette cible.
+/// Vérifie, avant tout déplacement, que la publication n'écrasera l'artefact
+/// d'aucune autre compilation et ne laissera dans `out` aucun couple `.kald` /
+/// `.lits` de `compat_id` différents pour cette cible.
 fn check_coherence(
     ctx: &Shared<'_>,
     stem: &str,
@@ -548,6 +549,16 @@ fn check_coherence(
     for path in destinations {
         if path.is_dir() {
             reasons.push(format!("{} est un répertoire", path.display()));
+        }
+    }
+
+    // Collision de noms : une destination occupée par une autre compilation.
+    if ctx.emit != Emit::Lits {
+        check_kald_owner(&kald, ctx.years, &mut reasons);
+    }
+    if ctx.emit != Emit::Kald {
+        for (path, locale) in lits.iter().zip(locales) {
+            check_lits_owner(path, locale, &mut reasons);
         }
     }
 
@@ -591,6 +602,54 @@ fn check_coherence(
         Ok(())
     } else {
         Err(TargetError::Refused(reasons))
+    }
+}
+
+/// Refuse de remplacer un `.kald` valide d'une autre plage : à nom égal, c'est
+/// celui d'une autre cible. Un fichier absent, invalide ou qui est un répertoire
+/// n'appartient à personne (le dernier cas est rapporté par ailleurs).
+fn check_kald_owner(path: &Path, years: YearRange, reasons: &mut Vec<String>) {
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            if let Ok(header) = artifacts::validate_kald(&bytes)
+                && !artifacts::kald_covers_exactly(&header, years)
+            {
+                reasons.push(format!(
+                    "collision de noms : {} existe et couvre {}–{}, et non {}–{} ; \
+                     publiez dans un autre --out",
+                    path.display(),
+                    header.epoch,
+                    u32::from(header.epoch) + u32::from(header.range) - 1,
+                    years.from_year(),
+                    years.to_year()
+                ));
+            }
+        }
+        Err(_) if path.is_dir() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => reasons.push(format!("lecture {} : {e}", path.display())),
+    }
+}
+
+/// Refuse de remplacer un `.lits` valide d'une autre langue : à nom égal, c'est
+/// celui d'une autre cible.
+fn check_lits_owner(path: &Path, locale: &str, reasons: &mut Vec<String>) {
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            if artifacts::validate_lits(&bytes).is_ok()
+                && let Some(found) = artifacts::lits_header_locale(&bytes)
+                && found != locale
+            {
+                reasons.push(format!(
+                    "collision de noms : {} existe et porte la langue « {found} », et non \
+                     « {locale} » ; publiez dans un autre --out",
+                    path.display()
+                ));
+            }
+        }
+        Err(_) if path.is_dir() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => reasons.push(format!("lecture {} : {e}", path.display())),
     }
 }
 

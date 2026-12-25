@@ -90,7 +90,11 @@ Les nombres et le `compat_id` changent quand le corpus évolue.
 
 **Résultat attendu :** `romanus_generale_1990_2030.kald` et ses `.lits` (`romanus_generale_la_1990_2030.lits`, …). Les deux options sont indépendantes. Une plage de 1969 à 2399, saisie ou non, garde les noms sans années.
 
-`kal-read` cherche les noms de la plage par défaut : pour lire une autre plage, désignez les fichiers avec `--kald` et `--lits`.
+Pour lire ces fichiers, donnez à `kal-read` les mêmes options :
+
+```bash
+./target/release/kal-read day 2026-12-25 --from-year 1990 --to-year 2030
+```
 
 ### Compiler un propre de conférence
 
@@ -254,6 +258,10 @@ Les recettes suivantes supposent que `generale` et `dioecesana/sancti_stephani` 
 | `-t`, `--target` | `generale` | calendrier consulté |
 | `--artifacts` | `./artifacts` | dossier des fichiers |
 | `--lang` | `la` | langue des libellés |
+| `--from-year` | `1969` | première année des fichiers à ouvrir |
+| `--to-year` | `2399` | dernière année des fichiers à ouvrir |
+
+`--from-year` et `--to-year` désignent les fichiers, ils ne filtrent pas la consultation. L'en-tête du `.kald` trouvé doit couvrir exactement cette plage.
 
 Les artefacts compilés sans `--from-year` ni `--to-year` couvrent les années 1969 à 2399. Cette couverture n'est pas une constante de `kal-read` : il lit les bornes dans l'en-tête du `.kald` consulté.
 
@@ -539,7 +547,7 @@ cp artifacts/romanus_generale_la.lits artifacts/essai/libelles.lits
 
 - `--lits` exige `--kald`.
 - Avec `--kald` seul, la lecture se fait sans libellés : aucun `.lits` voisin n'est recherché.
-- `--kald` ne se combine pas avec `--rite`, `--target`, `--artifacts`, `--lang` ni `--no-labels`.
+- `--kald` ne se combine pas avec `--rite`, `--target`, `--artifacts`, `--lang`, `--no-labels`, `--from-year` ni `--to-year`.
 
 ## C. Comprendre les résultats et les erreurs
 
@@ -572,6 +580,8 @@ Les erreurs de syntaxe (option inconnue, valeur invalide, options incompatibles)
 | Message (extrait) | Code | Cause et solution |
 |---|---|---|
 | `artefact introuvable : …` | 1 | La cible n'a pas été compilée, ou `--artifacts` désigne un autre dossier. Le message propose les options de `kal-forge` à utiliser. |
+| `couvre …, et non la plage demandée …` (`kal-read`) | 1 | Le fichier portant ce nom vient d'une autre compilation (collision de noms ou renommage) : désignez-le avec `--kald`, ou recompilez dans un autre dossier. |
+| `collision de noms : …` (`kal-forge`) | 1 | Une autre cible occupe ce nom : publiez avec un autre `--out`. |
 | `langue indisponible : … (langues disponibles : …)` | 1 | Choisissez une des langues listées avec `--lang`. |
 | `invalid value '2026-02-29' … date inexistante` | 2 | La date n'existe pas, ou n'est pas écrite `AAAA-MM-JJ`. |
 | `année 2400 hors de la couverture de l'artefact (1969–2399)` | 2 | Demandez une année comprise entre les bornes indiquées entre parenthèses : ce sont celles du `.kald` consulté. |

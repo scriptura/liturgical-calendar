@@ -60,4 +60,20 @@ La plage par défaut garde les noms sans années. Toute autre plage les ajoute a
 | 1969–2399 | `<radical>.kald` | `<radical>_<locale>.lits` |
 | 1990–2030 | `<radical>_1990_2030.kald` | `<radical>_<locale>_1990_2030.lits` |
 
-Le nom dépend de la plage effective, non des options saisies. Il est construit par `artifacts::kald_file_name` et `artifacts::lits_file_name`, seuls.
+Le nom dépend de la plage effective, non des options saisies. Il est construit par `artifacts::kald_file_name` et `artifacts::lits_file_name`, seuls, utilisés par `kal-forge` et `kal-read`.
+
+### Collisions de noms
+
+Les noms ne sont pas injectifs : un slug admet `_` et des chiffres, une locale admet `_`.
+
+| Fichier | Lecture 1 | Lecture 2 |
+| --- | --- | --- |
+| `…_x_1990_2030.kald` | `x`, plage 1990–2030 | `x_1990_2030`, plage par défaut |
+| `…_x_y_la.lits` | `x`, locale `y_la` | `x_y`, locale `la` |
+
+Le format des noms est conservé ; l'en-tête du fichier lève l'ambiguïté :
+
+- `kal-forge` ne remplace pas un `.kald` valide d'une autre plage, ni un `.lits` valide d'une autre locale : la publication de la cible est refusée avant tout déplacement ;
+- `kal-read`, en résolution par convention, refuse un `.kald` dont l'en-tête ne couvre pas exactement la plage demandée. `--kald` n'est pas contrôlé.
+
+Les deux cibles d'une collision ne peuvent donc pas partager un même `--out`. Cas non détecté : deux `.lits` de même nom **et** de même locale déclarée (exige une locale composée d'une année, telle que `2030`).

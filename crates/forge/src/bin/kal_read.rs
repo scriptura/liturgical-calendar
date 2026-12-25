@@ -18,7 +18,7 @@ use liturgical_calendar_forge::{
     MONTH_STARTS, artifacts,
     composition::{CompositionError, SourceId},
     is_leap_year,
-    years::YearRange,
+    years::{DEFAULT_END_YEAR, DEFAULT_START_YEAR, YearRange},
 };
 
 // ── Arguments CLI ─────────────────────────────────────────────────────────────
@@ -36,6 +36,11 @@ Exemples :
   kal-read list 2026
   kal-read list --from 2026-03-01 --to 2026-03-31 --role secondary
   kal-read list 2026 --format tsv > 2026.tsv
+  kal-read day 2026-12-25 --from-year 1990 --to-year 2030
+
+--from-year et --to-year désignent les artefacts à ouvrir, tels que compilés par
+kal-forge avec les mêmes options (défauts : 1969 et 2399). Elles ne filtrent pas
+les années consultables, bornées par l'en-tête du .kald.
 
 Codes de retour : 0 succès ; 1 artefact absent, illisible ou incohérent ;
 2 invocation ou sélection invalide, y compris hors de la couverture de l'artefact.";
@@ -176,11 +181,21 @@ struct Source {
     )]
     no_labels: bool,
 
+    /// Première année des artefacts à ouvrir [défaut : 1969].
+    #[arg(long, value_name = "ANNÉE", help_heading = "Artefacts par convention")]
+    from_year: Option<u16>,
+
+    /// Dernière année des artefacts à ouvrir [défaut : 2399].
+    #[arg(long, value_name = "ANNÉE", help_heading = "Artefacts par convention")]
+    to_year: Option<u16>,
+
     /// Fichier .kald désigné directement.
     #[arg(
         long,
         value_name = "FICHIER",
-        conflicts_with_all = ["rite", "target", "artifacts", "lang", "no_labels"],
+        conflicts_with_all = [
+            "rite", "target", "artifacts", "lang", "no_labels", "from_year", "to_year"
+        ],
         help_heading = "Fichiers explicites"
     )]
     kald: Option<PathBuf>,
@@ -340,6 +355,8 @@ enum Selection<'a> {
         dir: &'a Path,
         /// `None` : --no-labels.
         lang: Option<&'a str>,
+        /// Plage des artefacts, qui détermine leurs noms.
+        years: YearRange,
     },
 }
 
@@ -375,9 +392,15 @@ fn select<'a>(source: &'a Source, view: View) -> Result<Selection<'a>, Failure> 
         {
             return usage(&format!("nom de langue invalide : « {lang} »"));
         }
+        let years = YearRange::new(
+            source.from_year.unwrap_or(DEFAULT_START_YEAR),
+            source.to_year.unwrap_or(DEFAULT_END_YEAR),
+        )
+        .map_err(|e| Failure::Usage(e.to_string()))?;
         Selection::Conventional {
             rite,
             target,
+            years,
             dir: source
                 .artifacts
                 .as_deref()
@@ -416,33 +439,43 @@ fn read(path: &Path) -> Result<Vec<u8>, Failure> {
 
 /// Lit les artefacts et valide le `.kald`, SHA-256 compris.
 fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
-    let (kald_path, lits_path, expected_lang) = match selection {
+    let (kald_path, lits_path, expected_lang, expected_years) = match selection {
         Selection::Explicit { kald, lits } => {
-            (kald.to_path_buf(), lits.map(Path::to_path_buf), None)
+            (kald.to_path_buf(), lits.map(Path::to_path_buf), None, None)
         }
         Selection::Conventional {
             rite,
             target,
             dir,
             lang,
+            years,
         } => {
+            let years = *years;
             let stem = artifacts::artifact_stem(rite, target);
-            let kald = dir.join(artifacts::kald_file_name(&stem, YearRange::DEFAULT));
+            let kald = dir.join(artifacts::kald_file_name(&stem, years));
             // Une erreur d'accès n'est pas une absence : la lecture la rapportera.
             if matches!(kald.try_exists(), Ok(false)) {
+                let range = if years == YearRange::DEFAULT {
+                    String::new()
+                } else {
+                    format!(
+                        " --from-year {} --to-year {}",
+                        years.from_year(),
+                        years.to_year()
+                    )
+                };
                 return Err(Failure::Runtime(format!(
-                    "artefact introuvable : {} (à générer : kal-forge --rite {rite} --target {} --out {})",
+                    "artefact introuvable : {} (à générer : kal-forge --rite {rite} --target {} --out {}{range})",
                     kald.display(),
                     target.as_str(),
                     dir.display()
                 )));
             }
-            let lits =
-                lang.map(|l| dir.join(artifacts::lits_file_name(&stem, l, YearRange::DEFAULT)));
+            let lits = lang.map(|l| dir.join(artifacts::lits_file_name(&stem, l, years)));
             if let Some(path) = &lits
                 && matches!(path.try_exists(), Ok(false))
             {
-                let available = artifacts::companion_lits(dir, &stem, YearRange::DEFAULT)
+                let available = artifacts::companion_lits(dir, &stem, years)
                     .map_err(|e| Failure::Runtime(format!("lecture {} : {e}", dir.display())))?;
                 let list = if available.is_empty() {
                     "aucune".to_owned()
@@ -454,13 +487,27 @@ fn load(selection: &Selection<'_>) -> Result<Loaded, Failure> {
                     path.display()
                 )));
             }
-            (kald, lits, *lang)
+            (kald, lits, *lang, Some(years))
         }
     };
 
     let kald = read(&kald_path)?;
     let header = artifacts::validate_kald(&kald)
         .map_err(|e| Failure::Runtime(format!("{} : {e}", kald_path.display())))?;
+    // Résolution par convention seulement : --kald désigne le fichier voulu.
+    if let Some(years) = expected_years
+        && !artifacts::kald_covers_exactly(&header, years)
+    {
+        return Err(Failure::Runtime(format!(
+            "{} : couvre {}–{}, et non la plage demandée {}–{} (collision de noms ou fichier \
+             renommé) ; désignez-le avec --kald s'il s'agit bien du fichier voulu",
+            kald_path.display(),
+            header.epoch,
+            u32::from(header.epoch) + u32::from(header.range) - 1,
+            years.from_year(),
+            years.to_year()
+        )));
+    }
 
     let lits = match lits_path {
         None => None,

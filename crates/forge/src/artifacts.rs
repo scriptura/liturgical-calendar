@@ -41,6 +41,15 @@ pub fn lits_file_name(stem: &str, locale: &str, years: YearRange) -> String {
     format!("{stem}_{locale}{}.lits", year_suffix(years))
 }
 
+/// `true` si l'en-tête `.kald` couvre exactement `years`.
+///
+/// Les noms d'artefacts ne sont pas injectifs : un slug peut se terminer par
+/// `_<début>_<fin>` (`x_1990_2030` en plage par défaut porte le nom de `x` sur
+/// 1990–2030). La plage déclarée par l'en-tête lève l'ambiguïté.
+pub fn kald_covers_exactly(header: &Header, years: YearRange) -> bool {
+    header.epoch == years.from_year() && header.range == years.year_count()
+}
+
 /// Un nom de rite est un segment de chemin (mêmes règles qu'un slug) et tient
 /// en entier dans l'en-tête `.kald`.
 pub fn is_valid_rite(rite: &str) -> bool {
