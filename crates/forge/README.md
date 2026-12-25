@@ -29,7 +29,7 @@ Les recettes pas à pas sont dans le [guide de prise en main](../../docs/guides/
 | `-o`  | `--out`    | `./artifacts` | Répertoire de sortie                                             |
 |       | `--emit`   | `all`         | Artefacts publiés : `all`, `kald` ou `lits`                      |
 |       | `--from-year` | `1969`     | Première année compilée (≥ 1969)                                 |
-|       | `--to-year` | `2399`       | Dernière année compilée (≤ 9998)                                 |
+|       | `--to-year` | `2399`       | Dernière année compilée (≤ 9999)                                 |
 |       | `--reserve-variants` | —   | Réserve les `variant_id` manquants, puis s'arrête : aucune compilation |
 
 Un `SourceId` est le chemin relatif du propre sous `corpus/<rite>/` : `generale`, `conferentiarum/<slug>`, `dioecesana/<slug>` ou `alia/<slug>`.
@@ -42,7 +42,7 @@ Comportement :
 - **Échec isolé** : l'échec d'une cible n'interrompt pas les suivantes.
 - **Réservation préalable** : la compilation exige que chaque cible demandée ait un `variant_id` réservé et n'en crée jamais ; une cible non réservée est refusée avant toute écriture. `--reserve-variants` réserve, pour toutes les sources découvertes du rite (qu'elles compilent ou non), celles qui n'ont pas de réservation, puis s'arrête.
 - **Compilation complète** : `--emit` ne limite que la publication. `--emit lits` exige un `.kald` déjà présent, intact et de même `compat_id` que la compilation.
-- **Cohérence avant publication** : aucun fichier n'est déplacé si la publication devait laisser un `.kald` et un `.lits` de `compat_id` différents ; rien n'est supprimé. Le déplacement de plusieurs fichiers n'est pas atomique.
+- **Cohérence avant publication** : aucun fichier n'est déplacé si la publication devait laisser un `.kald` et un `.lits` de `compat_id` différents ; rien n'est supprimé. Une collision de noms (entre cibles ou avec une autre compilation) refuse la publication de toutes les cibles. Le déplacement de plusieurs fichiers n'est pas atomique.
 - **Journal sur `stderr`** : `variant_id` de la cible, nombre de célébrations effectives, `compat_id` (64 caractères hexadécimaux), avertissements i18n, fichiers publiés.
 - **Codes de retour** : `0` succès ; `1` échec d'exécution, de compilation ou d'accès ; `2` invocation ou sélection invalide.
 

@@ -12,7 +12,7 @@ Trois notions sont distinctes.
 | --- | --- |
 | Domaine du corpus : années déclarables et calculables | 1969 à 9999 |
 | Plage compilée par défaut | 1969 à 2399 |
-| Plage effective d'une compilation (`YearRange`) | `1969 ≤ from ≤ to ≤ 9998` |
+| Plage effective d'une compilation (`YearRange`) | `1969 ≤ from ≤ to ≤ 9999` |
 
 `YearRange` vérifie son invariant à la construction et est passé explicitement à la compilation. Aucune configuration temporelle globale.
 
@@ -33,13 +33,13 @@ La composition, la fusion, le registre effectif et les contrôles du corpus, i18
 
 Seuls dépendent de la plage : les années résolues, la Timeline, le Feast Registry du `.kald`, les tranches du `.lits` et les avertissements de repli.
 
-## Année de garde
+## Dernier 31 décembre
 
-Les premières vêpres du dernier 31 décembre dépendent du 1er janvier suivant. L'année `to + 1` est résolue avec les mêmes règles ; seule la préséance et la messe de la veille de son 1er janvier sont lues. Elle n'entre ni dans la Timeline, ni dans le Feast Registry, ni dans le pool, ni dans le `.lits`. Une erreur de résolution de cette année fait échouer la compilation.
+Les premières vêpres du 31 décembre dépendent du 1er janvier suivant. Dans la plage, il est lu dans l'année résolue. Pour la dernière année, aucune année supplémentaire n'est calculée : la compilation applique les propriétés de sainte Marie, Mère de Dieu (précédence interne 1, sans messe de la veille), constante `VespersProbe::MARY_MOTHER_OF_GOD`.
 
-La borne terminale 9998 garantit que l'année de garde existe toujours.
+La constante reproduit le corpus ; le moteur ne la contrôle pas à la compilation. Un test vérifie que chaque 1er janvier de chaque cible du corpus réel porte ces propriétés. Toute évolution de cette célébration doit modifier la constante.
 
-Conséquence : toute sous-plage est identique, journée par journée, à la tranche correspondante d'une compilation plus large (les index internes et le `compat_id` diffèrent).
+Sous cette condition, une sous-plage est identique, journée par journée, à la tranche correspondante d'une compilation plus large (les index internes et le `compat_id` diffèrent).
 
 ## Limite technique
 
@@ -73,7 +73,7 @@ Les noms ne sont pas injectifs : un slug admet `_` et des chiffres, une locale a
 
 Le format des noms est conservé ; l'en-tête du fichier lève l'ambiguïté :
 
-- `kal-forge` ne remplace pas un `.kald` valide d'une autre plage, ni un `.lits` valide d'une autre locale : la publication de la cible est refusée avant tout déplacement ;
+- `kal-forge` compile toutes les cibles en répertoires temporaires, puis contrôle le plan complet avant la première écriture : deux cibles visant un même fichier, un `.kald` valide d'une autre plage ou un `.lits` valide d'une autre locale en place refusent la publication **entière** ;
 - `kal-read`, en résolution par convention, refuse un `.kald` dont l'en-tête ne couvre pas exactement la plage demandée. `--kald` n'est pas contrôlé.
 
-Les deux cibles d'une collision ne peuvent donc pas partager un même `--out`. Cas non détecté : deux `.lits` de même nom **et** de même locale déclarée (exige une locale composée d'une année, telle que `2030`).
+Dans une même invocation, la plage est commune : seule la collision `.lits` est possible (`.kald` : les préfixes de catégorie sont sans `_`, donc le radical est injectif). Les deux cibles d'une collision ne peuvent pas partager un même `--out`. Cas non détecté : deux `.lits` de même nom **et** de même locale déclarée (exige une locale composée d'une année, telle que `2030`).

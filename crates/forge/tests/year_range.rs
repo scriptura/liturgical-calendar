@@ -327,8 +327,8 @@ fn invalid_ranges_are_usage_errors() {
     let sb = Sandbox::new("errors", &HISTORIES);
     for (args, needle) in [
         (&["--from-year", "1968"][..], "antérieure à la limite 1969"),
-        (&["--to-year", "9999"], "postérieure à la limite 9998"),
-        (&["--to-year", "65535"], "postérieure à la limite 9998"),
+        (&["--to-year", "10000"], "postérieure à la limite 9999"),
+        (&["--to-year", "65535"], "postérieure à la limite 9999"),
         (&["--to-year", "65536"], "--to-year"),
         (
             &["--from-year", "2000", "--to-year", "1999"],
@@ -344,39 +344,23 @@ fn invalid_ranges_are_usage_errors() {
 }
 
 #[test]
-fn last_supported_year_is_computed_with_its_guard_year() {
+fn last_supported_year_compiles() {
     let sb = Sandbox::new("frontier", &[solemnity("new_year", "", "")]);
-    let built = sb.build(9998, 9998);
-    assert_eq!(built.header(), (9998, 1, 366));
-    // Vêpres du 31 décembre 9998 : le 1er janvier 9999 est calculé.
-    assert_eq!(built.slot(9998, 365).occurrence & 1, 1);
+    let built = sb.build(9999, 9999);
+    assert_eq!(built.header(), (9999, 1, 366));
+    assert_eq!(built.slot(9999, 365).occurrence & 3, 1);
 }
 
 #[test]
-fn guard_year_supplies_first_vespers_without_being_serialized() {
-    // Solennité du 1er janvier qui n'existe qu'à partir de 2031.
-    let sb = Sandbox::new("guard", &[solemnity("new_year", "2031", "")]);
-    let built = sb.build(1990, 2030);
-    assert_eq!(built.header(), (1990, 41, 41 * 366));
-    assert_eq!(built.slot(2030, 365).occurrence & 1, 1);
-    assert_eq!(built.slot(2029, 365).occurrence & 1, 0);
-    let id = sb.id("new_year");
-    assert!(built.years_of(id, &[2029, 2030]).is_empty());
-    assert!(!built.has_label(id, 2031));
-    // Aucune entrée de registre ne vient de la seule année de garde.
-    let h = artifacts::validate_kald(&built.kald).unwrap();
-    for index in 1..=h.registry_count as u16 {
-        let mut f = FeastEntry::zeroed();
-        // SAFETY : tampon valide, sortie inscriptible.
-        unsafe { kal_read_feast(built.kald.as_ptr(), built.kald.len(), index, &mut f) };
-        assert_ne!(f.feast_id, id);
-    }
-
-    // `to` explicite respecté dans l'année de garde.
-    let sb = Sandbox::new("guard_closed", &[solemnity("new_year", "", "2030")]);
-    let built = sb.build(1990, 2030);
-    assert_eq!(built.slot(2029, 365).occurrence & 1, 1);
-    assert_eq!(built.slot(2030, 365).occurrence & 1, 0);
+fn last_december_31_equals_the_slice_of_a_wider_compilation() {
+    // Le 1er janvier du corpus porte les propriétés de la constante.
+    let mut mary = solemnity("mary", "", "");
+    mary.precedence = 2;
+    let sb = Sandbox::new("last_eve", &[mary]);
+    let narrow = sb.build(1990, 2030);
+    let wide = sb.build(1990, 2031);
+    assert_eq!(narrow.slot(2030, 365), wide.slot(2030, 365));
+    assert_eq!(narrow.slot(2030, 365).occurrence & 3, 1);
 }
 
 #[test]
@@ -577,7 +561,7 @@ fn kal_read_range_errors_and_explicit_paths() {
     let sb = Sandbox::new("read_errors", &HISTORIES);
     for range in [
         &["--from-year", "1968"][..],
-        &["--to-year", "9999"],
+        &["--to-year", "10000"],
         &["--from-year", "2400"],
         &["--from-year", "2001", "--to-year", "2000"],
     ] {
@@ -673,4 +657,110 @@ fn colliding_lits_names_are_never_overwritten() {
     );
     assert_eq!(sb.names("a"), files, "aucun fichier ajouté");
     assert_eq!(fs::read(sb.base.join("a").join(name)).unwrap(), lits);
+}
+
+#[test]
+fn colliding_targets_of_one_invocation_publish_nothing() {
+    let sb = Sandbox::new("collision_plan", &HISTORIES);
+    sb.add_source("x");
+    sb.add_source("x_y");
+    sb.write(
+        "dioecesana/x/i18n/y_la/open_always.yaml",
+        "version: 1\nhistory:\n  - label: \"autre\"\n",
+    );
+    let args = [
+        "-t",
+        "generale",
+        "-t",
+        "dioecesana/x",
+        "-t",
+        "dioecesana/x_y",
+    ];
+    for emit in ["all", "lits"] {
+        if emit == "lits" {
+            // `.kald` compatibles en place : seuls les `.lits` se heurtent.
+            for t in ["dioecesana/x", "dioecesana/x_y", "generale"] {
+                let out = sb.forge(&["-t", t, "--emit", "kald"], emit);
+                assert!(out.status.success(), "{}", stderr(&out));
+            }
+        } else {
+            fs::create_dir_all(sb.base.join(emit)).unwrap();
+        }
+        let before = sb.names(emit);
+        let mut all = args.to_vec();
+        all.extend(["--emit", emit]);
+        let out = sb.forge(&all, emit);
+        assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+        assert!(stderr(&out).contains("est produit par"), "{}", stderr(&out));
+        assert_eq!(sb.names(emit), before, "{emit}");
+    }
+    // Sans `.lits`, aucune destination commune.
+    let mut all = args.to_vec();
+    all.extend(["--emit", "kald"]);
+    let out = sb.forge(&all, "kald");
+    assert!(out.status.success(), "{}", stderr(&out));
+}
+
+/// Garde-fou de la constante du dernier 31 décembre : sur le corpus réel, tout
+/// 1er janvier de chaque cible a la précédence 1 et aucune messe de la veille.
+#[test]
+fn real_corpus_january_1_matches_the_hardcoded_solemnity() {
+    fn copy(from: &std::path::Path, to: &std::path::Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("year_range/real_jan1");
+    if base.exists() {
+        fs::remove_dir_all(&base).unwrap();
+    }
+    let corpus = base.join("corpus");
+    copy(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../corpus"),
+        &corpus,
+    );
+    let rite = corpus.join("romanus");
+    let mut targets = vec!["generale".to_owned()];
+    for category in ["conferentiarum", "dioecesana", "alia"] {
+        for entry in fs::read_dir(rite.join(category)).into_iter().flatten() {
+            let entry = entry.unwrap();
+            if entry.path().is_dir() && !entry.path().join("DRAFT").exists() {
+                let slug = entry.file_name().into_string().unwrap();
+                targets.push(format!("{category}/{slug}"));
+            }
+        }
+    }
+    let sb = Sandbox { corpus, base };
+    for (i, target) in targets.iter().enumerate() {
+        let dir = format!("t{i}");
+        let out = sb.forge(&["-t", target, "--emit", "kald"], &dir);
+        assert!(out.status.success(), "{target}: {}", stderr(&out));
+        let kald = fs::read(sb.base.join(&dir).join(&sb.names(&dir)[0])).unwrap();
+        let built = Built {
+            kald,
+            lits: Vec::new(),
+        };
+        for year in 1969..=2399 {
+            let mut entry = TimelineEntry::zeroed();
+            let mut feast = FeastEntry::zeroed();
+            // SAFETY : tampon valide, sorties inscriptibles.
+            unsafe {
+                let (ptr, len) = (built.kald.as_ptr(), built.kald.len());
+                assert_eq!(kal_read_entry(ptr, len, year, 0, &mut entry), KAL_ENGINE_OK);
+                assert_eq!(
+                    kal_read_feast(ptr, len, entry.primary_index, &mut feast),
+                    KAL_ENGINE_OK
+                );
+            }
+            assert_eq!(feast.flags & 0x0F, 1, "{target} {year}");
+            assert!(!feast.has_vigil_mass(), "{target} {year}");
+        }
+    }
 }

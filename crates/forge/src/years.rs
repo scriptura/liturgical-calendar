@@ -18,9 +18,8 @@ pub const DEFAULT_END_YEAR: u16 = 2399;
 /// Dernière année déclarable et calculable (dates à quatre chiffres). Un
 /// historique ouvert (`to` absent sur la dernière entrée) porte cette borne.
 pub const MAX_CORPUS_YEAR: u16 = 9999;
-/// Dernière borne terminale d'une compilation : l'année suivante doit rester
-/// calculable (année de garde).
-pub const MAX_END_YEAR: u16 = MAX_CORPUS_YEAR - 1;
+/// Dernière borne terminale d'une compilation.
+pub const MAX_END_YEAR: u16 = MAX_CORPUS_YEAR;
 
 /// Plage d'années sérialisée dans les artefacts, bornes incluses.
 ///
@@ -86,11 +85,6 @@ impl YearRange {
         self.to
     }
 
-    /// Année calculée après la plage, jamais sérialisée.
-    pub fn guard_year(self) -> u16 {
-        self.to + 1
-    }
-
     /// Nombre d'années sérialisées (au moins 1).
     pub fn year_count(self) -> u16 {
         self.to - self.from + 1
@@ -120,7 +114,7 @@ mod tests {
         );
         assert_eq!(
             YearRange::new(1969, MAX_END_YEAR + 1),
-            Err(YearRangeError::AfterMaximum { to: 9999 })
+            Err(YearRangeError::AfterMaximum { to: 10000 })
         );
         assert_eq!(
             YearRange::new(1969, u16::MAX),
@@ -134,7 +128,7 @@ mod tests {
             })
         );
         let last = YearRange::new(MAX_END_YEAR, MAX_END_YEAR).unwrap();
-        assert_eq!((last.year_count(), last.guard_year()), (1, MAX_CORPUS_YEAR));
+        assert_eq!(last.year_count(), 1);
     }
 
     #[test]

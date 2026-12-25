@@ -384,6 +384,14 @@ impl VespersProbe {
         vigil: false,
     };
 
+    /// Sainte Marie, Mère de Dieu, lendemain du dernier 31 décembre compilé
+    /// (ADR-018) : précédence interne 1 (YAML 2), sans messe de la veille.
+    /// Reproduit `generale/temporale/sanctae_dei_genetricis_mariae.yaml`.
+    pub(crate) const MARY_MOTHER_OF_GOD: Self = Self {
+        precedence: 1,
+        vigil: false,
+    };
+
     pub(crate) fn of_entry(e: &TimelineEntry, registry: &[FeastEntry]) -> Self {
         if e.primary_index == 0 {
             return Self::EMPTY;
@@ -395,17 +403,6 @@ impl VespersProbe {
                 vigil: fe.flags & (1 << 14) != 0,
             })
     }
-}
-
-/// 1er janvier d'une année résolue, sans passer par le Feast Registry.
-pub(crate) fn vespers_probe(resolved: &ResolvedCalendar) -> VespersProbe {
-    resolved
-        .days
-        .get(&0)
-        .map_or(VespersProbe::EMPTY, |day| VespersProbe {
-            precedence: day.primary.precedence,
-            vigil: day.primary.has_vigil_mass,
-        })
 }
 
 /// Passe vespérale — positionne `occurrence_flags[1:0]` de chaque `TimelineEntry`.

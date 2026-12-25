@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -25,7 +25,7 @@ Exemples :
   kal-forge --reserve-variants                réserve les variant_id manquants
   kal-forge --from-year 1990 --to-year 2030   plage personnalisée
 
-Plage compilée : de 1969 à 2399 par défaut, extensible jusqu'à 9998. Hors plage
+Plage compilée : de 1969 à 2399 par défaut, extensible jusqu'à 9999. Hors plage
 par défaut, les noms portent les bornes : <radical>_1990_2030.kald et
 <radical>_<langue>_1990_2030.lits.
 
@@ -83,7 +83,7 @@ struct Args {
     #[arg(long, default_value_t = DEFAULT_START_YEAR, value_name = "ANNÉE")]
     from_year: u16,
 
-    /// Dernière année compilée (au plus 9998).
+    /// Dernière année compilée (au plus 9999).
     #[arg(long, default_value_t = DEFAULT_END_YEAR, value_name = "ANNÉE")]
     to_year: u16,
 
@@ -109,7 +109,7 @@ enum Emit {
 
 // ── Point d'entrée ────────────────────────────────────────────────────────────
 
-/// Échec de l'invocation entière : aucune cible n'est compilée.
+/// Échec de l'invocation entière : aucun artefact n'est publié.
 enum CliError {
     /// Arguments ou sélection invalides (code 2).
     Usage(Vec<String>),
@@ -179,21 +179,35 @@ fn run(args: &Args) -> Result<Vec<String>, CliError> {
         .map_err(|e| CliError::Runtime(format!("table globale des FeastID : {e}")))?;
 
     // ── Compilation : ordre trié, une erreur contextualisée par cible ────────
+    let ctx = Shared {
+        rite: &args.rite,
+        rite_root: &rite_root,
+        out: &args.out,
+        emit: args.emit,
+        table: &table,
+        years,
+    };
     let mut failed = Vec::new();
+    let mut plan = Vec::new();
     for (target, key, variant_id) in &targets {
-        let ctx = Shared {
-            rite: &args.rite,
-            rite_root: &rite_root,
-            out: &args.out,
-            emit: args.emit,
-            table: &table,
-            years,
-        };
-        if let Err(e) = compile_target(&ctx, target, key, *variant_id) {
-            eprintln!("[kal-forge] erreur sur {key} : {e}");
-            failed.push(key.clone());
+        match compile_target(&ctx, target, key, *variant_id) {
+            Ok(compiled) => plan.push(compiled),
+            Err(e) => {
+                eprintln!("[kal-forge] erreur sur {key} : {e}");
+                failed.push(key.clone());
+            }
         }
     }
+
+    // ── Publication : le plan entier est contrôlé avant la première écriture ─
+    check_names(&ctx, &plan)?;
+    for compiled in &plan {
+        if let Err(e) = publish_target(&ctx, compiled) {
+            eprintln!("[kal-forge] erreur sur {} : {e}", compiled.key);
+            failed.push(compiled.key.to_owned());
+        }
+    }
+    failed.sort();
     Ok(failed)
 }
 
@@ -435,12 +449,21 @@ struct Shared<'a> {
     years: YearRange,
 }
 
-fn compile_target(
+/// Cible compilée, en attente de publication dans son staging.
+struct Compiled<'a> {
+    key: &'a str,
+    stem: String,
+    compat_id: CompatId,
+    locales: Vec<String>,
+    staging: Staging,
+}
+
+fn compile_target<'a>(
     ctx: &Shared<'_>,
     target: &SourceId,
-    key: &str,
+    key: &'a str,
     variant_id: u16,
-) -> Result<(), TargetError> {
+) -> Result<Compiled<'a>, TargetError> {
     eprintln!("[kal-forge] cible={key}  variant_id={variant_id:#06x}");
 
     // ── FeastID : projection de la table globale sur le registre effectif ───
@@ -470,9 +493,59 @@ fn compile_target(
     );
 
     let locales = staged_locales(&staging.path)?;
-    check_coherence(ctx, &stem, compat_id, &locales)?;
-    publish(&staging.path, ctx, &stem, &locales)?;
+    Ok(Compiled {
+        key,
+        stem,
+        compat_id,
+        locales,
+        staging,
+    })
+}
+
+fn publish_target(ctx: &Shared<'_>, c: &Compiled<'_>) -> Result<(), TargetError> {
+    check_coherence(ctx, &c.stem, c.compat_id, &c.locales)?;
+    publish(&c.staging.path, ctx, &c.stem, &c.locales)?;
     Ok(())
+}
+
+/// Refuse la publication entière si deux cibles visent un même fichier, ou si
+/// une destination appartient à une autre compilation. Aucune écriture.
+fn check_names(ctx: &Shared<'_>, plan: &[Compiled<'_>]) -> Result<(), CliError> {
+    let mut reasons = Vec::new();
+    let mut claimed: BTreeMap<PathBuf, &str> = BTreeMap::new();
+    let mut claim = |path: &Path, key, reasons: &mut Vec<String>| {
+        if let Some(other) = claimed.insert(path.to_path_buf(), key) {
+            reasons.push(format!(
+                "collision de noms : {} est produit par {other} et par {key} ; \
+                 compilez ces cibles dans des --out distincts",
+                path.display()
+            ));
+        }
+    };
+    for c in plan {
+        if ctx.emit != Emit::Lits {
+            let path = ctx.out.join(artifacts::kald_file_name(&c.stem, ctx.years));
+            claim(&path, c.key, &mut reasons);
+            check_kald_owner(&path, ctx.years, &mut reasons);
+        }
+        if ctx.emit != Emit::Kald {
+            for locale in &c.locales {
+                let path = ctx
+                    .out
+                    .join(artifacts::lits_file_name(&c.stem, locale, ctx.years));
+                claim(&path, c.key, &mut reasons);
+                check_lits_owner(&path, locale, &mut reasons);
+            }
+        }
+    }
+    if reasons.is_empty() {
+        Ok(())
+    } else {
+        Err(CliError::Runtime(format!(
+            "publication entière refusée, aucun artefact écrit\n  - {}",
+            reasons.join("\n  - ")
+        )))
+    }
 }
 
 // ── Artefacts ─────────────────────────────────────────────────────────────────
@@ -525,9 +598,8 @@ fn staged_locales(staging: &Path) -> Result<Vec<String>, ForgeError> {
     Ok(locales)
 }
 
-/// Vérifie, avant tout déplacement, que la publication n'écrasera l'artefact
-/// d'aucune autre compilation et ne laissera dans `out` aucun couple `.kald` /
-/// `.lits` de `compat_id` différents pour cette cible.
+/// Vérifie, avant tout déplacement, que la publication ne laissera dans `out`
+/// aucun couple `.kald` / `.lits` de `compat_id` différents pour cette cible.
 fn check_coherence(
     ctx: &Shared<'_>,
     stem: &str,
@@ -549,16 +621,6 @@ fn check_coherence(
     for path in destinations {
         if path.is_dir() {
             reasons.push(format!("{} est un répertoire", path.display()));
-        }
-    }
-
-    // Collision de noms : une destination occupée par une autre compilation.
-    if ctx.emit != Emit::Lits {
-        check_kald_owner(&kald, ctx.years, &mut reasons);
-    }
-    if ctx.emit != Emit::Kald {
-        for (path, locale) in lits.iter().zip(locales) {
-            check_lits_owner(path, locale, &mut reasons);
         }
     }
 

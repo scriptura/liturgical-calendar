@@ -79,7 +79,7 @@ Les nombres et le `compat_id` changent quand le corpus évolue.
 | `-o`, `--out` | `./artifacts` | dossier de sortie, créé au besoin |
 | `--emit` | `all` | fichiers à publier |
 | `--from-year` | `1969` | première année compilée, au moins 1969 |
-| `--to-year` | `2399` | dernière année compilée, au plus 9998 |
+| `--to-year` | `2399` | dernière année compilée, au plus 9999 |
 | `--reserve-variants` | — | réserve les identifiants de cibles manquants, sans compiler (voir plus bas) |
 
 ### Choisir la plage d'années
@@ -198,7 +198,7 @@ Si une cible échoue, les autres sont tout de même compilées, et la commande s
 - `--emit lits` exige un `.kald` déjà présent, intact, et de même `compat_id` que la compilation ;
 - `--emit kald` et `--emit all` sont refusés si un `.lits` qui resterait en place ne convient pas au nouveau `.kald`.
 
-En cas de refus, aucun artefact de la cible concernée n'est modifié ni supprimé. Les autres cibles de la même invocation peuvent néanmoins être publiées. `feast_registry.lock` peut également avoir été mis à jour pendant la compilation.
+En cas de refus, aucun artefact de la cible concernée n'est modifié ni supprimé. Les autres cibles de la même invocation peuvent néanmoins être publiées, sauf collision de noms, qui refuse toute la publication. `feast_registry.lock` peut également avoir été mis à jour pendant la compilation.
 
 Le message nomme la cible et le fichier en cause. Sa mention « aucun fichier modifié » ne porte que sur cette cible :
 
@@ -581,7 +581,7 @@ Les erreurs de syntaxe (option inconnue, valeur invalide, options incompatibles)
 |---|---|---|
 | `artefact introuvable : …` | 1 | La cible n'a pas été compilée, ou `--artifacts` désigne un autre dossier. Le message propose les options de `kal-forge` à utiliser. |
 | `couvre …, et non la plage demandée …` (`kal-read`) | 1 | Le fichier portant ce nom vient d'une autre compilation (collision de noms ou renommage) : désignez-le avec `--kald`, ou recompilez dans un autre dossier. |
-| `collision de noms : …` (`kal-forge`) | 1 | Une autre cible occupe ce nom : publiez avec un autre `--out`. |
+| `collision de noms : …` (`kal-forge`) | 1 | Deux cibles visent le même fichier, ou une autre compilation l'occupe : aucune cible n'est publiée. Utilisez des `--out` distincts. |
 | `langue indisponible : … (langues disponibles : …)` | 1 | Choisissez une des langues listées avec `--lang`. |
 | `invalid value '2026-02-29' … date inexistante` | 2 | La date n'existe pas, ou n'est pas écrite `AAAA-MM-JJ`. |
 | `année 2400 hors de la couverture de l'artefact (1969–2399)` | 2 | Demandez une année comprise entre les bornes indiquées entre parenthèses : ce sont celles du `.kald` consulté. |

@@ -24,7 +24,7 @@ Vocabulaire :
 
 Domaine temporel du corpus : années **1969 à 9999**, bornes incluses, granularité annuelle.
 
-La **plage compilée** est choisie à la compilation (`kal-forge --from-year`, `--to-year`), de 1969 à 2399 par défaut et au plus jusqu'à 9998 ([ADR-018](../architecture/adr/ADR-018-compiled-year-range.md)). Elle ne change ni la validation du corpus, ni le registre effectif, ni les identités : seule l'intersection des périodes déclarées avec cette plage figure dans les artefacts.
+La **plage compilée** est choisie à la compilation (`kal-forge --from-year`, `--to-year`), de 1969 à 2399 par défaut et au plus jusqu'à 9999 ([ADR-018](../architecture/adr/ADR-018-compiled-year-range.md)). Elle ne change ni la validation du corpus, ni le registre effectif, ni les identités : seule l'intersection des périodes déclarées avec cette plage figure dans les artefacts.
 
 ## 1. Organisation du corpus
 

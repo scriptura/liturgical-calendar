@@ -167,4 +167,4 @@ Pour la syntaxe exacte de la ligne de commande, `kal-forge --help` et `kal-read 
 
 ## Couverture temporelle
 
-Par défaut : 1969 (réforme du calendrier romain) → 2399, soit 431 années et 157 746 emplacements. La plage est configurable à la compilation, de 1969 à 9998 (`kal-forge --from-year`, `--to-year`) ; le layout par année est fixe.
+Par défaut : 1969 (réforme du calendrier romain) → 2399, soit 431 années et 157 746 emplacements. La plage est configurable à la compilation, de 1969 à 9999 (`kal-forge --from-year`, `--to-year`) ; le layout par année est fixe.

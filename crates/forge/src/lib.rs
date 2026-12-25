@@ -39,8 +39,8 @@ pub use years::YearRange;
 
 use liturgical_calendar_core::entry::TimelineEntry;
 use materialization::{
-    FeastRegistryBuilder, PoolBuilder, generate_year, register_year, vespers_lookahead_pass,
-    vespers_probe,
+    FeastRegistryBuilder, PoolBuilder, VespersProbe, generate_year, register_year,
+    vespers_lookahead_pass,
 };
 use packing::write_kald;
 use resolution::resolve_year;
@@ -58,9 +58,9 @@ use std::path::Path;
 /// provient de [`identity::FeastIdTable::ids_for`].
 ///
 /// - `years` : plage sérialisée dans le `.kald` et les `.lits` (ADR-018). Le
-///   registre effectif et les validations du corpus n'en dépendent pas ;
-///   l'année `years.guard_year()` est calculée pour les vêpres du dernier
-///   31 décembre, sans être sérialisée ;
+///   registre effectif et les validations du corpus n'en dépendent pas. Aucune
+///   année hors plage n'est calculée : le dernier 31 décembre reçoit les
+///   premières vêpres de sainte Marie, Mère de Dieu ;
 /// - `.lits` : couvre tout le registre effectif, segment par segment
 ///   (sur-ensemble des célébrations placées dans le `.kald`) ; une
 ///   célébration sans FeastID est une erreur ;
@@ -172,16 +172,14 @@ fn compile_core(
         all_entries.push(entries);
     }
 
-    // Année de garde : seul son 1er janvier est lu ; rien n'entre dans le
-    // Feast Registry ni dans le pool.
-    let guard_jan1 = vespers_probe(&resolve(years.guard_year())?.0);
-
     // Vespers lookahead — accès simultané i et i+1 via split_at_mut.
     for (i, year) in years.years().enumerate() {
         let (left, right) = all_entries.split_at_mut(i + 1);
-        let next_jan1 = right.first().map_or(guard_jan1, |next| {
-            materialization::VespersProbe::of_entry(&next[0], feast_registry.as_slice())
-        });
+        let next_jan1 = right
+            .first()
+            .map_or(VespersProbe::MARY_MOTHER_OF_GOD, |next| {
+                VespersProbe::of_entry(&next[0], feast_registry.as_slice())
+            });
         vespers_lookahead_pass(year, &mut left[i], feast_registry.as_slice(), next_jan1)?;
     }
 

@@ -73,7 +73,7 @@ La numérotation identifie une décision ; elle n'est ni continue ni réutilisé
 | [015](adr/ADR-015-temporal-reference-frame.md) | Référentiel temporel | pseudo-DOY à 366 slots, arithmétique en jours civils |
 | [016](adr/ADR-016-composition-exclusions.md) | Exclusions de composition | `exclude` retire localement et par période des célébrations héritées ; identité inchangée |
 | [017](adr/ADR-017-draft-markers.md) | Marqueurs `DRAFT` | exclusion d'une source, ou des dictionnaires d'une locale d'une source |
-| [018](adr/ADR-018-compiled-year-range.md) | Plage compilée | 1969–2399 par défaut, configurable ; année de garde ; identités indépendantes de la plage |
+| [018](adr/ADR-018-compiled-year-range.md) | Plage compilée | 1969–2399 par défaut, configurable ; identités indépendantes de la plage |
 
 ## Documents et autorité
 
