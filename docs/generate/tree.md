@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-25 02:00:34
+**Généré le:** 2026-12-25 21:37:17
 
 ## Racine du Workspace
 
@@ -75,20 +75,21 @@
 │   │   │   │               └── sanctissimi_corporis_et_sanguinis_christi.yaml
 │   │   │   ├── christmas_boundary.rs
 │   │   │   ├── cli_emit.rs
-│   │   │   ├── cli_lot0.rs
-│   │   │   ├── cli_lot5.rs
+│   │   │   ├── cli_locks_and_targets.rs
+│   │   │   ├── cli_real_corpus.rs
 │   │   │   ├── composition_exclusions.rs
-│   │   │   ├── composition_lot1.rs
+│   │   │   ├── composition_resolution.rs
 │   │   │   ├── conformity_2025.rs
 │   │   │   ├── draft_markers.rs
-│   │   │   ├── effective_lot2.rs
+│   │   │   ├── effective_registry.rs
+│   │   │   ├── feast_identity.rs
 │   │   │   ├── format_compat.rs
 │   │   │   ├── full_range.rs
-│   │   │   ├── i18n_lot4.rs
-│   │   │   ├── identity_lot3.rs
+│   │   │   ├── i18n_composition.rs
 │   │   │   ├── input_validation.rs
 │   │   │   ├── kal_read_integration.rs
-│   │   │   ├── resolution_lot3.rs
+│   │   │   ├── liturgical_cases.rs
+│   │   │   ├── resolution_scenarios.rs
 │   │   │   ├── secondary_order.rs
 │   │   │   ├── timeline_civil_days.rs
 │   │   │   ├── variant_reservations.rs
@@ -110,9 +111,10 @@
 ├── Cargo.toml
 ├── LICENSE-APACHE
 ├── LICENSE-MIT
+├── liturgical-cases.patch
 └── rust-toolchain.toml
 
-26 directories, 80 files
+26 directories, 82 files
 ```
 
 ## Documentation du projet

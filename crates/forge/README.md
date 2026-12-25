@@ -258,7 +258,7 @@ Cet exemple a été compilé et exécuté sur une copie du corpus. Il n'applique
 cargo test -p liturgical-calendar-forge
 ```
 
-Les suites couvrent notamment : le CLI (`cli_lot0`, `cli_lot5`, `cli_emit`), la composition (`composition_lot1`), le registre effectif (`effective_lot2`), l'identité (`identity_lot3`), les réservations de `variant_id` (`variant_reservations`), la résolution (`resolution_lot3`), l'i18n (`i18n_lot4`), la compatibilité des formats (`format_compat`), la plage par défaut (`full_range`), les plages personnalisées (`year_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
+Les suites couvrent notamment : le CLI (`cli_locks_and_targets`, `cli_real_corpus`, `cli_emit`), la composition (`composition_resolution`), le registre effectif (`effective_registry`), l'identité (`feast_identity`), les réservations de `variant_id` (`variant_reservations`), la résolution (`resolution_scenarios`), l'i18n (`i18n_composition`), la compatibilité des formats (`format_compat`), la plage par défaut (`full_range`), les plages personnalisées (`year_range`), la conformité 2025 (`conformity_2025`) et `kal-read` (`kal_read_integration`).
 
 ## Dépendances
 

@@ -41,7 +41,7 @@ impl Sandbox {
     /// Corpus minimal : `generale` avec deux locales (`la`, `fr_FR`).
     fn new(name: &str) -> Self {
         let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join("cli_lot0")
+            .join("cli_locks_and_targets")
             .join(name);
         if base.exists() {
             fs::remove_dir_all(&base).expect("purge fixture");

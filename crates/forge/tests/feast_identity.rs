@@ -34,7 +34,7 @@ struct Rite {
 impl Rite {
     fn new(name: &str) -> Self {
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join("identity_lot3")
+            .join("feast_identity")
             .join(name);
         if root.exists() {
             fs::remove_dir_all(&root).unwrap();

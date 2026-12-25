@@ -32,7 +32,7 @@ impl Rite {
     /// Rite vide, sans `generale/`.
     fn bare(name: &str) -> Self {
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join("effective_lot2")
+            .join("effective_registry")
             .join(name);
         if root.exists() {
             fs::remove_dir_all(&root).expect("purge fixture");

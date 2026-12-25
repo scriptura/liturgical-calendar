@@ -18,7 +18,7 @@ struct Rite {
 impl Rite {
     fn new(name: &str) -> Self {
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join("composition_lot1")
+            .join("composition_resolution")
             .join(name);
         if root.exists() {
             fs::remove_dir_all(&root).expect("purge fixture");

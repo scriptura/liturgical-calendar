@@ -57,4 +57,4 @@ La résolution i18n est inchangée : les valeurs des sources moins spécifiques 
 
 ## Tests
 
-`crates/forge/tests/draft_markers.rs` ; inventaire et réservations dans `identity_lot3.rs` et `variant_reservations.rs`.
+`crates/forge/tests/draft_markers.rs` ; inventaire et réservations dans `feast_identity.rs` et `variant_reservations.rs`.

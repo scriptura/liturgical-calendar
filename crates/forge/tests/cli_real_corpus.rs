@@ -48,7 +48,7 @@ struct Run {
 impl Run {
     fn new(name: &str) -> Self {
         let base = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join("cli_lot5")
+            .join("cli_real_corpus")
             .join(name);
         if base.exists() {
             fs::remove_dir_all(&base).unwrap();

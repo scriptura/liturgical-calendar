@@ -3,7 +3,7 @@
 //! Rites synthétiques écrits sous un répertoire temporaire propre au test ;
 //! aucun lock, aucun corpus réel. Les FeastID sont des entiers arbitraires
 //! (la fonction pure ne les interprète pas) ; l'association au `FeastIdTable`
-//! global est testée en intégration (`tests/i18n_lot4.rs`).
+//! global est testée en intégration (`tests/i18n_composition.rs`).
 
 use crate::years::YearRange;
 use std::collections::BTreeMap;
