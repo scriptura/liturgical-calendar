@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-25 21:37:17
+**Généré le:** 2026-12-25 22:35:21
 
 ## Racine du Workspace
 
@@ -35,7 +35,7 @@
 │   │   │   ├── effective.rs
 │   │   │   ├── error.rs
 │   │   │   ├── i18n.rs
-│   │   │   ├── i18n_lot4_tests.rs
+│   │   │   ├── i18n_resolution_tests.rs
 │   │   │   ├── identity.rs
 │   │   │   ├── ingestion.rs
 │   │   │   ├── lib.rs
@@ -111,10 +111,9 @@
 ├── Cargo.toml
 ├── LICENSE-APACHE
 ├── LICENSE-MIT
-├── liturgical-cases.patch
 └── rust-toolchain.toml
 
-26 directories, 82 files
+26 directories, 81 files
 ```
 
 ## Documentation du projet

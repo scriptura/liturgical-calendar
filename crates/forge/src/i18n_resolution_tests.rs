@@ -25,7 +25,7 @@ struct Rite {
 impl Rite {
     fn new(name: &str) -> Self {
         let root = std::env::temp_dir()
-            .join(format!("forge_lot4_unit_{}", std::process::id()))
+            .join(format!("forge_i18n_resolution_{}", std::process::id()))
             .join(name);
         if root.exists() {
             fs::remove_dir_all(&root).unwrap();

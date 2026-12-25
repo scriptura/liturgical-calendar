@@ -7,7 +7,7 @@ pub mod effective;
 pub mod error;
 pub mod i18n;
 #[cfg(test)]
-mod i18n_lot4_tests;
+mod i18n_resolution_tests;
 pub mod identity;
 pub mod ingestion;
 pub(crate) mod lits_writer;
