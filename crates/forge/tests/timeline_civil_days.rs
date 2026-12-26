@@ -114,7 +114,7 @@ fn synthetic(name: &str, feasts: &[Feast]) -> Vec<u8> {
     let labels = rite.join("generale/i18n/la");
     fs::create_dir_all(&sanctorale).unwrap();
     fs::create_dir_all(&labels).unwrap();
-    common::install_baptisma(&rite);
+    common::install_boundary_probe_feasts(&rite);
     for f in feasts {
         let nature = if f.prec <= 4 {
             "sollemnitas"

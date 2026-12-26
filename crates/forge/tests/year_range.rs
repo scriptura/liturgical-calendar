@@ -84,7 +84,7 @@ impl Sandbox {
             corpus: base.join("corpus"),
             base,
         };
-        common::install_baptisma(&sb.corpus.join("romanus"));
+        common::install_boundary_probe_feasts(&sb.corpus.join("romanus"));
         for f in feasts {
             let bound = |key: &str, v: &str| {
                 if v.is_empty() {
@@ -353,7 +353,7 @@ fn last_supported_year_compiles() {
 
 #[test]
 fn last_december_31_equals_the_slice_of_a_wider_compilation() {
-    // Le 1er janvier est la solennité installée par `install_baptisma`,
+    // Le 1er janvier est la solennité installée par `install_boundary_probe_feasts`,
     // identique à celle que la sonde de bord lit dans le registre.
     let sb = Sandbox::new("last_eve", &[]);
     let narrow = sb.build(1990, 2030);

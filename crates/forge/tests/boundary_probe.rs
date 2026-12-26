@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use liturgical_calendar_core::{TimelineEntry, ffi};
 use liturgical_calendar_forge::composition::SourceId;
-use liturgical_calendar_forge::error::{BoundaryAnomaly, ForgeError};
+use liturgical_calendar_forge::error::{BoundaryAnomaly, ForgeError, RegistryError};
 use liturgical_calendar_forge::{
     YearRange, build_effective_registry, compile_effective_with_i18n, sync_feast_registry_lock,
 };
@@ -50,8 +50,8 @@ fn rite(name: &str, mary: &[Period], others: &[(&str, Period)]) -> PathBuf {
     if root.exists() {
         fs::remove_dir_all(&root).unwrap();
     }
-    common::install_baptisma(&root);
-    // `install_baptisma` pose la solennité réelle : chaque cas la remplace.
+    common::install_boundary_probe_feasts(&root);
+    // `install_boundary_probe_feasts` pose la solennité réelle : chaque cas la remplace.
     for relative in ["temporale", "i18n/la"] {
         fs::remove_file(root.join(format!("generale/{relative}/{MARY}.yaml"))).unwrap();
     }
@@ -210,9 +210,32 @@ fn only_an_open_entry_extends_past_the_last_supported_year() {
     let open = rite("open_end", &[solemnity(9999, true)], &[]);
     assert_eq!(last_eve(&open, 9999), (true, true));
 
+    // `to: 9999` explicite est la même période : artefact identique.
+    let explicit = Period {
+        to: Some(9999),
+        ..solemnity(9999, true)
+    };
+    let explicit = rite("explicit_end", &[explicit], &[]);
+    assert_eq!(
+        compile(&open, 9999, 9999).unwrap(),
+        compile(&explicit, 9999, 9999).unwrap()
+    );
+
+    // Deux périodes : la borne prend celle qui est en vigueur, pas la
+    // première déclarée.
+    let early = Period {
+        to: Some(9998),
+        ..solemnity(1969, true)
+    };
+    let split = rite("split_end", &[early, solemnity(9999, false)], &[]);
+    assert_eq!(last_eve(&split, 9998), (true, false));
+    assert_eq!(last_eve(&split, 9999), (true, false));
+
+    // Historique fermé avant la borne : refus, sans reprise de la dernière
+    // entrée.
     let closed = Period {
         to: Some(9998),
-        ..solemnity(1969, false)
+        ..solemnity(1969, true)
     };
     let closed = rite("closed_end", &[closed], &[]);
     assert!(matches!(
@@ -222,5 +245,15 @@ fn only_an_open_entry_extends_past_the_last_supported_year() {
             anomaly: BoundaryAnomaly::Inactive,
             ..
         })
+    ));
+
+    // Le corpus ne peut pas déclarer de période au-delà du domaine.
+    let beyond = rite("beyond_end", &[solemnity(10000, true)], &[]);
+    assert!(matches!(
+        compile(&beyond, 9999, 9999),
+        Err(ForgeError::Registry(RegistryError::InvalidTemporalRange {
+            from: 10000,
+            ..
+        }))
     ));
 }

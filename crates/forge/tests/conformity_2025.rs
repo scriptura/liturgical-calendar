@@ -59,7 +59,7 @@ history:
     fs::write(temporale.join("dominica_resurrectionis.yaml"), yaml).unwrap();
     let label = "version: 1\nhistory:\n  - from: 1969\n    label: \"Dominica Resurrectionis\"\n";
     fs::write(la_dir.join("dominica_resurrectionis.yaml"), label).unwrap();
-    common::install_baptisma(&rite);
+    common::install_boundary_probe_feasts(&rite);
     rite
 }
 

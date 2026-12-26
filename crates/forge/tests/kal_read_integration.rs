@@ -40,7 +40,7 @@ fn minimal_rite(base: &Path) -> PathBuf {
             "version: 1\nclass: dominus\nhistory:\n  - mobile:\n      anchor: pascha\n      offset: {offset}\n    precedence: {precedence}\n    nature: {nature}\n    color: albus\n"
         )
     };
-    common::install_baptisma(&rite);
+    common::install_boundary_probe_feasts(&rite);
     let memoria = "version: 1\nclass: sanctus\nhistory:\n  - date: { month: 6, day: 10 }\n    precedence: 11\n    nature: memoria\n    color: rubeus\n";
     write(
         "temporale/dominica_resurrectionis.yaml",

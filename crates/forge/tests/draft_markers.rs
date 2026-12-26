@@ -50,7 +50,7 @@ impl Sandbox {
             fs::remove_dir_all(&base).unwrap();
         }
         let sb = Self { base };
-        common::install_baptisma(&sb.rite());
+        common::install_boundary_probe_feasts(&sb.rite());
         sb.feast("generale", "sanctus_g", 10);
         sb.label("generale", "la", "sanctus_g", "Sanctus G");
         sb.label("generale", "fr_FR", "sanctus_g", "Saint G");

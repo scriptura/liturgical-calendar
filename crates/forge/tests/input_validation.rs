@@ -42,7 +42,7 @@ fn rite(name: &str, when: &str) -> PathBuf {
         &rite.join("generale/i18n/la/f.yaml"),
         "version: 1\nhistory:\n  - label: \"Festum\"\n",
     );
-    common::install_baptisma(&rite);
+    common::install_boundary_probe_feasts(&rite);
     base
 }
 

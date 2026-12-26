@@ -37,7 +37,7 @@ Seuls dépendent de la plage : les années résolues, la Timeline, le Feast Regi
 
 Les premières Vêpres et la messe de la veille annoncées le 31 décembre dépendent du 1er janvier suivant. Dans la plage, il est lu dans l'année résolue. Pour la dernière année, aucune année supplémentaire n'est compilée : une sonde de bord (`VespersProbe::following_january_1`) lit les seules propriétés utiles.
 
-- **Identité** : invariant du rite. Le 1er janvier est `sanctae_dei_genetricis_mariae` (`DEI_GENETRIX_SLUG`), dans le calendrier général comme dans tout propre compilable.
+- **Identité** : invariant du calendrier romain. Le 1er janvier est `sanctae_dei_genetricis_mariae` (`DEI_GENETRIX_SLUG`), dans le calendrier général comme dans tout propre compilable. Seul le rite `romanus` est pris en charge (`artifacts::SUPPORTED_RITE`, `UnsupportedRite` avant la sonde) ; cet invariant ne vaut pour aucun autre rite.
 - **Propriétés** : `precedence` et `has_vigil_mass` sont lues dans le registre effectif de la cible (composition, fusion et exclusions appliquées). Aucune valeur n'est codée dans le moteur.
 - **Période** : entrée `history` applicable au 1er janvier de `to_year + 1`, par la sélection temporelle ordinaire.
 

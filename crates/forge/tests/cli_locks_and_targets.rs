@@ -56,7 +56,7 @@ impl Sandbox {
             "generale/temporale/dominica_resurrectionis.yaml",
             YAML_PASCHA,
         );
-        common::install_baptisma(&sandbox.rite());
+        common::install_boundary_probe_feasts(&sandbox.rite());
         sandbox.label("generale", "la", "dominica_resurrectionis");
         sandbox.label("generale", "fr_FR", "dominica_resurrectionis");
         sandbox

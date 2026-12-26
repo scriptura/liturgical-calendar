@@ -31,7 +31,7 @@ impl Sandbox {
             base,
         };
         sb.feast("generale", "sanctus_g", 10);
-        common::install_baptisma(&sb.corpus.join("romanus"));
+        common::install_boundary_probe_feasts(&sb.corpus.join("romanus"));
         sb.label("generale", "la", "sanctus_g", "Sanctus G");
         sb.label("generale", "fr_FR", "sanctus_g", "Saint G");
         sb

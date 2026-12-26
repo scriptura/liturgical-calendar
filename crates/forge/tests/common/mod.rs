@@ -36,7 +36,7 @@ pub const DEI_GENETRIX_LABEL_LA: &str = include_str!(concat!(
 /// Installe dans le `generale` du rite synthétique `rite_root` les
 /// célébrations que la Forge exige de tout calendrier romain : le Baptême du
 /// Seigneur et Sainte Marie, Mère de Dieu (définitions et libellés latins).
-pub fn install_baptisma(rite_root: &Path) {
+pub fn install_boundary_probe_feasts(rite_root: &Path) {
     for (relative, content) in [
         (
             "generale/temporale/in_baptismate_domini.yaml",

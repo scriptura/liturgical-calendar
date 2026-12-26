@@ -45,7 +45,7 @@ impl Rite {
             fs::remove_dir_all(&root).unwrap();
         }
         fs::create_dir_all(root.join(G)).unwrap();
-        common::install_baptisma(&root);
+        common::install_boundary_probe_feasts(&root);
         Rite { root }
     }
 
