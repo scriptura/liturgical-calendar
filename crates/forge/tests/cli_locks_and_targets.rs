@@ -190,7 +190,11 @@ fn locks_keep_their_own_entries_and_stay_stable() {
     let feast = sb.feast_lock();
     assert_eq!(
         keys(&feast.entries),
-        ["dominica_resurrectionis", "in_baptismate_domini"]
+        [
+            "dominica_resurrectionis",
+            "in_baptismate_domini",
+            "sanctae_dei_genetricis_mariae"
+        ]
     );
     assert!(feast.tombstones.is_empty());
 
@@ -242,6 +246,7 @@ fn batch_shares_one_global_feast_table_across_targets() {
         [
             "dominica_resurrectionis",
             "in_baptismate_domini",
+            "sanctae_dei_genetricis_mariae",
             "sanctus_aa"
         ]
     );

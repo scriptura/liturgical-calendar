@@ -91,7 +91,7 @@ La Forge calcule les signaux de la veille au soir par une passe linéaire sur la
 
 Les données du lendemain ne sont pas dupliquées dans le jour courant. Le consommateur lit le slot du **lendemain civil** : le suivant, sauf en année non bissextile après le slot 58 (lire 60), et au 31 décembre (slot 0 de l'année suivante).
 
-Au **31 décembre de la dernière année couverte**, le lendemain n'appartient pas à l'artefact : les bits 0 et 1 sont nuls. Cette nullité ne renseigne pas sur les célébrations du 1er janvier suivant.
+Au **31 décembre de la dernière année couverte**, le lendemain n'appartient pas à l'artefact, mais les bits 0 et 1 sont calculés comme les autres jours, d'après les propriétés effectives du 1er janvier suivant ([ADR-018](ADR-018-compiled-year-range.md)). Ils sont indépendants : les premières Vêpres peuvent être présentes sans vigile, qui exige `has_vigil_mass`.
 
 ## Conséquences
 

@@ -140,6 +140,22 @@ pub enum RegistryError {
 
 // ForgeError — enveloppe top-level
 
+/// Violation de l'invariant du 1er janvier constatée par la sonde de bord.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoundaryAnomaly {
+    /// Célébration absente du registre effectif (non déclarée ou exclue).
+    Absent,
+    /// Aucune entrée `history` applicable à l'année de bord.
+    Inactive,
+    /// L'entrée applicable n'est pas à date fixe au 1er janvier.
+    NotFixedJanuary1,
+    /// L'entrée applicable n'est pas une solennité.
+    NotSollemnitas,
+    /// Préséance trop faible (YAML au-delà de 2) : une autre célébration
+    /// pourrait l'emporter.
+    Outrankable,
+}
+
 #[derive(Debug)]
 pub enum ForgeError {
     // ── Parsing, registre, composition ─────────────────────────────────────
@@ -277,6 +293,15 @@ pub enum ForgeError {
         year: u16,
         slug: &'static str,
         doys: Vec<u16>,
+    },
+    /// La sonde de bord des vêpres ne peut pas être construite : le registre
+    /// effectif de `target` viole l'invariant du 1er janvier de `year`, année
+    /// qui suit la plage compilée.
+    BoundaryProbeInvalid {
+        target: String,
+        year: u16,
+        slug: &'static str,
+        anomaly: BoundaryAnomaly,
     },
     /// Une règle de transfert applicable désigne un jour hors de l'année
     /// civile de la collision. `origin_doy` : date naturelle de la

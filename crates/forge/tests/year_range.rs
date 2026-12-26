@@ -353,10 +353,9 @@ fn last_supported_year_compiles() {
 
 #[test]
 fn last_december_31_equals_the_slice_of_a_wider_compilation() {
-    // Le 1er janvier du corpus porte les propriétés de la constante.
-    let mut mary = solemnity("mary", "", "");
-    mary.precedence = 2;
-    let sb = Sandbox::new("last_eve", &[mary]);
+    // Le 1er janvier est la solennité installée par `install_baptisma`,
+    // identique à celle que la sonde de bord lit dans le registre.
+    let sb = Sandbox::new("last_eve", &[]);
     let narrow = sb.build(1990, 2030);
     let wide = sb.build(1990, 2031);
     assert_eq!(narrow.slot(2030, 365), wide.slot(2030, 365));
@@ -701,10 +700,11 @@ fn colliding_targets_of_one_invocation_publish_nothing() {
     assert!(out.status.success(), "{}", stderr(&out));
 }
 
-/// Garde-fou de la constante du dernier 31 décembre : sur le corpus réel, tout
-/// 1er janvier de chaque cible a la précédence 1 et aucune messe de la veille.
+/// Invariant du corpus réel sur lequel s'appuie la sonde de bord : tout
+/// 1er janvier de chaque cible a la précédence 1 ; le corpus actuel n'y
+/// déclare aucune messe de la veille.
 #[test]
-fn real_corpus_january_1_matches_the_hardcoded_solemnity() {
+fn real_corpus_january_1_has_top_precedence_and_no_vigil_mass() {
     fn copy(from: &std::path::Path, to: &std::path::Path) {
         fs::create_dir_all(to).unwrap();
         for entry in fs::read_dir(from).unwrap() {

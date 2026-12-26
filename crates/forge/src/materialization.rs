@@ -21,8 +21,11 @@ use crate::{
     canonicalization::{
         LEAP_DAY_DOY, SeasonBoundaries, civil_days_between, is_leap_year, shift_civil_days,
     },
-    error::ForgeError,
-    resolution::ResolvedCalendar,
+    composition::SourceId,
+    error::{BoundaryAnomaly, ForgeError},
+    registry::{self, FeastRegistry, Temporality},
+    resolution::{DEI_GENETRIX_SLUG, ResolvedCalendar},
+    years::MAX_CORPUS_YEAR,
 };
 
 // ─── FeastRegistryBuilder ─────────────────────────────────────────────────────
@@ -384,13 +387,58 @@ impl VespersProbe {
         vigil: false,
     };
 
-    /// Sainte Marie, Mère de Dieu, lendemain du dernier 31 décembre compilé
-    /// (ADR-018) : précédence interne 1 (YAML 2), sans messe de la veille.
-    /// Reproduit `generale/temporale/sanctae_dei_genetricis_mariae.yaml`.
-    pub(crate) const MARY_MOTHER_OF_GOD: Self = Self {
-        precedence: 1,
-        vigil: false,
-    };
+    /// Sonde de bord : le 1er janvier qui suit `last_year`, dernière année
+    /// compilée (ADR-018). Aucune année supplémentaire n'est calculée.
+    ///
+    /// Seule l'**identité** de ce jour est connue par invariant
+    /// ([`DEI_GENETRIX_SLUG`]). Préséance et messe de vigile sont lues dans le
+    /// registre effectif de la cible, sur l'entrée `history` applicable à
+    /// l'année de bord ; aucune n'est codée ici.
+    ///
+    /// `MAX_CORPUS_YEAR + 1` n'est pas une année du domaine : seule une entrée
+    /// ouverte (borne `MAX_CORPUS_YEAR`) s'y prolonge. Aucune entrée ne peut
+    /// commencer au-delà.
+    ///
+    /// Une célébration absente, inactive ou qui ne peut garantir la principale
+    /// du 1er janvier est une erreur, sans valeur de repli.
+    pub(crate) fn following_january_1(
+        registry: &FeastRegistry,
+        last_year: u16,
+        target: &SourceId,
+    ) -> Result<Self, ForgeError> {
+        let year = last_year + 1;
+        let invalid = |anomaly| ForgeError::BoundaryProbeInvalid {
+            target: target.as_str().to_owned(),
+            year,
+            slug: DEI_GENETRIX_SLUG,
+            anomaly,
+        };
+        let feast = registry
+            .get(DEI_GENETRIX_SLUG)
+            .ok_or_else(|| invalid(BoundaryAnomaly::Absent))?;
+        let entry = if year > MAX_CORPUS_YEAR {
+            feast.history.iter().find(|e| e.to == MAX_CORPUS_YEAR)
+        } else {
+            feast.active_version_for(year)
+        }
+        .ok_or_else(|| invalid(BoundaryAnomaly::Inactive))?;
+
+        if entry.temporality != Some(Temporality::Fixed { month: 1, day: 1 }) {
+            return Err(invalid(BoundaryAnomaly::NotFixedJanuary1));
+        }
+        if entry.nature != Some(registry::Nature::Sollemnitas) {
+            return Err(invalid(BoundaryAnomaly::NotSollemnitas));
+        }
+        // Domaine interne 0–1 : une seule célébration par jour peut l'occuper
+        // (`SolemnityCollision`), donc elle est nécessairement la principale.
+        match entry.precedence {
+            Some(precedence @ 0..=1) => Ok(Self {
+                precedence,
+                vigil: entry.has_vigil_mass,
+            }),
+            _ => Err(invalid(BoundaryAnomaly::Outrankable)),
+        }
+    }
 
     pub(crate) fn of_entry(e: &TimelineEntry, registry: &[FeastEntry]) -> Self {
         if e.primary_index == 0 {

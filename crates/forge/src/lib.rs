@@ -98,6 +98,7 @@ pub fn compile_effective_with_i18n(
     }
     let (epochs, registry) = effective::build_effective_registry_with_epochs(rite_root, target)?;
     check_classes(&registry)?;
+    let boundary = VespersProbe::following_january_1(&registry, years.to_year(), target)?;
 
     let dicts = i18n::load_epoch_dicts(rite_root, &epochs)?;
     let (table, langs, diagnostics) =
@@ -111,7 +112,9 @@ pub fn compile_effective_with_i18n(
         langs,
         lits_dir,
     };
-    compile_core(registry, feast_ids, output, rite, variant_id, years, lits)
+    compile_core(
+        registry, feast_ids, output, rite, variant_id, years, lits, boundary,
+    )
 }
 
 /// Projection `.lits` déjà résolue : tout ce dont l'empaquetage a besoin.
@@ -137,6 +140,10 @@ fn check_classes(registry: &FeastRegistry) -> Result<(), ForgeError> {
 }
 
 /// Étapes 3 à 6 : résolution annuelle et `.kald`, puis `.lits`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "entrées indépendantes de la compilation, toutes explicites"
+)]
 fn compile_core(
     registry: FeastRegistry,
     feast_ids: &std::collections::BTreeMap<String, u16>,
@@ -145,6 +152,7 @@ fn compile_core(
     variant_id: u16,
     years: YearRange,
     plan: LitsPlan<'_>,
+    boundary: VespersProbe,
 ) -> Result<[u8; 32], ForgeError> {
     // ── Étapes 3–5 — une année à la fois ─────────────────────────────────────
     //
@@ -175,11 +183,9 @@ fn compile_core(
     // Vespers lookahead — accès simultané i et i+1 via split_at_mut.
     for (i, year) in years.years().enumerate() {
         let (left, right) = all_entries.split_at_mut(i + 1);
-        let next_jan1 = right
-            .first()
-            .map_or(VespersProbe::MARY_MOTHER_OF_GOD, |next| {
-                VespersProbe::of_entry(&next[0], feast_registry.as_slice())
-            });
+        let next_jan1 = right.first().map_or(boundary, |next| {
+            VespersProbe::of_entry(&next[0], feast_registry.as_slice())
+        });
         vespers_lookahead_pass(year, &mut left[i], feast_registry.as_slice(), next_jan1)?;
     }
 

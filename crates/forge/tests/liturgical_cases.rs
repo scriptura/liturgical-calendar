@@ -189,7 +189,7 @@ impl Calendar {
         self.feast(self.on(date).primary_index).nature().unwrap()
     }
 
-    fn secondaries_at(&self, e: &TimelineEntry) -> Vec<&str> {
+    fn secondary_feasts(&self, e: &TimelineEntry) -> Vec<FeastEntry> {
         let mut indices = [0u16; 255];
         // SAFETY : tampon valide, `indices` couvre le maximum de `secondary_count`.
         let rc = unsafe {
@@ -205,7 +205,14 @@ impl Calendar {
         assert_eq!(rc, ffi::KAL_ENGINE_OK);
         indices[..usize::from(e.secondary_count)]
             .iter()
-            .map(|&i| self.slug(self.feast(i).feast_id))
+            .map(|&i| self.feast(i))
+            .collect()
+    }
+
+    fn secondaries_at(&self, e: &TimelineEntry) -> Vec<&str> {
+        self.secondary_feasts(e)
+            .iter()
+            .map(|f| self.slug(f.feast_id))
             .collect()
     }
 
@@ -691,8 +698,9 @@ fn holy_family_falls_on_sunday_december_31_in_2023() {
 // Motivation technique : la célébration du 1er janvier SUIVANT est ainsi connue
 // d'avance, sans ambiguïté. La Forge peut donc décider des premières vêpres (et
 // de la vigile) du dernier 31 décembre compilé sans compiler l'année suivante
-// comme année de garde (ADR-018, `VespersProbe::MARY_MOTHER_OF_GOD`). Toute
-// cible qui romprait cet invariant rendrait ce raccourci faux.
+// comme année de garde (ADR-018). Seule l'identité est fixée : les propriétés
+// sont lues dans le registre effectif de la cible, et la compilation échoue
+// (`BoundaryProbeInvalid`) si l'invariant y est rompu.
 //
 // `year_range.rs` contrôle déjà la préséance de ce jour ; ce test ajoute
 // l'identité et la nature.
@@ -723,41 +731,48 @@ fn every_published_calendar_keeps_mary_mother_of_god_on_january_first() {
     }
 }
 
-// Prospectif — ROUGE VOLONTAIRE.
+// Prospectif — déduit du corpus et du Missel romain latin (2002), qui ne donne
+// pas de messe de la veille propre à la solennité du 1er janvier.
 //
-// Le 31 décembre 2026 doit porter `VIGILIA` pour la solennité du 1er janvier
-// 2027, la compilation s'arrêtant à 2026 (aucune année de garde). Deux manques
-// distincts :
+// Le 31 décembre ouvre les premières Vêpres (`VESPERAE_I`) de sainte Marie,
+// Mère de Dieu, sans porter `VIGILIA` : ce second indicateur annonce une messe
+// de la veille propre, et dépend de `has_vigil_mass`, absent du YAML.
 //
-// 1. donnée : le YAML de la solennité ne déclare pas `has_vigil_mass` ;
-// 2. moteur : au bord de la plage, la solennité suivante est représentée par la
-//    constante `VespersProbe::MARY_MOTHER_OF_GOD`, qui porte `vigil: false`.
-//    Renseigner le YAML ne suffira donc pas : la constante devra suivre
-//    (ADR-018), faute de quoi ce test restera rouge.
-//
-// `VIGILIA` n'est ni `VESPERAE_I` (vérifié à part, et vert) ni la messe de
-// vigile elle-même. Ne pas ignorer ce test ni affaiblir ses attentes.
+// La compilation arrêtée à 2026 n'a pas d'année de garde : la sonde de bord
+// identifie le 1er janvier 2027 par son invariant et lit ses propriétés dans le
+// registre effectif (ADR-018). L'année 2026 doit donc être la même que dans une
+// compilation qui inclut 2027.
 #[test]
-fn december_31_2026_announces_the_vigil_of_mary_mother_of_god() {
-    let only_2026 = compile(
-        "only_2026",
-        &[SourceId::generale()],
-        YearRange::new(2026, 2026).unwrap(),
-    );
-    let c = &only_2026[GENERAL];
-    let eve = c.on((2026, 12, 31));
-    assert!(eve.has_vesperae_i(), "31/12/2026 : VESPERAE_I");
+fn december_31_2026_opens_first_vespers_without_vigil_mass() {
+    let build = |dir, to| {
+        let years = YearRange::new(2026, to).unwrap();
+        compile(dir, &[SourceId::generale()], years)
+    };
+    let (narrow, wide) = (build("only_2026", 2026), build("with_2027", 2027));
+    let (narrow, wide) = (&narrow[GENERAL], &wide[GENERAL]);
 
-    // La solennité n'est lisible dans cet artefact qu'au 1er janvier 2026.
-    assert_eq!(c.primary((2026, 1, 1)), MOTHER_OF_GOD);
-    let solemnity = c.feast(c.on((2026, 1, 1)).primary_index);
+    for c in [narrow, wide] {
+        let eve = c.on((2026, 12, 31));
+        assert!(eve.has_vesperae_i(), "31/12/2026 : VESPERAE_I");
+        assert!(!eve.has_vigilia(), "31/12/2026 : pas de VIGILIA");
+    }
+    assert_eq!(wide.primary((2027, 1, 1)), MOTHER_OF_GOD);
 
-    let mut missing = Vec::new();
-    if !solemnity.has_vigil_mass() {
-        missing.push("la solennité ne déclare pas de vigile (YAML `has_vigil_mass` absent)");
+    // Toute l'année 2026, comparée par contenu et non par index de stockage.
+    let day = |c: &Calendar, doy: u16| {
+        let e = c.entry(2026, doy);
+        let primary = (e.primary_index != 0).then(|| {
+            let f = c.feast(e.primary_index);
+            (c.slug(f.feast_id).to_owned(), f.flags)
+        });
+        let secondaries: Vec<_> = c
+            .secondary_feasts(&e)
+            .iter()
+            .map(|f| (c.slug(f.feast_id).to_owned(), f.flags))
+            .collect();
+        (e.occurrence_flags, e.liturgical_week, primary, secondaries)
+    };
+    for doy in 0..366 {
+        assert_eq!(day(narrow, doy), day(wide, doy), "emplacement {doy}");
     }
-    if !eve.has_vigilia() {
-        missing.push("le 31/12/2026 ne porte pas VIGILIA (YAML, puis constante de bord)");
-    }
-    assert!(missing.is_empty(), "rouge attendu : {missing:#?}");
 }

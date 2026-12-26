@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-25 22:35:21
+**Généré le:** 2026-12-26 07:20:24
 
 ## Racine du Workspace
 
@@ -73,6 +73,7 @@
 │   │   │   │               ├── in_epiphania_domini.yaml
 │   │   │   │               ├── sacratissimi_cordis_iesu.yaml
 │   │   │   │               └── sanctissimi_corporis_et_sanguinis_christi.yaml
+│   │   │   ├── boundary_probe.rs
 │   │   │   ├── christmas_boundary.rs
 │   │   │   ├── cli_emit.rs
 │   │   │   ├── cli_locks_and_targets.rs
@@ -113,7 +114,7 @@
 ├── LICENSE-MIT
 └── rust-toolchain.toml
 
-26 directories, 81 files
+26 directories, 82 files
 ```
 
 ## Documentation du projet

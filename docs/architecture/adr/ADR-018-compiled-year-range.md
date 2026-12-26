@@ -35,11 +35,19 @@ Seuls dépendent de la plage : les années résolues, la Timeline, le Feast Regi
 
 ## Dernier 31 décembre
 
-Les premières vêpres du 31 décembre dépendent du 1er janvier suivant. Dans la plage, il est lu dans l'année résolue. Pour la dernière année, aucune année supplémentaire n'est calculée : la compilation applique les propriétés de sainte Marie, Mère de Dieu (précédence interne 1, sans messe de la veille), constante `VespersProbe::MARY_MOTHER_OF_GOD`.
+Les premières Vêpres et la messe de la veille annoncées le 31 décembre dépendent du 1er janvier suivant. Dans la plage, il est lu dans l'année résolue. Pour la dernière année, aucune année supplémentaire n'est compilée : une sonde de bord (`VespersProbe::following_january_1`) lit les seules propriétés utiles.
 
-La constante reproduit le corpus ; le moteur ne la contrôle pas à la compilation. Un test vérifie que chaque 1er janvier de chaque cible du corpus réel porte ces propriétés. Toute évolution de cette célébration doit modifier la constante.
+- **Identité** : invariant du rite. Le 1er janvier est `sanctae_dei_genetricis_mariae` (`DEI_GENETRIX_SLUG`), dans le calendrier général comme dans tout propre compilable.
+- **Propriétés** : `precedence` et `has_vigil_mass` sont lues dans le registre effectif de la cible (composition, fusion et exclusions appliquées). Aucune valeur n'est codée dans le moteur.
+- **Période** : entrée `history` applicable au 1er janvier de `to_year + 1`, par la sélection temporelle ordinaire.
 
-Sous cette condition, une sous-plage est identique, journée par journée, à la tranche correspondante d'une compilation plus large (les index internes et le `compat_id` diffèrent).
+La compilation échoue (`BoundaryProbeInvalid` : cible, année, slug, anomalie) si la célébration est absente ou inactive cette année-là, si elle n'est pas fixée au 1er janvier, si elle n'est pas une solennité, ou si sa précédence interne dépasse 1 (une autre célébration pourrait alors primer). Il n'y a pas de repli.
+
+À `to_year = 9999`, l'année 10000 est hors du domaine : aucune période ne peut y commencer. Seule une entrée ouverte (`to` absent, représenté par 9999) reste en vigueur ; un `to: 9999` explicite lui est identique.
+
+`VESPERAE_I` peut donc être présent le dernier 31 décembre sans `VIGILIA`, qui exige `has_vigil_mass`.
+
+Une sous-plage est identique, journée par journée, à la tranche correspondante d'une compilation plus large (les index internes et le `compat_id` diffèrent).
 
 ## Limite technique
 

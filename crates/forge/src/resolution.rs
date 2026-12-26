@@ -162,6 +162,10 @@ pub(crate) struct ResolvedCalendar {
 /// Identité canonique du Baptême du Seigneur dans la Forge (slug du registre).
 pub(crate) const BAPTISMA_DOMINI_SLUG: &str = "in_baptismate_domini";
 
+/// Identité de la solennité du 1er janvier (invariant du calendrier romain),
+/// lue par la sonde de bord des vêpres. Ses propriétés restent au corpus.
+pub(crate) const DEI_GENETRIX_SLUG: &str = "sanctae_dei_genetricis_mariae";
+
 /// Dernier jour du Temps de Noël : date effective du Baptême du Seigneur dans
 /// le calendrier résolu de la cible, après composition et transferts.
 ///
