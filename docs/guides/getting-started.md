@@ -391,7 +391,7 @@ La même position en année bissextile est une vraie date :
 ```
 
 ```text
-2024-02-29 · TempusQuadragesimae · semaine 3
+2024-02-29 · TempusQuadragesimae · semaine 2
 
 aucune célébration
 ```

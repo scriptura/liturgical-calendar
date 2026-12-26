@@ -33,12 +33,19 @@ La borne de janvier du Temps de Noël est la **date effective du Baptême du Sei
 | --- | --- |
 | Temps Ordinaire avant le Carême | comptée en avant depuis l'ancre `epiphania`, dimanche générique, et non depuis la borne de Noël |
 | Temps Ordinaire après la Pentecôte | comptée à rebours depuis l'Avent, dernière semaine = 34 |
-| Avent, Carême, Temps pascal | comptée depuis le début de la période (Carême : depuis les Cendres) |
+| Avent, Temps pascal | comptée depuis le début de la période |
+| Carême | comptée depuis le premier dimanche (Cendres + 4 jours), de 1 à 5 ; 0 du mercredi des Cendres au samedi suivant |
 | Temps de Noël | 1 |
 | `DiesSancti` | 6 |
 | Triduum | 0 (sans objet) |
 
+La valeur 0 signifie qu'aucun ordinal de semaine ne s'applique.
+
 Les intervalles se comptent en jours civils.
+
+## Jours privilégiés
+
+Le Carême, les jours saints, le Triduum, le 17 au 24 décembre et l'octave de Noël (25 au 31 décembre) sont les jours où la férie l'emporte sur une mémoire. La Forge les définit en un seul prédicat (`is_privileged_day`), à partir de la période et du jour.
 
 ## Encodage
 

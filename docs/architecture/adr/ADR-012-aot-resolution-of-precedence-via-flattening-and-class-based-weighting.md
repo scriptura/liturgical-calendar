@@ -91,7 +91,7 @@ Ces contrôles ne sont pas rejoués sur les célébrations arrivées par transfe
 - les célébrations en attente sont traitées par date courante, puis par slug ;
 - une date est disponible si elle est libre ou si la préséance de sa célébration primaire est strictement inférieure en priorité ; une classe plus prioritaire ne suffit pas à préséance égale.
 
-**Déclassement saisonnier.** Avant l'élection, une célébration de nature `memoria` est déclassée en `commemoratio` (préséance interne 11) pendant le Carême, les jours saints, le Triduum, et du 17 au 24 décembre ([ADR-009](ADR-009-encoding-of-operational-liturgical-phases.md)).
+**Déclassement saisonnier.** Avant l'élection, une célébration de nature `memoria` est déclassée en `commemoratio` (préséance interne 11) pendant les jours privilégiés : Carême, jours saints, Triduum, 17 au 24 décembre et octave de Noël ([ADR-009](ADR-009-encoding-of-operational-liturgical-phases.md)).
 
 Les règles de transfert et les omissions relèvent de l'[ADR-002](ADR-002-declarative-transfers.md) ; la fusion des sources et la spécificité, de l'[ADR-013](ADR-013-source-composition.md).
 

@@ -776,3 +776,62 @@ fn december_31_2026_opens_first_vespers_without_vigil_mass() {
         assert_eq!(day(narrow, doy), day(wide, doy), "emplacement {doy}");
     }
 }
+
+// ── Jours privilégiés ────────────────────────────────────────────────────────
+
+// Prospectif — tableau des jours liturgiques, n° 9 : les féries de Carême, du
+// 17 au 24 décembre et de l'octave de Noël l'emportent sur les mémoires.
+//
+// Intention : aucune mémoire n'est célébrée comme telle ces jours-là, dans
+// aucun calendrier publié ni aucune année. Les bornes sont écrites ici sans
+// reprendre le prédicat de production.
+#[test]
+fn no_memorial_survives_on_privileged_days() {
+    for (name, calendar) in calendars() {
+        for year in FIRST_YEAR..=LAST_YEAR {
+            let lent = (0u16..366).filter(|&d| {
+                let period = calendar.entry(year, d).occurrence_flags >> 2 & 0x07;
+                // Carême (3), Triduum (4), jours saints (6).
+                matches!(period, 3 | 4 | 6)
+            });
+            for doy in lent.chain(slot(12, 17)..=slot(12, 31)) {
+                let e = calendar.entry(year, doy);
+                let primary = (e.primary_index != 0).then(|| calendar.feast(e.primary_index));
+                for feast in primary.into_iter().chain(calendar.secondary_feasts(&e)) {
+                    assert_ne!(
+                        feast.nature().unwrap(),
+                        Nature::Memoria,
+                        "{name} {year} slot {doy} : {}",
+                        calendar.slug(feast.feast_id)
+                    );
+                }
+            }
+        }
+    }
+}
+
+// Intention : les mémoires facultatives de l'octave de Noël sont conservées,
+// en commémoraison ; hors des jours privilégiés, la mémoire reste une mémoire.
+#[test]
+fn christmas_octave_memorials_become_commemorations() {
+    let calendar = general();
+    for year in [2025, 2026, 2027, 2028] {
+        for (day, slug) in [(29, "thomae_becket"), (31, "silvestri_i")] {
+            let date = (year, 12, day);
+            let e = calendar.on(date);
+            let mut all = vec![calendar.feast(e.primary_index)];
+            all.extend(calendar.secondary_feasts(&e));
+            let feast = all
+                .into_iter()
+                .find(|f| calendar.slug(f.feast_id) == slug)
+                .unwrap_or_else(|| panic!("{slug} perdu en {year}"));
+            assert_eq!(
+                feast.nature().unwrap(),
+                Nature::Commemoratio,
+                "{year} {slug}"
+            );
+        }
+    }
+    // Témoin : 2 janvier, mémoire obligatoire hors octave.
+    assert_eq!(calendar.primary_nature((2026, 1, 2)), Nature::Memoria);
+}

@@ -120,7 +120,8 @@ fn full_range_header_valid() {
 
 /// Invariant : les primitives temporelles sont toujours écrites, même au 29 février
 /// d'une année bissextile ; `primary_index` peut y valoir 0 sans fête.
-/// La présence des primitives temporelles (liturgical_week > 0) est la garantie structurelle.
+/// La présence des primitives temporelles (semaine > 0, ou période de Carême,
+/// dont les jours après les Cendres portent 0) est la garantie structurelle.
 /// Le padding pur (non-bissextile) reste zéro absolu.
 #[test]
 fn full_range_padding_entries_correct() {
@@ -132,8 +133,8 @@ fn full_range_padding_entries_correct() {
 
         if is_leap {
             assert!(
-                e.liturgical_week > 0,
-                "year {year} (bissextile) : doy=59 doit porter liturgical_week > 0 (primitives temporelles)"
+                e.liturgical_week > 0 || (e.occurrence_flags >> 2) & 0x07 == 3,
+                "year {year} (bissextile) : doy=59 doit porter ses primitives temporelles"
             );
         } else {
             // Padding pur — zéro absolu sur tous les champs.

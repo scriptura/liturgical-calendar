@@ -154,7 +154,7 @@ pub(crate) fn encode_feast_flags(
 /// | TempusOrdinarium SII| N–34        | `34 − ⌊(adventus − 1 − doy) / 7⌋`   |
 /// | TempusAdventus      | 1–4         | `⌊(doy − adventus) / 7⌋ + 1`        |
 /// | TempusNativitatis   | 1           | fixe                                |
-/// | TempusQuadragesimae | 1–5         | `⌊(doy − ash_wednesday) / 7⌋ + 1`   |
+/// | TempusQuadragesimae | 0–5         | `⌊(doy − ash_wednesday + 3) / 7⌋`   |
 /// | DiesSancti          | 6           | fixe (Hebdomada VI Quadragesimae)   |
 /// | TriduumPaschale     | 0           | pas d'ordinal applicable            |
 /// | TempusPaschale      | 1–7         | `⌊(doy − easter) / 7⌋ + 1`          |
@@ -175,8 +175,10 @@ fn liturgical_week_of(year: u16, doy: u16, period: LiturgicalPeriod, sb: &Season
         }
         LiturgicalPeriod::TempusAdventus => (doy.saturating_sub(sb.adventus) / 7 + 1) as u8,
         LiturgicalPeriod::TempusNativitatis => 1,
+        // La semaine commence le dimanche : Dominica I = Cendres + 4. Du
+        // mercredi des Cendres au samedi suivant, aucun ordinal (0).
         LiturgicalPeriod::TempusQuadragesimae => {
-            (civil_days_between(year, sb.ash_wednesday, doy) / 7 + 1) as u8
+            ((civil_days_between(year, sb.ash_wednesday, doy) + 3) / 7) as u8
         }
         LiturgicalPeriod::DiesSancti => 6, // Semaine Sainte = Hebdomada VI Quadragesimae
         LiturgicalPeriod::TriduumPaschale => 0,

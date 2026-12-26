@@ -16,8 +16,8 @@ use liturgical_calendar_core::{
 use crate::{
     canonicalization::{
         CanonicalizedYear, LEAP_DAY_DOY, MONTH_STARTS, SeasonBoundaries, is_leap_year,
-        resolve_tempus_ordinarium_dispatch, resolve_tempus_ordinarium_post_epiphaniam,
-        shift_civil_days,
+        is_privileged_day, resolve_tempus_ordinarium_dispatch,
+        resolve_tempus_ordinarium_post_epiphaniam, shift_civil_days,
     },
     error::ForgeError,
     registry::{
@@ -200,10 +200,11 @@ pub(crate) fn christmas_end_doy(resolved: &ResolvedCalendar) -> Result<u16, Forg
 /// Période du jour consommée par l'élection (déclassement saisonnier, §3.4).
 ///
 /// La fin du Temps de Noël dépend du calendrier résolu et n'existe donc pas
-/// encore pendant les Passes 3 et 4. Elle n'a aucune influence ici :
-/// `should_demote_to_commemoratio` est constant sur `TempusNativitatis` et
-/// `TempusOrdinarium`, seules périodes que cette borne départage ; la
-/// résolution ne dépend que de périodes indépendantes d'elle. Le test
+/// encore pendant les Passes 3 et 4. Elle n'a aucune influence ici : cette
+/// borne ne départage que des jours de janvier, où
+/// `should_demote_to_commemoratio` est faux en `TempusNativitatis` comme en
+/// `TempusOrdinarium` (seul le segment de décembre de Noël est privilégié).
+/// Le test
 /// `demotion_is_blind_to_christmas_end` établit cette indépendance pour toute
 /// borne possible, de sorte que la période matérialisée
 /// (`period_of(doy, christmas_end_doy(..))`) et celle de l'élection ne
@@ -296,23 +297,7 @@ pub(crate) fn should_demote_to_commemoratio(
     period: CorePeriod,
     doy: u16,
 ) -> bool {
-    if feast.nature != CoreNature::Memoria {
-        return false;
-    }
-    match period {
-        CorePeriod::TempusQuadragesimae | CorePeriod::TriduumPaschale | CorePeriod::DiesSancti => {
-            true
-        }
-        CorePeriod::TempusAdventus => {
-            // NUALC n°16 : déclassement limité au 17–24 décembre.
-            // `doy` est en pseudo-DOY (slot 59 réservé au 29 fév., boucle 0..=365) :
-            // même référentiel que MONTH_STARTS — aucune translation nécessaire.
-            let dec_17 = MONTH_STARTS[11] + 17 - 1;
-            let dec_24 = MONTH_STARTS[11] + 24 - 1;
-            doy >= dec_17 && doy <= dec_24
-        }
-        _ => false,
-    }
+    feast.nature == CoreNature::Memoria && is_privileged_day(period, doy)
 }
 
 // ─── Passe 1 : issue de chaque célébration du registre ───────────────────────
@@ -1020,6 +1005,26 @@ mod tests {
             CoreNature::Commemoratio,
             "Invariant brisé : nature non mutée en Commemoratio au 17 déc."
         );
+    }
+
+    // ── Octave de Noël — bornes ──────────────────────────────────────────────
+
+    /// Du 25 au 31 décembre : déclassement ; en janvier, aucun.
+    #[test]
+    fn test_nativitas_octave_demotion_bounds() {
+        let demoted = |doy| {
+            let feast = make_memoria("thomae_becket", 5, 11);
+            elect(vec![feast], CorePeriod::TempusNativitatis, doy)
+                .primary
+                .nature
+                == CoreNature::Commemoratio
+        };
+        for day in 25..=31 {
+            assert!(demoted(MONTH_STARTS[11] + day - 1), "{day} décembre");
+        }
+        for doy in 0..=12 {
+            assert!(!demoted(doy), "slot {doy}");
+        }
     }
 
     // ── Carême — déclassement MemoriaeObligatoriaGenerales (prec. 9) ─────────

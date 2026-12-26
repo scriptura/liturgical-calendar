@@ -257,6 +257,33 @@ pub fn build_anchor_table(year: u16) -> AnchorTable {
 }
 
 // ---------------------------------------------------------------------------
+// Jours privilégiés
+// ---------------------------------------------------------------------------
+
+/// Pseudo-DOY du 25 décembre, identique en année commune et bissextile.
+const NATIVITAS_DOY: u16 = 359;
+
+/// Vrai si la férie de ce jour l'emporte sur une mémoire : Carême, Semaine
+/// sainte, Triduum, 17 au 24 décembre et octave de Noël (25 au 31 décembre).
+/// Le 1er janvier, jour octave, relève de sa propre solennité.
+///
+/// Unique définition de ces jours. `period` est celle du jour `doy`, telle que
+/// rendue par [`SeasonBoundaries::period_of`] ; le résultat ne dépend pas de la
+/// borne de janvier du Temps de Noël.
+pub(crate) fn is_privileged_day(period: LiturgicalPeriod, doy: u16) -> bool {
+    match period {
+        LiturgicalPeriod::TempusQuadragesimae
+        | LiturgicalPeriod::DiesSancti
+        | LiturgicalPeriod::TriduumPaschale => true,
+        // 17 décembre = Nativité − 8 ; la borne haute est celle de la période.
+        LiturgicalPeriod::TempusAdventus => doy >= NATIVITAS_DOY - 8,
+        // Segment de décembre seul : l'octave.
+        LiturgicalPeriod::TempusNativitatis => doy >= NATIVITAS_DOY,
+        LiturgicalPeriod::TempusOrdinarium | LiturgicalPeriod::TempusPaschale => false,
+    }
+}
+
+// ---------------------------------------------------------------------------
 // SeasonBoundaries
 // ---------------------------------------------------------------------------
 
@@ -296,10 +323,6 @@ impl SeasonBoundaries {
     /// coïncide avec `self.epiphania`. Les autres bornes sont communes à
     /// toutes les cibles.
     pub fn period_of(&self, doy: u16, christmas_end: u16) -> LiturgicalPeriod {
-        // Nativitas Domini : pseudo-DOY fixe = MONTH_STARTS[11] + 24 = 335 + 24 = 359.
-        // Indépendant de la bissextilité — Dec 25 est toujours DOY 359.
-        const NAT_DOMINI: u16 = 359;
-
         // Triduum Paschale : Feria V in Cena Domini → Sabbatum Sanctum.
         let triduum_start = self.easter.saturating_sub(3);
         let triduum_end = self.easter.saturating_sub(1);
@@ -324,8 +347,8 @@ impl SeasonBoundaries {
         }
 
         // Tempus Adventus : Dominica I Adventus → Vigilia Nativitatis (24 déc, DOY 358).
-        // Borne haute exclusive : NAT_DOMINI (359) — Dec 25 appartient au Temps de Noël.
-        if doy >= self.adventus && doy < NAT_DOMINI {
+        // Borne haute exclusive : la Nativité (359) — Dec 25 appartient au Temps de Noël.
+        if doy >= self.adventus && doy < NATIVITAS_DOY {
             return LiturgicalPeriod::TempusAdventus;
         }
 
@@ -333,7 +356,7 @@ impl SeasonBoundaries {
         //   Segment I  — Nativitas Domini (25 déc, DOY 359) → fin d'année civile.
         //   Segment II — 1er janvier (DOY 0) → Baptisma Domini (`christmas_end`, inclus).
         // Le jour suivant le Baptême → TempusOrdinarium.
-        if doy >= NAT_DOMINI || doy <= christmas_end {
+        if doy >= NATIVITAS_DOY || doy <= christmas_end {
             return LiturgicalPeriod::TempusNativitatis;
         }
 

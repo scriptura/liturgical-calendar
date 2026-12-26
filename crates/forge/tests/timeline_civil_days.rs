@@ -245,21 +245,24 @@ fn assert_weeks(kald: &[u8], year: u16, from: u16, to: u16, week: u8) {
 }
 
 #[test]
-fn lent_weeks_count_civil_days_from_ash_wednesday() {
+fn lent_weeks_start_on_sunday_after_ash_wednesday() {
     let kald = real_generale();
-    // 2026 : année commune, Cendres le 18/02.
-    assert_weeks(kald, 2026, doy(2, 18), doy(2, 24), 1);
-    assert_weeks(kald, 2026, doy(2, 25), doy(3, 3), 2);
-    assert_weeks(kald, 2026, doy(3, 4), doy(3, 10), 3);
+    // 2026 : année commune, Cendres le 18/02, 1er dimanche le 22/02.
+    assert_weeks(kald, 2026, doy(2, 18), doy(2, 21), 0);
+    assert_weeks(kald, 2026, doy(2, 22), doy(2, 28), 1);
+    assert_weeks(kald, 2026, doy(3, 1), doy(3, 7), 2);
+    assert_weeks(kald, 2026, doy(3, 8), doy(3, 14), 3);
+    assert_weeks(kald, 2026, doy(3, 15), doy(3, 21), 4);
+    assert_weeks(kald, 2026, doy(3, 22), doy(3, 28), 5);
     // 2024 : bissextile, Cendres le 14/02 ; le 29/02 est compté.
-    assert_weeks(kald, 2024, doy(2, 28), doy(3, 5), 3);
-    assert_weeks(kald, 2024, doy(3, 6), doy(3, 12), 4);
+    assert_weeks(kald, 2024, doy(2, 25), doy(3, 2), 2);
+    assert_weeks(kald, 2024, doy(3, 3), doy(3, 9), 3);
     // 2028 : bissextile, Cendres le 1er mars (après le 29/02).
-    assert_weeks(kald, 2028, doy(3, 1), doy(3, 7), 1);
-    assert_weeks(kald, 2028, doy(3, 8), doy(3, 14), 2);
-    // 2025 : année commune, Cendres le 5 mars (aucun franchissement).
-    assert_weeks(kald, 2025, doy(3, 5), doy(3, 11), 1);
-    assert_weeks(kald, 2025, doy(3, 12), doy(3, 18), 2);
+    assert_weeks(kald, 2028, doy(3, 1), doy(3, 4), 0);
+    assert_weeks(kald, 2028, doy(3, 5), doy(3, 11), 1);
+    // 2020 : Cendres le 26/02, le 29/02 précède le 1er dimanche.
+    assert_weeks(kald, 2020, doy(2, 26), doy(2, 29), 0);
+    assert_weeks(kald, 2020, doy(3, 1), doy(3, 7), 1);
 }
 
 /// 2038 : Cendres le 10/03, le Temps Ordinaire franchit le slot 59.
@@ -278,8 +281,9 @@ fn period_transitions_keep_their_boundaries_in_2026() {
     let kald = real_generale();
     for (month, day, period, week) in [
         (2, 17, TempusOrdinarium, 6),
-        (2, 18, TempusQuadragesimae, 1),
-        (3, 28, TempusQuadragesimae, 6),
+        (2, 18, TempusQuadragesimae, 0),
+        (2, 22, TempusQuadragesimae, 1),
+        (3, 28, TempusQuadragesimae, 5),
         (3, 29, DiesSancti, 6),
         (4, 2, TriduumPaschale, 0),
         (4, 5, TempusPaschale, 1),
@@ -304,9 +308,18 @@ fn full_range_weeks_match_civil_day_oracle() {
         let epiphany = rank(resolve_epiphania(year));
         for d in (0..366).filter(|&d| is_leap_year(year) || d != 59) {
             let (period, week) = period_and_week(kald, year, d);
-            let anchor = if period == LiturgicalPeriod::TempusQuadragesimae as u8 {
-                ash
-            } else if period == LiturgicalPeriod::TempusOrdinarium as u8
+            // Carême : numéro du dimanche courant, 1er dimanche = Cendres + 4.
+            if period == LiturgicalPeriod::TempusQuadragesimae as u8 {
+                let first_sunday = ash + 4;
+                let expected = if rank(d) < first_sunday {
+                    0
+                } else {
+                    (rank(d) - first_sunday) / 7 + 1
+                };
+                assert_eq!(u16::from(week), expected, "{year}, slot {d}");
+                continue;
+            }
+            let anchor = if period == LiturgicalPeriod::TempusOrdinarium as u8
                 && d <= compute_easter(year) + 49
             {
                 epiphany
