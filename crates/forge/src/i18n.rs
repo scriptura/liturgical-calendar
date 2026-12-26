@@ -24,8 +24,11 @@ use serde::Deserialize;
 use crate::composition::{SourceId, has_draft_marker};
 use crate::effective::CompositionEpoch;
 use crate::error::{ForgeError, ParseError};
+use crate::feriae::{
+    FERIAE_DIR, FERIAE_FILE, FeriaCatalogue, expand_lexicon, load_catalogue, read_optional,
+};
 use crate::registry::FeastRegistry;
-use crate::years::{MAX_CORPUS_YEAR, YearRange};
+use crate::years::{MAX_CORPUS_YEAR, MIN_SUPPORTED_YEAR, YearRange};
 
 pub type FeastID = u16;
 
@@ -302,6 +305,7 @@ pub(crate) fn load_epoch_dicts(
 ) -> Result<SourceDicts, ForgeError> {
     let sources: BTreeSet<&SourceId> = epochs.iter().flat_map(|e| e.chain.iter()).collect();
     let mut dicts = SourceDicts::new();
+    let catalogue = load_catalogue(rite_root)?;
 
     for source in sources {
         let i18n_root = rite_root.join(source.as_str()).join("i18n");
@@ -346,10 +350,49 @@ pub(crate) fn load_epoch_dicts(
                     parse_source_dict(&content, &yaml.display().to_string(), source, &lang, &slug)?;
                 slugs.insert(slug, periods);
             }
+            add_ferial_labels(&lang_path, source, catalogue.as_ref(), slugs)?;
         }
         dicts.insert(source.clone(), by_lang);
     }
     Ok(dicts)
+}
+
+/// Développe `{lang}/feriae/feriae.yaml` en entrées de dictionnaire : les
+/// féries suivent ensuite la résolution, le repli et l'empaquetage ordinaires.
+fn add_ferial_labels(
+    lang_path: &Path,
+    source: &SourceId,
+    catalogue: Option<&FeriaCatalogue>,
+    slugs: &mut BTreeMap<String, Vec<I18nPeriod>>,
+) -> Result<(), ForgeError> {
+    let path = lang_path.join(FERIAE_DIR).join(FERIAE_FILE);
+    let Some(content) = read_optional(&path)? else {
+        return Ok(());
+    };
+    let origin = path.display().to_string();
+    let invalid = |reason: String| ForgeError::InvalidFeriae {
+        context: origin.clone(),
+        reason,
+    };
+    let catalogue = match catalogue {
+        Some(c) if source.is_generale() => c,
+        _ => return Err(invalid("lexique sans déclaration fériale".to_owned())),
+    };
+    for (slug, label) in expand_lexicon(&content, &origin, catalogue)? {
+        if let Some(reason) = validate_label(&label) {
+            return Err(invalid(format!("{slug} : {reason}")));
+        }
+        let period = I18nPeriod {
+            from: MIN_SUPPORTED_YEAR,
+            to: MAX_CORPUS_YEAR,
+            label: Some(label),
+            annotation: None,
+        };
+        if slugs.insert(slug.clone(), vec![period]).is_some() {
+            return Err(invalid(format!("{slug} : déjà défini par un dictionnaire")));
+        }
+    }
+    Ok(())
 }
 
 // ── Résolution (fonction pure) ───────────────────────────────────────────────
@@ -453,7 +496,10 @@ pub(crate) fn resolve_label_table<'a>(
         };
         for (lang, slugs) in by_lang {
             for slug in slugs.keys() {
-                if registry.get(slug).is_none() && !registry.excluded.contains(slug) {
+                if registry.get(slug).is_none()
+                    && !registry.excluded.contains(slug)
+                    && !registry.ferial.contains(slug)
+                {
                     return Err(ParseError::I18nOrphanSlug {
                         source: source.as_str().to_owned(),
                         lang: lang.clone(),
@@ -479,28 +525,34 @@ pub(crate) fn resolve_label_table<'a>(
 
     let breaks: BTreeSet<u16> = epochs.iter().map(|e| e.from).collect();
 
-    for feast in registry.iter() {
-        // D-8 — pas de `continue` silencieux.
-        let feast_id =
-            *feast_ids
-                .get(&feast.slug)
-                .ok_or_else(|| ParseError::I18nMissingFeastId {
-                    slug: feast.slug.clone(),
-                })?;
-        let mut segments: Vec<(u16, u16)> = feast.history.iter().map(|h| (h.from, h.to)).collect();
+    // Célébrations (segments structurels) puis féries (identités permanentes).
+    let celebrations = registry.iter().map(|f| {
+        let mut segments: Vec<(u16, u16)> = f.history.iter().map(|h| (h.from, h.to)).collect();
         segments.sort_unstable();
+        (&f.slug, segments)
+    });
+    let ferial = registry
+        .ferial
+        .iter()
+        .map(|slug| (slug, vec![(MIN_SUPPORTED_YEAR, MAX_CORPUS_YEAR)]));
 
-        let map_la = periods_for(dicts, &in_chain, "la", &feast.slug);
+    for (slug, segments) in celebrations.chain(ferial) {
+        // D-8 — pas de `continue` silencieux.
+        let feast_id = *feast_ids
+            .get(slug)
+            .ok_or_else(|| ParseError::I18nMissingFeastId { slug: slug.clone() })?;
+
+        let map_la = periods_for(dicts, &in_chain, "la", slug);
 
         for &lang in &langs {
-            let map_l = periods_for(dicts, &in_chain, lang, &feast.slug);
+            let map_l = periods_for(dicts, &in_chain, lang, slug);
             let mut fallback_runs: Vec<(u16, u16)> = Vec::new();
             let mut ignored_runs: Vec<(u16, u16)> = Vec::new();
 
             let mut close = |run: Run<'_>| -> Result<(), ForgeError> {
                 let Some((label, annotation)) = run.record else {
                     return Err(ParseError::I18nNoLatinLabel {
-                        slug: feast.slug.clone(),
+                        slug: slug.clone(),
                         from: run.from,
                         to: run.to,
                     }
@@ -573,7 +625,7 @@ pub(crate) fn resolve_label_table<'a>(
                                 close(done)?;
                             }
                             for &(source, index) in &key.0 {
-                                seen.insert((source, lang, feast.slug.as_str(), index));
+                                seen.insert((source, lang, slug.as_str(), index));
                             }
                             current = Some(Run {
                                 from: year,
@@ -593,7 +645,7 @@ pub(crate) fn resolve_label_table<'a>(
 
             for (from, to) in fallback_runs {
                 diagnostics.push(I18nDiagnostic::LatinFallback {
-                    slug: feast.slug.clone(),
+                    slug: slug.clone(),
                     lang: lang.to_owned(),
                     from,
                     to,
@@ -601,7 +653,7 @@ pub(crate) fn resolve_label_table<'a>(
             }
             for (from, to) in ignored_runs {
                 diagnostics.push(I18nDiagnostic::AnnotationIgnored {
-                    slug: feast.slug.clone(),
+                    slug: slug.clone(),
                     lang: lang.to_owned(),
                     from,
                     to,

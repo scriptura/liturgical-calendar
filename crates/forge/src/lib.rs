@@ -5,6 +5,7 @@ pub mod canonicalization;
 pub mod composition;
 pub mod effective;
 pub mod error;
+pub mod feriae;
 pub mod i18n;
 #[cfg(test)]
 mod i18n_resolution_tests;

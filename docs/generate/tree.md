@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-26 15:20:17
+**Généré le:** 2026-12-26 20:43:47
 
 ## Racine du Workspace
 
@@ -34,6 +34,7 @@
 │   │   │   ├── composition.rs
 │   │   │   ├── effective.rs
 │   │   │   ├── error.rs
+│   │   │   ├── feriae.rs
 │   │   │   ├── i18n.rs
 │   │   │   ├── i18n_resolution_tests.rs
 │   │   │   ├── identity.rs
@@ -53,6 +54,20 @@
 │   │   │   ├── common
 │   │   │   │   └── mod.rs
 │   │   │   ├── fixtures
+│   │   │   │   ├── feriae_sample
+│   │   │   │   │   └── generale
+│   │   │   │   │       ├── feriae
+│   │   │   │   │       │   └── feriae.yaml
+│   │   │   │   │       └── i18n
+│   │   │   │   │           ├── en_EN
+│   │   │   │   │           │   └── feriae
+│   │   │   │   │           │       └── feriae.yaml
+│   │   │   │   │           ├── fr_FR
+│   │   │   │   │           │   └── feriae
+│   │   │   │   │           │       └── feriae.yaml
+│   │   │   │   │           └── la
+│   │   │   │   │               └── feriae
+│   │   │   │   │                   └── feriae.yaml
 │   │   │   │   └── lot3d_rite
 │   │   │   │       ├── conferentiarum
 │   │   │   │       │   └── galliae
@@ -84,6 +99,7 @@
 │   │   │   ├── draft_markers.rs
 │   │   │   ├── effective_registry.rs
 │   │   │   ├── feast_identity.rs
+│   │   │   ├── feriae_identity.rs
 │   │   │   ├── format_compat.rs
 │   │   │   ├── full_range.rs
 │   │   │   ├── i18n_composition.rs
@@ -114,7 +130,7 @@
 ├── LICENSE-MIT
 └── rust-toolchain.toml
 
-26 directories, 82 files
+36 directories, 88 files
 ```
 
 ## Documentation du projet

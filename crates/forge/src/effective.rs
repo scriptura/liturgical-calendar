@@ -51,6 +51,7 @@ use std::path::Path;
 
 use crate::composition::{CompositionError, CompositionGraph, Exclusions, SourceId};
 use crate::error::{ForgeError, ParseError};
+use crate::feriae::load_catalogue;
 use crate::ingestion::{
     SourceRegistry, load_source, validate_collides_targets, validate_transfer_eligibility,
 };
@@ -148,7 +149,10 @@ pub(crate) fn build_effective_registry_with_epochs(
     let graph = CompositionGraph::load(rite_root, target)?;
     let epochs = composition_epochs(&graph, target)?;
     let sources = load_epoch_sources(rite_root, &epochs)?;
-    let registry = merge_effective(target, &epochs, &sources, graph.exclusions())?;
+    let mut registry = merge_effective(target, &epochs, &sources, graph.exclusions())?;
+    if let Some(catalogue) = load_catalogue(rite_root)? {
+        registry.ferial = catalogue.slugs().map(str::to_owned).collect();
+    }
     Ok((epochs, registry))
 }
 

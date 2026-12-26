@@ -1,0 +1,24 @@
+version: 1
+weekdays:
+  monday: "Monday"
+  tuesday: "Tuesday"
+  wednesday: "Wednesday"
+  thursday: "Thursday"
+  friday: "Friday"
+  saturday: "Saturday"
+ordinals:
+  1: "First"
+  3: "Third"
+  12: "Twelfth"
+day_ordinals:
+  5: "Fifth"
+templates:
+  per_annum: "{weekday} of the {ordinal} Week in Ordinary Time"
+  adventus: "{weekday} of the {ordinal} Week of Advent"
+  adventus_ultima: "December {day}"
+  nativitas_octava: "{day_ordinal} Day within the Octave of the Nativity of the Lord"
+  ante_epiphaniam: "January {day}"
+  post_epiphaniam: "{weekday} after Epiphany"
+  post_cineres: "{weekday} after Ash Wednesday"
+  quadragesima: "{weekday} of the {ordinal} Week of Lent"
+  paschale: "{weekday} of the {ordinal} Week of Easter"

@@ -6,7 +6,7 @@
 
 ## Décision
 
-Le **slug** est la seule identité d'une célébration dans le corpus. Aucun fichier ne déclare d'identifiant numérique. La Forge attribue les identifiants et les épingle dans deux registres persistants (*locks*) par rite, versionnés avec le corpus :
+Le **slug** est la seule identité d'une célébration ou d'une férie dans le corpus. Aucun fichier ne déclare d'identifiant numérique. La Forge attribue les identifiants et les épingle dans deux registres persistants (*locks*) par rite, versionnés avec le corpus :
 
 | Registre | Identifie | Clé | Politique |
 | --- | --- | --- | --- |
@@ -26,6 +26,29 @@ L'identité d'une célébration est **globale au rite**. Une célébration a le 
 - **`class`** : les déclarations explicites d'un même slug sont identiques dans toutes les sources, sinon `ClassConflict`.
 
 Un défaut d'identité dans une source quelconque, incluse ou non dans la cible, fait échouer toute l'invocation.
+
+## Identités fériales
+
+Les féries ordinaires ne sont pas déclarées une par une. Une configuration unique, `generale/feriae/feriae.yaml`, les introduit par le produit de dimensions déclarées, famille par famille. Elle est placée hors de `temporale/`, réservé aux fichiers de célébration.
+
+| Famille | Dimensions | Domaine |
+| --- | --- | --- |
+| `per_annum` | semaine, jour | 1–34, lundi–samedi |
+| `adventus` | semaine, jour | 1–3 |
+| `adventus_ultima` | quantième | 17–24 décembre |
+| `nativitas_octava` | jour de l'octave | 5–7 |
+| `ante_epiphaniam` | quantième | 2–7 janvier |
+| `post_epiphaniam` | jour | lundi–samedi |
+| `post_cineres` | jour | jeudi–samedi |
+| `quadragesima` | semaine, jour | 1–5 |
+| `paschale` | semaine, jour | 2–7 |
+
+La Semaine sainte et l'octave de Pâques ne sont pas des familles : elles restent des célébrations. La configuration ne porte aucune borne de saison. La combinaison « samedi de la 3e semaine de l'Avent » n'a jamais lieu : elle doit figurer dans `except`.
+
+- **Slug** : modèle déclaré par famille. `{weekday}` prend le jeton de `weekday_slugs` ; `{week}` et `{day}` s'écrivent en chiffres romains minuscules. Modifier un modèle renomme des identités.
+- **Réservation** : les slugs développés rejoignent l'univers d'identité comme introduits par `generale`, puis suivent le cycle de vie ci-dessous. Ils n'ont ni `class` ni `history`. Un fichier de célébration portant l'un d'eux est une erreur, comme une déclaration fériale hors de `generale`.
+- **Libellés** : `generale/i18n/{lang}/feriae/feriae.yaml` déclare les jours, les ordinaux et un modèle par famille. La Forge les développe en entrées i18n ordinaires : repli latin, latin obligatoire, marqueur `DRAFT` de la locale. Les `.lits` contiennent les libellés complets, permanents sur la plage compilée.
+- **Calendrier** : ces identités n'occupent aucun emplacement du `.kald`.
 
 ## FeastID (u16)
 

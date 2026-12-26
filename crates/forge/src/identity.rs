@@ -34,6 +34,7 @@ use crate::composition::{
     SourceId, is_draft_source, require_composition_file, require_published_generale,
 };
 use crate::error::{ForgeError, ParseError};
+use crate::feriae::{FERIAE_DIR, load_catalogue};
 use crate::ingestion::collect_yaml_recursive;
 use crate::lock::FeastRegistryLock;
 use crate::parsing::{parse_class, validate_slug};
@@ -163,7 +164,8 @@ pub fn list_rite_sources(rite_root: &Path) -> Result<Vec<SourceId>, ForgeError> 
 ///
 /// Le contenu de `composition.yaml`, `i18n/` et les autres fichiers ne sont
 /// pas lus.
-/// Sortie triée par `(source, slug)`, indépendante de l'ordre du système de
+/// Les identités de `generale/feriae/feriae.yaml` sont ajoutées en fin
+/// d'inventaire. Sortie déterministe, indépendante de l'ordre du système de
 /// fichiers. Un même slug présent deux fois dans une source produit
 /// [`ForgeError::DuplicateSlugInSource`].
 pub fn scan_identity_sources(rite_root: &Path) -> Result<Vec<IdentityProbe>, ForgeError> {
@@ -205,8 +207,39 @@ pub fn scan_identity_sources(rite_root: &Path) -> Result<Vec<IdentityProbe>, For
         }
         source_probes.sort_by(|a, b| a.slug.cmp(&b.slug));
         probes.extend(source_probes);
+        if !source.is_generale() && dir.join(FERIAE_DIR).exists() {
+            return Err(ForgeError::InvalidFeriae {
+                context: source.as_str().to_owned(),
+                reason: "les féries se déclarent dans `generale` seul".to_owned(),
+            });
+        }
     }
+    append_ferial_probes(rite_root, &mut probes)?;
     Ok(probes)
+}
+
+/// Ajoute les identités de la déclaration fériale, introduites par `generale`.
+/// Un slug fériel ne peut être porté par aucun fichier de célébration.
+fn append_ferial_probes(
+    rite_root: &Path,
+    probes: &mut Vec<IdentityProbe>,
+) -> Result<(), ForgeError> {
+    let Some(catalogue) = load_catalogue(rite_root)? else {
+        return Ok(());
+    };
+    if let Some(p) = probes.iter().find(|p| catalogue.get(&p.slug).is_some()) {
+        return Err(ForgeError::InvalidFeriae {
+            context: p.source.as_str().to_owned(),
+            reason: format!("slug fériel déjà porté par une célébration : {}", p.slug),
+        });
+    }
+    probes.extend(catalogue.slugs().map(|slug| IdentityProbe {
+        source: SourceId::generale(),
+        slug: slug.to_owned(),
+        class: None,
+        introduces: true,
+    }));
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -315,12 +348,12 @@ impl FeastIdTable {
     pub fn ids_for(&self, registry: &FeastRegistry) -> Result<BTreeMap<String, u16>, ForgeError> {
         registry
             .iter()
-            .map(|f| {
-                self.get(&f.slug)
-                    .map(|id| (f.slug.clone(), id))
-                    .ok_or_else(|| ForgeError::MissingFeastId {
-                        slug: f.slug.clone(),
-                    })
+            .map(|f| &f.slug)
+            .chain(&registry.ferial)
+            .map(|slug| {
+                self.get(slug)
+                    .map(|id| (slug.clone(), id))
+                    .ok_or_else(|| ForgeError::MissingFeastId { slug: slug.clone() })
             })
             .collect()
     }

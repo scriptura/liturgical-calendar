@@ -1,0 +1,24 @@
+version: 1
+weekdays:
+  monday: "Feria II"
+  tuesday: "Feria III"
+  wednesday: "Feria IV"
+  thursday: "Feria V"
+  friday: "Feria VI"
+  saturday: "Sabbato"
+ordinals:
+  1: "I"
+  3: "III"
+  12: "XII"
+day_ordinals:
+  5: "V"
+templates:
+  per_annum: "{weekday} Hebdomadæ {ordinal} per annum"
+  adventus: "{weekday} Hebdomadæ {ordinal} Adventus"
+  adventus_ultima: "Die {day} decembris"
+  nativitas_octava: "Die {day_ordinal} infra Octavam Nativitatis Domini"
+  ante_epiphaniam: "Die {day} ianuarii"
+  post_epiphaniam: "{weekday} post Epiphaniam"
+  post_cineres: "{weekday} post Cineres"
+  quadragesima: "{weekday} Hebdomadæ {ordinal} Quadragesimæ"
+  paschale: "{weekday} Hebdomadæ {ordinal} Paschæ"

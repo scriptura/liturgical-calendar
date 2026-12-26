@@ -344,6 +344,13 @@ pub enum ForgeError {
         count: usize,
     },
 
+    // ── Féries ─────────────────────────────────────────────────────────────
+    /// Déclaration fériale ou lexique invalide, incomplet ou incohérent.
+    InvalidFeriae {
+        context: String,
+        reason: String,
+    },
+
     // ── Feast Registry ─────────────────────────────────────────────────────
     /// Feast Registry saturé — plus de 65 535 fêtes distinctes dans le corpus.
     RegistryOverflow,

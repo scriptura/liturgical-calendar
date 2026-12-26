@@ -261,6 +261,9 @@ pub struct FeastRegistry {
     /// du domaine. La projection i18n en a besoin pour ne pas traiter leurs
     /// dictionnaires hérités comme orphelins.
     pub(crate) excluded: BTreeSet<String>,
+    /// Identités fériales déclarées (ADR-014) : FeastID et libellés, sans
+    /// `FeastDef` ni projection calendaire.
+    pub(crate) ferial: BTreeSet<String>,
 }
 
 impl FeastRegistry {
@@ -268,6 +271,7 @@ impl FeastRegistry {
         Self {
             feasts: BTreeMap::new(),
             excluded: BTreeSet::new(),
+            ferial: BTreeSet::new(),
         }
     }
 
