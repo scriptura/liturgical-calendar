@@ -20,18 +20,20 @@ families:
     # Toujours dans la période du 17 au 24 décembre.
     except:
       - { week: 3, weekday: saturday }
+  # Féries du 17 au 24 décembre : préséance propre, même désignation.
   adventus_17_24:
-    slug: "die_{day}_decembris"
-    days: [17, 18, 19, 20, 21, 22, 23, 24]
+    slug: "{weekday}_hebdomadae_{week}_adventus_17_24"
+    weeks: [3, 4]
+    weekdays: [monday, tuesday, wednesday, thursday, friday, saturday]
   nativitas_octava:
     slug: "die_{day}_infra_octavam_nativitatis"
     days: [5, 6, 7]
-  # Domaine du rite : l'Épiphanie dominicale va jusqu'au 8 janvier.
+  # Du 2 janvier au samedi avant le Baptême, de part et d'autre de l'Épiphanie.
   ante_epiphaniam:
-    slug: "die_{day}_ianuarii"
-    days: [2, 3, 4, 5, 6, 7]
+    slug: "{weekday}_temporis_nativitatis_ante_epiphaniam"
+    weekdays: [monday, tuesday, wednesday, thursday, friday, saturday]
   post_epiphaniam:
-    slug: "{weekday}_post_epiphaniam"
+    slug: "{weekday}_temporis_nativitatis_post_epiphaniam"
     weekdays: [monday, tuesday, wednesday, thursday, friday, saturday]
   post_cineres:
     slug: "{weekday}_post_cineres"

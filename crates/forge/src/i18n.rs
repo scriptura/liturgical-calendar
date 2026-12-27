@@ -25,7 +25,8 @@ use crate::composition::{SourceId, has_draft_marker};
 use crate::effective::CompositionEpoch;
 use crate::error::{ForgeError, ParseError};
 use crate::feriae::{
-    FERIAE_DIR, FERIAE_FILE, FeriaCatalogue, expand_lexicon, load_catalogue, read_optional,
+    FERIAE_DIR, FERIAE_FILE, FeriaCatalogue, FeriaLabel, expand_lexicon, load_catalogue,
+    read_optional,
 };
 use crate::registry::FeastRegistry;
 use crate::years::{MAX_CORPUS_YEAR, MIN_SUPPORTED_YEAR, YearRange};
@@ -378,7 +379,7 @@ fn add_ferial_labels(
         Some(c) if source.is_generale() => c,
         _ => return Err(invalid("lexique sans déclaration fériale".to_owned())),
     };
-    for (slug, label) in expand_lexicon(&content, &origin, catalogue)? {
+    for (slug, FeriaLabel { label, annotation }) in expand_lexicon(&content, &origin, catalogue)? {
         if let Some(reason) = validate_label(&label) {
             return Err(invalid(format!("{slug} : {reason}")));
         }
@@ -386,7 +387,7 @@ fn add_ferial_labels(
             from: MIN_SUPPORTED_YEAR,
             to: MAX_CORPUS_YEAR,
             label: Some(label),
-            annotation: None,
+            annotation,
         };
         if slugs.insert(slug.clone(), vec![period]).is_some() {
             return Err(invalid(format!("{slug} : déjà défini par un dictionnaire")));

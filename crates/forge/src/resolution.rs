@@ -161,8 +161,6 @@ pub(crate) struct ResolvedCalendar {
 
 /// Identité canonique du Baptême du Seigneur dans la Forge (slug du registre).
 pub(crate) const BAPTISMA_DOMINI_SLUG: &str = "in_baptismate_domini";
-/// Identité canonique de l'Épiphanie (slug du registre).
-const EPIPHANIA_DOMINI_SLUG: &str = "in_epiphania_domini";
 
 /// Identité de la solennité du 1er janvier, lue par la sonde de bord des
 /// vêpres ; ses propriétés restent au corpus. Invariant du seul calendrier
@@ -197,26 +195,6 @@ pub(crate) fn christmas_end_doy(resolved: &ResolvedCalendar) -> Result<u16, Forg
             doys,
         }),
     }
-}
-
-/// Jour de l'Épiphanie effective de l'année, tel que résolu pour la cible.
-pub(crate) fn epiphany_doy(resolved: &ResolvedCalendar) -> Result<u16, ForgeError> {
-    resolved
-        .days
-        .iter()
-        .find(|(_, day)| {
-            std::iter::once(&day.primary)
-                .chain(&day.secondary_feasts)
-                .any(|f| f.slug == EPIPHANIA_DOMINI_SLUG)
-        })
-        .map(|(&doy, _)| doy)
-        .ok_or_else(|| ForgeError::InvalidFeriae {
-            context: "ante_epiphaniam".to_owned(),
-            reason: format!(
-                "{EPIPHANIA_DOMINI_SLUG} absent de l'année {}",
-                resolved.year
-            ),
-        })
 }
 
 /// Période du jour consommée par l'élection (déclassement saisonnier, §3.4).

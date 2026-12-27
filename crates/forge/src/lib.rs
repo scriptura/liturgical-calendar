@@ -108,17 +108,8 @@ pub fn compile_effective_with_i18n(
         eprintln!("{}", d.message(target));
     }
 
-    // Féries de janvier d'avant l'Épiphanie : (FeastID, quantième).
-    let ante_epiphaniam = feriae::load_catalogue(rite_root)?
-        .iter()
-        .flat_map(|c| c.iter())
-        .filter(|d| d.family == feriae::FeriaFamily::AnteEpiphaniam)
-        .filter_map(|d| Some((*feast_ids.get(&d.slug)?, d.day?)))
-        .collect();
-
     let lits = LitsPlan {
         table,
-        ante_epiphaniam,
         langs,
         lits_dir,
     };
@@ -131,9 +122,6 @@ pub fn compile_effective_with_i18n(
 /// Privé au crate.
 struct LitsPlan<'a> {
     table: i18n::LabelTable,
-    /// Identités conservées au `.lits` seulement si leur quantième précède
-    /// l'Épiphanie effective d'au moins une année compilée.
-    ante_epiphaniam: Vec<(u16, u8)>,
     langs: Vec<String>,
     lits_dir: &'a Path,
 }
@@ -164,7 +152,7 @@ fn compile_core(
     rite: &str,
     variant_id: u16,
     years: YearRange,
-    mut plan: LitsPlan<'_>,
+    plan: LitsPlan<'_>,
     boundary: VespersProbe,
 ) -> Result<[u8; 32], ForgeError> {
     // ── Étapes 3–5 — une année à la fois ─────────────────────────────────────
@@ -184,12 +172,8 @@ fn compile_core(
     let mut all_entries: Vec<[TimelineEntry; 366]> =
         Vec::with_capacity(usize::from(years.year_count()));
 
-    let mut latest_epiphany = 0;
     for year in years.years() {
         let (resolved, sb) = resolve(year)?;
-        if !plan.ante_epiphaniam.is_empty() {
-            latest_epiphany = latest_epiphany.max(resolution::epiphany_doy(&resolved)?);
-        }
         // Fin du Temps de Noël, dérivée du Baptême résolu.
         let christmas_end = resolution::christmas_end_doy(&resolved)?;
         register_year(&mut feast_registry, &resolved)?;
@@ -218,14 +202,6 @@ fn compile_core(
     )?;
 
     // ── Étape 6 — Binary Packing `.lits` (une par langue) ────────────────────
-    // Le 2 janvier est le pseudo-DOY 1 : quantième `d` ⇒ DOY `d - 1`.
-    let never_before: std::collections::BTreeSet<u16> = plan
-        .ante_epiphaniam
-        .iter()
-        .filter(|&&(_, day)| u16::from(day) > latest_epiphany)
-        .map(|&(id, _)| id)
-        .collect();
-    plan.table.retain(|(id, ..), _| !never_before.contains(id));
     for lang in &plan.langs {
         let lits_path = plan.lits_dir.join(format!("{}.lits", lang));
         crate::lits_writer::write_lits(&lits_path, &plan.table, lang, &kald_checksum)?;

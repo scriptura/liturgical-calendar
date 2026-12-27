@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-26 20:43:47
+**Généré le:** 2026-12-27 03:46:49
 
 ## Racine du Workspace
 
@@ -54,20 +54,6 @@
 │   │   │   ├── common
 │   │   │   │   └── mod.rs
 │   │   │   ├── fixtures
-│   │   │   │   ├── feriae_sample
-│   │   │   │   │   └── generale
-│   │   │   │   │       ├── feriae
-│   │   │   │   │       │   └── feriae.yaml
-│   │   │   │   │       └── i18n
-│   │   │   │   │           ├── en_EN
-│   │   │   │   │           │   └── feriae
-│   │   │   │   │           │       └── feriae.yaml
-│   │   │   │   │           ├── fr_FR
-│   │   │   │   │           │   └── feriae
-│   │   │   │   │           │       └── feriae.yaml
-│   │   │   │   │           └── la
-│   │   │   │   │               └── feriae
-│   │   │   │   │                   └── feriae.yaml
 │   │   │   │   └── lot3d_rite
 │   │   │   │       ├── conferentiarum
 │   │   │   │       │   └── galliae
@@ -130,7 +116,7 @@
 ├── LICENSE-MIT
 └── rust-toolchain.toml
 
-36 directories, 88 files
+26 directories, 84 files
 ```
 
 ## Documentation du projet

@@ -56,7 +56,7 @@ pub enum FeriaFamily {
 }
 
 /// Domaine des dimensions d'une famille ; `None` = dimension absente.
-/// `days` : quantième civil (17–24 décembre, 2–7 janvier) ou jour de l'octave.
+/// `days` : jour de l'octave de Noël.
 struct Domain {
     weeks: Option<(u8, u8)>,
     weekdays: Option<(Weekday, Weekday)>,
@@ -70,10 +70,9 @@ impl FeriaFamily {
         let (weeks, weekdays, days) = match self {
             Self::PerAnnum => (Some((1, 34)), all, None),
             Self::Adventus => (Some((1, 3)), all, None),
-            Self::AdventusLate => (None, None, Some((17, 24))),
+            Self::AdventusLate => (Some((3, 4)), all, None),
             Self::NativitasOctava => (None, None, Some((5, 7))),
-            Self::AnteEpiphaniam => (None, None, Some((2, 7))),
-            Self::PostEpiphaniam => (None, all, None),
+            Self::AnteEpiphaniam | Self::PostEpiphaniam => (None, all, None),
             Self::PostCineres => (None, Some((Thursday, Saturday)), None),
             Self::Quadragesima => (Some((1, 5)), all, None),
             Self::Paschale => (Some((2, 7)), all, None),
@@ -325,27 +324,45 @@ struct YamlLexicon {
     weekdays: BTreeMap<Weekday, String>,
     #[serde(default)]
     ordinals: BTreeMap<u8, String>,
-    #[serde(default)]
-    day_ordinals: BTreeMap<u8, String>,
     templates: BTreeMap<FeriaFamily, String>,
+    #[serde(default)]
+    annotations: BTreeMap<FeriaFamily, String>,
 }
 
-/// Libellés complets d'une langue, par slug (fonction pure).
+/// Textes complets d'une férie dans une langue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeriaLabel {
+    pub label: String,
+    pub annotation: Option<String>,
+}
+
+/// Libellés et annotations d'une langue, par slug (fonction pure).
 ///
-/// Paramètres d'un modèle : `{weekday}` ; `{ordinal}` (semaine) ; `{day}`
-/// (quantième en chiffres) ou `{day_ordinal}` (jour écrit en mot). Semaines et
-/// jours ont des tables distinctes : genre et casse peuvent différer. Une famille sans
-/// modèle ne produit aucun libellé : le repli latin ordinaire s'applique. Un
-/// modèle présent dont un mot manque est une erreur.
+/// Paramètres d'un modèle : `{weekday}` ; `{ordinal}` (semaine, ou jour de
+/// l'octave). Une annotation, facultative, est un texte fixe par famille. Une
+/// famille sans modèle ne produit aucun texte : le repli latin ordinaire
+/// s'applique. Un modèle présent dont un mot manque, ou une annotation sans
+/// modèle, est une erreur.
 pub fn expand_lexicon(
     content: &str,
     origin: &str,
     catalogue: &FeriaCatalogue,
-) -> Result<BTreeMap<String, String>, ForgeError> {
+) -> Result<BTreeMap<String, FeriaLabel>, ForgeError> {
     let lexicon: YamlLexicon =
         serde_yml::from_str(content).map_err(|e| invalid(origin, e.to_string()))?;
     if lexicon.version != 1 {
         return Err(invalid(origin, "version != 1"));
+    }
+    for (family, annotation) in &lexicon.annotations {
+        if !lexicon.templates.contains_key(family) {
+            return Err(invalid(
+                origin,
+                format!("annotation sans modèle : {family:?}"),
+            ));
+        }
+        if annotation.trim().is_empty() || annotation.contains(['\0', '{', '}']) {
+            return Err(invalid(origin, format!("annotation invalide : {family:?}")));
+        }
     }
 
     let mut labels = BTreeMap::new();
@@ -363,38 +380,29 @@ pub fn expand_lexicon(
                     .ok_or_else(|| invalid(&context, format!("`weekdays` sans {d:?}")))
             })
             .transpose()?;
-        let word = |table: &'static str, words: &'_ BTreeMap<u8, String>, n: u8| {
-            words
-                .get(&n)
-                .cloned()
-                .ok_or_else(|| invalid(&context, format!("`{table}` sans {n}")))
-        };
-        let week = def
+        // Aucune famille ne porte à la fois une semaine et un jour.
+        let ordinal = def
             .week
-            .map(|n| word("ordinals", &lexicon.ordinals, n))
-            .transpose()?;
-        // Le jour s'écrit, au choix de la langue, en mot ou en chiffres.
-        let day = def
-            .day
+            .or(def.day)
             .map(|n| {
-                if template.contains("{day_ordinal}") {
-                    word("day_ordinals", &lexicon.day_ordinals, n).map(|w| ("day_ordinal", w))
-                } else {
-                    Ok(("day", n.to_string()))
-                }
+                lexicon
+                    .ordinals
+                    .get(&n)
+                    .ok_or_else(|| invalid(&context, format!("`ordinals` sans {n}")))
             })
             .transpose()?;
         let mut values: Vec<(&str, &str)> = Vec::new();
         if let Some(v) = weekday {
             values.push(("weekday", v));
         }
-        if let Some(v) = &week {
+        if let Some(v) = ordinal {
             values.push(("ordinal", v));
         }
-        if let Some((name, v)) = &day {
-            values.push((name, v));
-        }
-        labels.insert(def.slug.clone(), substitute(&context, template, &values)?);
+        let text = FeriaLabel {
+            label: substitute(&context, template, &values)?,
+            annotation: lexicon.annotations.get(&def.family).cloned(),
+        };
+        labels.insert(def.slug.clone(), text);
     }
     Ok(labels)
 }

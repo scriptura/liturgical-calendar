@@ -1,10 +1,13 @@
 //! Identités fériales et libellés AOT (ADR-014), sur le corpus romain réel.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use liturgical_calendar_core::entry::TimelineEntry;
+use liturgical_calendar_core::ffi;
 use liturgical_calendar_core::lits_provider::LitsProvider;
+use liturgical_calendar_core::types::LiturgicalPeriod;
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::error::ForgeError;
 use liturgical_calendar_forge::feriae::{FeriaCatalogue, expand_lexicon, parse_catalogue};
@@ -96,6 +99,12 @@ fn label(built: &Built, lang: &str, slug: &str, year: u16) -> String {
     entry.label.to_string()
 }
 
+fn annotation(built: &Built, lang: &str, slug: &str) -> Option<String> {
+    let provider = LitsProvider::new(&built.lits[lang]).unwrap();
+    let entry = provider.get(built.ids[slug], 2026).unwrap().unwrap();
+    entry.annotation.map(str::to_owned)
+}
+
 /// (slug, latin, français, anglais)
 const EXPECTED: [(&str, &str, &str, &str); 12] = [
     (
@@ -117,34 +126,40 @@ const EXPECTED: [(&str, &str, &str, &str); 12] = [
         "Monday of the First Week of Advent",
     ),
     (
-        "die_xvii_decembris",
-        "Die XVII decembris",
-        "17 décembre",
-        "December 17",
+        "feria_ii_hebdomadae_iii_adventus",
+        "Feria II Hebdomadæ III Adventus",
+        "Lundi de la 3ème semaine de l'Avent",
+        "Monday of the Third Week of Advent",
     ),
     (
-        "die_xxiv_decembris",
-        "Die XXIV decembris",
-        "24 décembre",
-        "December 24",
+        "feria_ii_hebdomadae_iii_adventus_17_24",
+        "Feria II Hebdomadæ III Adventus",
+        "Lundi de la 3ème semaine de l'Avent",
+        "Monday of the Third Week of Advent",
+    ),
+    (
+        "sabbato_hebdomadae_iv_adventus_17_24",
+        "Sabbato Hebdomadæ IV Adventus",
+        "Samedi de la 4ème semaine de l'Avent",
+        "Saturday of the Fourth Week of Advent",
     ),
     (
         "die_v_infra_octavam_nativitatis",
-        "Die V infra Octavam Nativitatis Domini",
+        "De V die infra octavam Nativitatis",
         "5ème jour dans l'octave de Noël",
         "Fifth Day within the Octave of the Nativity of the Lord",
     ),
     (
-        "die_ii_ianuarii",
-        "Die II ianuarii ante Epiphaniam",
-        "2 janvier",
-        "January 2",
+        "sabbato_temporis_nativitatis_ante_epiphaniam",
+        "Sabbato temporis Nativitatis",
+        "Samedi du temps de Noël",
+        "Saturday of Christmas Time",
     ),
     (
-        "feria_ii_post_epiphaniam",
-        "Feria II post Epiphaniam",
-        "Lundi après l'Épiphanie",
-        "Monday after Epiphany",
+        "feria_ii_temporis_nativitatis_post_epiphaniam",
+        "Feria II temporis Nativitatis",
+        "Lundi du temps de Noël",
+        "Monday of Christmas Time",
     ),
     (
         "feria_v_post_cineres",
@@ -159,12 +174,6 @@ const EXPECTED: [(&str, &str, &str, &str); 12] = [
         "Monday of the First Week of Lent",
     ),
     (
-        "feria_iv_hebdomadae_iii_paschae",
-        "Feria IV Hebdomadæ III Paschæ",
-        "Mercredi de la 3ème semaine de Pâques",
-        "Wednesday of the Third Week of Easter",
-    ),
-    (
         "sabbato_hebdomadae_vii_paschae",
         "Sabbato Hebdomadæ VII Paschæ",
         "Samedi de la 7ème semaine de Pâques",
@@ -175,7 +184,7 @@ const EXPECTED: [(&str, &str, &str, &str); 12] = [
 #[test]
 fn catalogue_is_reserved_in_the_committed_lock() {
     let catalogue = catalogue();
-    assert_eq!(catalogue.len(), 313);
+    assert_eq!(catalogue.len(), 317);
     let root = rite("lock");
     let path = root.join("feast_registry.lock");
     let committed = fs::read(&path).unwrap();
@@ -206,7 +215,7 @@ fn labels_are_complete_and_the_calendar_is_untouched() {
     for (slug, id) in &without.ids {
         assert_eq!(with.ids[slug], *id, "{slug}");
     }
-    assert_eq!(with.ids.len(), without.ids.len() + 313);
+    assert_eq!(with.ids.len(), without.ids.len() + 317);
 
     for (slug, la, fr, en) in EXPECTED {
         for year in [1969, 2026, 2399] {
@@ -218,20 +227,176 @@ fn labels_are_complete_and_the_calendar_is_untouched() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// Annotations par famille : (slug, latin, français, anglais).
 #[test]
-fn days_before_epiphany_follow_the_effective_date_of_the_target() {
-    let root = rite("epiphany");
-    // Épiphanie au 6 janvier : seuls les 2 à 5 janvier peuvent la précéder.
-    // Épiphanie dominicale (jusqu'au 8 janvier) : jusqu'au 7.
-    for (target, last) in [("generale", 5), ("dioecesana/sancti_stephani", 7)] {
-        let built = build(&root, target);
-        let provider = LitsProvider::new(&built.lits["la"]).unwrap();
-        for (day, roman) in (2..=7).zip(["ii", "iii", "iv", "v", "vi", "vii"]) {
-            let id = built.ids[&format!("die_{roman}_ianuarii")];
-            let present = provider.get(id, 2026).unwrap().is_some();
-            assert_eq!(present, day <= last, "{target} {day}");
+fn christmas_families_are_told_apart_by_their_annotation() {
+    let root = rite("annotations");
+    let built = build(&root, "generale");
+    for (slug, la, fr, en) in [
+        (
+            "feria_ii_temporis_nativitatis_ante_epiphaniam",
+            "Ante Epiphaniam",
+            "Avant l'Épiphanie",
+            "Before Epiphany",
+        ),
+        (
+            "feria_ii_temporis_nativitatis_post_epiphaniam",
+            "Post Epiphaniam",
+            "Après l'Épiphanie",
+            "After Epiphany",
+        ),
+    ] {
+        for (lang, expected) in [("la", la), ("fr_FR", fr), ("en_EN", en)] {
+            assert_eq!(
+                annotation(&built, lang, slug).as_deref(),
+                Some(expected),
+                "{lang} {slug}"
+            );
         }
     }
+    assert_eq!(
+        annotation(&built, "la", "feria_ii_hebdomadae_i_adventus"),
+        None
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn every_label_is_explicit_and_complete() {
+    let root = rite("labels");
+    let built = build(&root, "generale");
+    for slug in catalogue().slugs() {
+        for lang in LANGS {
+            let text = label(&built, lang, slug, 2026);
+            assert!(!text.contains(['{', '}']), "{slug} : {text}");
+            assert!(!text.contains("De Ea") && !text.contains("De Eo"), "{text}");
+        }
+    }
+    for lang in LANGS {
+        let lexicon = declaration(&format!("i18n/{lang}/feriae/feriae.yaml"));
+        assert!(!lexicon.contains("day_ordinal"), "{lang}");
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Jour de la semaine (0 = dimanche), calendrier grégorien.
+fn weekday(year: u16, month: u16, day: u16) -> usize {
+    const SHIFT: [u16; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let y = year - u16::from(month < 3);
+    usize::from((y + y / 4 - y / 100 + y / 400 + SHIFT[usize::from(month) - 1] + day) % 7)
+}
+
+const WEEKDAY_SLUGS: [&str; 7] = [
+    "",
+    "feria_ii",
+    "feria_iii",
+    "feria_iv",
+    "feria_v",
+    "feria_vi",
+    "sabbato",
+];
+
+fn entry(built: &Built, year: u16, doy: u16) -> TimelineEntry {
+    let mut e = TimelineEntry::zeroed();
+    // SAFETY : tampon et sortie valides pour la durée de l'appel.
+    let rc =
+        unsafe { ffi::kal_read_entry(built.kald.as_ptr(), built.kald.len(), year, doy, &mut e) };
+    assert_eq!(rc, 0, "{year}/{doy}");
+    e
+}
+
+fn primary_id(built: &Built, year: u16, doy: u16) -> u16 {
+    let e = entry(built, year, doy);
+    let mut f = liturgical_calendar_core::entry::FeastEntry::zeroed();
+    if e.primary_index == 0 {
+        return 0;
+    }
+    // SAFETY : idem.
+    let rc = unsafe {
+        ffi::kal_read_feast(
+            built.kald.as_ptr(),
+            built.kald.len(),
+            e.primary_index,
+            &mut f,
+        )
+    };
+    assert_eq!(rc, 0);
+    f.feast_id
+}
+
+/// Le domaine déclaré couvre exactement les jours lus dans le calendrier
+/// compilé ; aucune identité ne sert deux fois la même année. Épiphanie fixe
+/// (`generale`) puis dominicale (`sancti_stephani`).
+#[test]
+fn christmas_weekdays_cover_the_calendar_until_baptism() {
+    let root = rite("christmas");
+    for target in ["generale", "dioecesana/sancti_stephani"] {
+        let built = build(&root, target);
+        let epiphany = built.ids["in_epiphania_domini"];
+        let baptism = built.ids["in_baptismate_domini"];
+        let mut seen = BTreeSet::new();
+        for year in 1969..=2399 {
+            let mut side = "ante";
+            let mut used = BTreeSet::new();
+            // DOY 1 = 2 janvier.
+            for doy in 1.. {
+                let id = primary_id(&built, year, doy);
+                if id == baptism {
+                    break;
+                }
+                let period = entry(&built, year, doy).liturgical_period().unwrap();
+                assert_eq!(period, LiturgicalPeriod::TempusNativitatis, "{year}/{doy}");
+                if id == epiphany {
+                    side = "post";
+                    continue;
+                }
+                let day = weekday(year, 1, doy + 1);
+                if day == 0 {
+                    continue;
+                }
+                let slug = format!(
+                    "{}_temporis_nativitatis_{side}_epiphaniam",
+                    WEEKDAY_SLUGS[day]
+                );
+                assert!(built.ids.contains_key(&slug), "{slug}");
+                assert!(used.insert(slug.clone()), "{target} {year} {slug}");
+                seen.insert(slug);
+            }
+        }
+        assert_eq!(seen.len(), 12, "{target}");
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Les féries du 17 au 24 décembre, lues dans le calendrier compilé, occupent
+/// exactement les douze identités `adventus_17_24`.
+#[test]
+fn late_advent_domain_is_exact() {
+    const DECEMBER_17: u16 = 351;
+    let root = rite("advent");
+    let built = build(&root, "generale");
+    let mut seen = BTreeSet::new();
+    for year in 1969..=2399 {
+        for (doy, day) in (DECEMBER_17..).zip(17..=24) {
+            let weekday = weekday(year, 12, day);
+            if weekday == 0 {
+                continue;
+            }
+            let week =
+                ["", "i", "ii", "iii", "iv"][usize::from(entry(&built, year, doy).liturgical_week)];
+            seen.insert(format!(
+                "{}_hebdomadae_{week}_adventus_17_24",
+                WEEKDAY_SLUGS[weekday]
+            ));
+        }
+    }
+    let declared: BTreeSet<String> = catalogue()
+        .slugs()
+        .filter(|s| s.ends_with("_adventus_17_24"))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(declared.len(), 12);
+    assert_eq!(seen, declared);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -295,7 +460,7 @@ fn missing_latin_is_an_error() {
 fn celebration_file_cannot_reuse_a_ferial_slug() {
     let root = rite("collision");
     fs::write(
-        root.join("generale/temporale/die_ii_ianuarii.yaml"),
+        root.join("generale/temporale/feria_v_post_cineres.yaml"),
         "version: 1\nhistory:\n  - from: 1969\n",
     )
     .unwrap();
@@ -312,15 +477,17 @@ fn invalid_declarations_are_rejected() {
         "  quadragesima: { slug: \"{weekday}_{week}\", weeks: [6], weekdays: [monday] }",
         // Dimension non admise, puis manquante.
         "  post_cineres: { slug: \"{weekday}\", weeks: [1], weekdays: [saturday] }",
+        // Semaine 2 : jamais entre le 17 et le 24 décembre.
+        "  adventus_17_24: { slug: \"{weekday}_{week}\", weeks: [2], weekdays: [monday] }",
         "  paschale: { slug: \"{weekday}\", weekdays: [monday] }",
         // Dimension répétée.
-        "  adventus_17_24: { slug: \"d_{day}\", days: [17, 17] }",
+        "  nativitas_octava: { slug: \"d_{day}\", days: [5, 5] }",
         // Modèle de slug ambigu.
         "  per_annum: { slug: \"{weekday}\", weeks: [1, 2], weekdays: [monday] }",
         // Combinaison sans occurrence possible.
         "  adventus: { slug: \"{weekday}_{week}\", weeks: [3], weekdays: [saturday] }",
         // Borne de saison : clé inconnue.
-        "  adventus_17_24: { slug: \"d_{day}\", days: [17], from: 1217 }",
+        "  nativitas_octava: { slug: \"d_{day}\", days: [5], from: 1225 }",
         // Famille inconnue.
         "  sacrum_triduum: { slug: \"x\" }",
     ] {
@@ -338,9 +505,12 @@ fn incomplete_or_incoherent_lexicon_is_rejected() {
     for (from, to) in [
         ("  12: \"12ème\"\n", ""),
         ("  monday: \"Lundi\"\n", ""),
-        ("{day} janvier", "janvier"),
-        ("{day} janvier", "{day} {week} janvier"),
-        ("{day} janvier", "{day janvier"),
+        ("{weekday} après les Cendres", "après les Cendres"),
+        ("{weekday} après les Cendres", "{weekday} {ordinal} après"),
+        ("{weekday} après les Cendres", "{weekday après les Cendres"),
+        ("{ordinal} jour", "{day_ordinal} jour"),
+        ("annotations:\n", "annotations:\n  paschale_typo: \"x\"\n"),
+        ("  post_epiphaniam: \"{weekday} du temps de Noël\"\n", ""),
     ] {
         assert!(french.contains(from), "{from}");
         let broken = french.replacen(from, to, 1);
