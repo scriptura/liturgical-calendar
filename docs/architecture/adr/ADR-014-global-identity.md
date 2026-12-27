@@ -35,7 +35,7 @@ Les féries ordinaires ne sont pas déclarées une par une. Une configuration un
 | --- | --- | --- |
 | `per_annum` | semaine, jour | 1–34, lundi–samedi |
 | `adventus` | semaine, jour | 1–3 |
-| `adventus_ultima` | quantième | 17–24 décembre |
+| `adventus_17_24` | quantième | 17–24 décembre |
 | `nativitas_octava` | jour de l'octave | 5–7 |
 | `ante_epiphaniam` | quantième | 2–7 janvier |
 | `post_epiphaniam` | jour | lundi–samedi |
@@ -48,6 +48,7 @@ La Semaine sainte et l'octave de Pâques ne sont pas des familles : elles resten
 - **Slug** : modèle déclaré par famille. `{weekday}` prend le jeton de `weekday_slugs` ; `{week}` et `{day}` s'écrivent en chiffres romains minuscules. Modifier un modèle renomme des identités.
 - **Réservation** : les slugs développés rejoignent l'univers d'identité comme introduits par `generale`, puis suivent le cycle de vie ci-dessous. Ils n'ont ni `class` ni `history`. Un fichier de célébration portant l'un d'eux est une erreur, comme une déclaration fériale hors de `generale`.
 - **Libellés** : `generale/i18n/{lang}/feriae/feriae.yaml` déclare les jours, les ordinaux et un modèle par famille. La Forge les développe en entrées i18n ordinaires : repli latin, latin obligatoire, marqueur `DRAFT` de la locale. Les `.lits` contiennent les libellés complets, permanents sur la plage compilée.
+- **Épiphanie** : l'identité `ante_epiphaniam` couvre le domaine du rite. Le `.lits` d'une cible ne garde que les quantièmes qui précèdent son Épiphanie effective au moins une année de la plage compilée. Le choix du jour, année par année, relève de la projection.
 - **Calendrier** : ces identités n'occupent aucun emplacement du `.kald`.
 
 ## FeastID (u16)

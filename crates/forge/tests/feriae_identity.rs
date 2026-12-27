@@ -1,7 +1,4 @@
-//! Identités fériales et libellés AOT (ADR-014).
-//!
-//! L'échantillon de `fixtures/feriae_sample` est superposé à une copie du
-//! corpus romain réel ; le corpus versionné n'est pas modifié.
+//! Identités fériales et libellés AOT (ADR-014), sur le corpus romain réel.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -10,18 +7,25 @@ use std::path::{Path, PathBuf};
 use liturgical_calendar_core::lits_provider::LitsProvider;
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::error::ForgeError;
-use liturgical_calendar_forge::feriae::{expand_lexicon, parse_catalogue};
+use liturgical_calendar_forge::feriae::{FeriaCatalogue, expand_lexicon, parse_catalogue};
+use liturgical_calendar_forge::lock::FeastRegistryLock;
 use liturgical_calendar_forge::{
     YearRange, build_effective_registry, compile_effective_with_i18n, sync_feast_registry_lock,
 };
 
 const MANIFEST: &str = env!("CARGO_MANIFEST_DIR");
+const LANGS: [&str; 3] = ["la", "fr_FR", "en_EN"];
 
-fn sample(relative: &str) -> String {
-    let path = Path::new(MANIFEST)
-        .join("tests/fixtures/feriae_sample/generale")
-        .join(relative);
-    fs::read_to_string(path).unwrap()
+fn corpus() -> PathBuf {
+    Path::new(MANIFEST).join("../../corpus/romanus")
+}
+
+fn declaration(relative: &str) -> String {
+    fs::read_to_string(corpus().join("generale").join(relative)).unwrap()
+}
+
+fn catalogue() -> FeriaCatalogue {
+    parse_catalogue(&declaration("feriae/feriae.yaml")).unwrap()
 }
 
 fn copy_tree(from: &Path, to: &Path) {
@@ -41,15 +45,15 @@ fn copy_tree(from: &Path, to: &Path) {
 fn rite(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("feriae_{name}_{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
-    copy_tree(&Path::new(MANIFEST).join("../../corpus/romanus"), &root);
+    copy_tree(&corpus(), &root);
     root
 }
 
-fn install_sample(root: &Path) {
-    copy_tree(
-        &Path::new(MANIFEST).join("tests/fixtures/feriae_sample/generale"),
-        &root.join("generale"),
-    );
+fn remove_feriae(root: &Path) {
+    fs::remove_dir_all(root.join("generale/feriae")).unwrap();
+    for lang in LANGS {
+        fs::remove_dir_all(root.join(format!("generale/i18n/{lang}/feriae"))).unwrap();
+    }
 }
 
 struct Built {
@@ -93,34 +97,46 @@ fn label(built: &Built, lang: &str, slug: &str, year: u16) -> String {
 }
 
 /// (slug, latin, français, anglais)
-const EXPECTED: [(&str, &str, &str, &str); 9] = [
+const EXPECTED: [(&str, &str, &str, &str); 12] = [
     (
         "feria_iii_hebdomadae_xii_per_annum",
         "Feria III Hebdomadæ XII per annum",
-        "Mardi de la douzième semaine du Temps ordinaire",
+        "Mardi de la 12ème semaine du Temps ordinaire",
         "Tuesday of the Twelfth Week in Ordinary Time",
+    ),
+    (
+        "sabbato_hebdomadae_xxxiv_per_annum",
+        "Sabbato Hebdomadæ XXXIV per annum",
+        "Samedi de la 34ème semaine du Temps ordinaire",
+        "Saturday of the Thirty-Fourth Week in Ordinary Time",
     ),
     (
         "feria_ii_hebdomadae_i_adventus",
         "Feria II Hebdomadæ I Adventus",
-        "Lundi de la première semaine de l'Avent",
+        "Lundi de la 1ère semaine de l'Avent",
         "Monday of the First Week of Advent",
     ),
     (
         "die_xvii_decembris",
-        "Die 17 decembris",
+        "Die XVII decembris",
         "17 décembre",
         "December 17",
     ),
     (
+        "die_xxiv_decembris",
+        "Die XXIV decembris",
+        "24 décembre",
+        "December 24",
+    ),
+    (
         "die_v_infra_octavam_nativitatis",
         "Die V infra Octavam Nativitatis Domini",
-        "Cinquième jour dans l'octave de Noël",
+        "5ème jour dans l'octave de Noël",
         "Fifth Day within the Octave of the Nativity of the Lord",
     ),
     (
         "die_ii_ianuarii",
-        "Die 2 ianuarii",
+        "Die II ianuarii ante Epiphaniam",
         "2 janvier",
         "January 2",
     ),
@@ -139,39 +155,82 @@ const EXPECTED: [(&str, &str, &str, &str); 9] = [
     (
         "feria_ii_hebdomadae_i_quadragesimae",
         "Feria II Hebdomadæ I Quadragesimæ",
-        "Lundi de la première semaine de Carême",
+        "Lundi de la 1ère semaine de Carême",
         "Monday of the First Week of Lent",
     ),
     (
         "feria_iv_hebdomadae_iii_paschae",
         "Feria IV Hebdomadæ III Paschæ",
-        "Mercredi de la troisième semaine de Pâques",
+        "Mercredi de la 3ème semaine de Pâques",
         "Wednesday of the Third Week of Easter",
+    ),
+    (
+        "sabbato_hebdomadae_vii_paschae",
+        "Sabbato Hebdomadæ VII Paschæ",
+        "Samedi de la 7ème semaine de Pâques",
+        "Saturday of the Seventh Week of Easter",
     ),
 ];
 
 #[test]
-fn sample_reserves_ids_and_labels_without_touching_the_calendar() {
+fn catalogue_is_reserved_in_the_committed_lock() {
+    let catalogue = catalogue();
+    assert_eq!(catalogue.len(), 313);
+    let root = rite("lock");
+    let path = root.join("feast_registry.lock");
+    let committed = fs::read(&path).unwrap();
+    let table = sync_feast_registry_lock(&root, &path).unwrap();
+    // Le lock versionné est à jour : la synchronisation ne le modifie pas.
+    assert_eq!(fs::read(&path).unwrap(), committed);
+    for slug in catalogue.slugs() {
+        assert!(table.get(slug).is_some(), "{slug}");
+    }
+    assert!(
+        FeastRegistryLock::load(&path)
+            .unwrap()
+            .tombstones
+            .is_empty()
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn labels_are_complete_and_the_calendar_is_untouched() {
     let root = rite("end_to_end");
-    let before = build(&root, "generale");
-    install_sample(&root);
-    let after = build(&root, "generale");
+    let with = build(&root, "generale");
+    remove_feriae(&root);
+    let without = build(&root, "generale");
 
     // Le calendrier journalier est identique à l'octet près.
-    assert_eq!(before.kald, after.kald);
-    // Les identifiants existants sont conservés.
-    for (slug, id) in &before.ids {
-        assert_eq!(after.ids[slug], *id, "{slug}");
+    assert_eq!(with.kald, without.kald);
+    for (slug, id) in &without.ids {
+        assert_eq!(with.ids[slug], *id, "{slug}");
     }
-    assert_eq!(after.ids.len(), before.ids.len() + EXPECTED.len());
+    assert_eq!(with.ids.len(), without.ids.len() + 313);
 
     for (slug, la, fr, en) in EXPECTED {
         for year in [1969, 2026, 2399] {
-            assert_eq!(label(&after, "la", slug, year), la);
-            assert_eq!(label(&after, "fr_FR", slug, year), fr);
-            assert_eq!(label(&after, "en_EN", slug, year), en);
+            assert_eq!(label(&with, "la", slug, year), la);
+            assert_eq!(label(&with, "fr_FR", slug, year), fr);
+            assert_eq!(label(&with, "en_EN", slug, year), en);
         }
-        println!("{:>5} {slug}", after.ids[slug]);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn days_before_epiphany_follow_the_effective_date_of_the_target() {
+    let root = rite("epiphany");
+    // Épiphanie au 6 janvier : seuls les 2 à 5 janvier peuvent la précéder.
+    // Épiphanie dominicale (jusqu'au 8 janvier) : jusqu'au 7.
+    for (target, last) in [("generale", 5), ("dioecesana/sancti_stephani", 7)] {
+        let built = build(&root, target);
+        let provider = LitsProvider::new(&built.lits["la"]).unwrap();
+        for (day, roman) in (2..=7).zip(["ii", "iii", "iv", "v", "vi", "vii"]) {
+            let id = built.ids[&format!("die_{roman}_ianuarii")];
+            let present = provider.get(id, 2026).unwrap().is_some();
+            assert_eq!(present, day <= last, "{target} {day}");
+        }
     }
     fs::remove_dir_all(root).unwrap();
 }
@@ -181,7 +240,7 @@ fn ids_do_not_depend_on_the_order_of_targets() {
     let targets = ["generale", "dioecesana/sancti_stephani"];
     let ids = |name: &str, order: [usize; 2]| {
         let root = rite(name);
-        install_sample(&root);
+        fs::remove_file(root.join("feast_registry.lock")).unwrap();
         for i in order {
             build(&root, targets[i]);
         }
@@ -195,7 +254,6 @@ fn ids_do_not_depend_on_the_order_of_targets() {
 #[test]
 fn missing_locale_template_falls_back_to_latin() {
     let root = rite("fallback");
-    install_sample(&root);
     let path = root.join("generale/i18n/fr_FR/feriae/feriae.yaml");
     let text = fs::read_to_string(&path).unwrap();
     let text: String = text
@@ -215,7 +273,6 @@ fn missing_locale_template_falls_back_to_latin() {
 #[test]
 fn missing_latin_is_an_error() {
     let root = rite("no_latin");
-    install_sample(&root);
     fs::remove_file(root.join("generale/i18n/la/feriae/feriae.yaml")).unwrap();
     let target = SourceId::generale();
     let table = sync_feast_registry_lock(&root, &root.join("feast_registry.lock")).unwrap();
@@ -237,7 +294,6 @@ fn missing_latin_is_an_error() {
 #[test]
 fn celebration_file_cannot_reuse_a_ferial_slug() {
     let root = rite("collision");
-    install_sample(&root);
     fs::write(
         root.join("generale/temporale/die_ii_ianuarii.yaml"),
         "version: 1\nhistory:\n  - from: 1969\n",
@@ -246,15 +302,6 @@ fn celebration_file_cannot_reuse_a_ferial_slug() {
     let result = sync_feast_registry_lock(&root, &root.join("feast_registry.lock"));
     assert!(matches!(result, Err(ForgeError::InvalidFeriae { .. })));
     fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn expansion_is_the_declared_product() {
-    let catalogue = parse_catalogue(&sample("feriae/feriae.yaml")).unwrap();
-    let slugs: Vec<&str> = catalogue.slugs().collect();
-    let mut expected: Vec<&str> = EXPECTED.iter().map(|e| e.0).collect();
-    expected.sort_unstable();
-    assert_eq!(slugs, expected);
 }
 
 #[test]
@@ -267,13 +314,13 @@ fn invalid_declarations_are_rejected() {
         "  post_cineres: { slug: \"{weekday}\", weeks: [1], weekdays: [saturday] }",
         "  paschale: { slug: \"{weekday}\", weekdays: [monday] }",
         // Dimension répétée.
-        "  adventus_ultima: { slug: \"d_{day}\", days: [17, 17] }",
+        "  adventus_17_24: { slug: \"d_{day}\", days: [17, 17] }",
         // Modèle de slug ambigu.
         "  per_annum: { slug: \"{weekday}\", weeks: [1, 2], weekdays: [monday] }",
         // Combinaison sans occurrence possible.
         "  adventus: { slug: \"{weekday}_{week}\", weeks: [3], weekdays: [saturday] }",
         // Borne de saison : clé inconnue.
-        "  adventus_ultima: { slug: \"d_{day}\", days: [17], from: 1217 }",
+        "  adventus_17_24: { slug: \"d_{day}\", days: [17], from: 1217 }",
         // Famille inconnue.
         "  sacrum_triduum: { slug: \"x\" }",
     ] {
@@ -286,10 +333,10 @@ fn invalid_declarations_are_rejected() {
 
 #[test]
 fn incomplete_or_incoherent_lexicon_is_rejected() {
-    let catalogue = parse_catalogue(&sample("feriae/feriae.yaml")).unwrap();
-    let french = sample("i18n/fr_FR/feriae/feriae.yaml");
+    let catalogue = catalogue();
+    let french = declaration("i18n/fr_FR/feriae/feriae.yaml");
     for (from, to) in [
-        ("  12: \"douzième\"\n", ""),
+        ("  12: \"12ème\"\n", ""),
         ("  monday: \"Lundi\"\n", ""),
         ("{day} janvier", "janvier"),
         ("{day} janvier", "{day} {week} janvier"),

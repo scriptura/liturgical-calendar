@@ -1,0 +1,46 @@
+# Identités fériales du rite (ADR-014) : produit des dimensions déclarées.
+# Aucune borne de saison ni date annuelle : la chronologie reste celle du moteur.
+version: 1
+weekday_slugs:
+  monday: feria_ii
+  tuesday: feria_iii
+  wednesday: feria_iv
+  thursday: feria_v
+  friday: feria_vi
+  saturday: sabbato
+families:
+  per_annum:
+    slug: "{weekday}_hebdomadae_{week}_per_annum"
+    weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]
+    weekdays: [monday, tuesday, wednesday, thursday, friday, saturday]
+  adventus:
+    slug: "{weekday}_hebdomadae_{week}_adventus"
+    weeks: [1, 2, 3]
+    weekdays: [monday, tuesday, wednesday, thursday, friday, saturday]
+    # Toujours dans la période du 17 au 24 décembre.
+    except:
+      - { week: 3, weekday: saturday }
+  adventus_17_24:
+    slug: "die_{day}_decembris"
+    days: [17, 18, 19, 20, 21, 22, 23, 24]
+  nativitas_octava:
+    slug: "die_{day}_infra_octavam_nativitatis"
+    days: [5, 6, 7]
+  # Domaine du rite : l'Épiphanie dominicale va jusqu'au 8 janvier.
+  ante_epiphaniam:
+    slug: "die_{day}_ianuarii"
+    days: [2, 3, 4, 5, 6, 7]
+  post_epiphaniam:
+    slug: "{weekday}_post_epiphaniam"
+    weekdays: [monday, tuesday, wednesday, thursday, friday, saturday]
+  post_cineres:
+    slug: "{weekday}_post_cineres"
+    weekdays: [thursday, friday, saturday]
+  quadragesima:
+    slug: "{weekday}_hebdomadae_{week}_quadragesimae"
+    weeks: [1, 2, 3, 4, 5]
+    weekdays: [monday, tuesday, wednesday, thursday, friday, saturday]
+  paschale:
+    slug: "{weekday}_hebdomadae_{week}_paschae"
+    weeks: [2, 3, 4, 5, 6, 7]
+    weekdays: [monday, tuesday, wednesday, thursday, friday, saturday]

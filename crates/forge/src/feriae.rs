@@ -44,7 +44,9 @@ pub enum Weekday {
 pub enum FeriaFamily {
     PerAnnum,
     Adventus,
-    AdventusUltima,
+    /// Féries du 17 au 24 décembre.
+    #[serde(rename = "adventus_17_24")]
+    AdventusLate,
     NativitasOctava,
     AnteEpiphaniam,
     PostEpiphaniam,
@@ -68,7 +70,7 @@ impl FeriaFamily {
         let (weeks, weekdays, days) = match self {
             Self::PerAnnum => (Some((1, 34)), all, None),
             Self::Adventus => (Some((1, 3)), all, None),
-            Self::AdventusUltima => (None, None, Some((17, 24))),
+            Self::AdventusLate => (None, None, Some((17, 24))),
             Self::NativitasOctava => (None, None, Some((5, 7))),
             Self::AnteEpiphaniam => (None, None, Some((2, 7))),
             Self::PostEpiphaniam => (None, all, None),
