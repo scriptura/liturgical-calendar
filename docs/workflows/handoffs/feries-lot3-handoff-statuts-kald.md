@@ -1,9 +1,10 @@
 # Lot 3 — Handoff d'implémentation (`.kald` v8)
 
-- Base : `a6a4a769a34e59fc12bfe6336d57fc486c3df3bf` (vérifiée, arbre propre).
+- Base : `b48a429b39fd14986fe7f516cff344e4e59844f6`.
+- Arbitrages complémentaires des 28 et 29 décembre 2026 intégrés : politique de coïncidence à deux valeurs (§3, §4.1, §4.6).
 - Arbitrages V1, V2, V3, Cœur Immaculé et non-régression Galliae : **adoptés le 28 décembre 2026**.
 - Ce document prévaut sur `feries-lot3-contrat-kald.md` et `feries-lot3-audit-v8.md`.
-- Aucun code, patch, commit ni push à ce stade.
+- Implémentation commencée (arbre de travail non commité), suspendue avant la conversion de l'ancien booléen ; aucun commit ni push.
 - **AOT** (résolution à la compilation) : la Forge décide, les consommateurs lisent.
 
 ## 0. Un écart avec la condition posée en V2
@@ -42,75 +43,77 @@ Conséquence de K6 : un jour de mémoire facultative, l'alternative fériale n'a
 - Un seul champ de disposition dans .kald, exprimant le statut calendaire général de l'occurrence. Ce statut ne décrit pas les modalités détaillées de célébration propres à la Messe ou à la Liturgie des Heures. Ces modalités relèvent des livres liturgiques concernés et restent hors du contrat de .kald. Le futur .lect traitera le Lectionnaire de la Messe dans son propre périmètre ; il ne constitue pas un modèle de la Liturgie des Heures.
 - Sources : NUALC 14, 16, 59, 60 et IGMR 355 (latin) ; GILH 220–221 et 234–239 (fragments anglais seulement).
 
-## 3. Schéma YAML et fusion : marqueur du Cœur Immaculé
+## 3. Politique de coïncidence des mémoires : schéma et fusion
 
 ### 3.1 Déclaration
 
-Niveau supérieur de l'identité, hors `history` :
+Champ facultatif à la racine du fichier d'identité, hors `history` :
 
 ```yaml
 version: 1
 class: virgo
-optionalize_with_equal_obligatory_memorial: true
+memorial_coincidence_policy: ambae_ad_libitum
 history: [...]
 ```
 
-Désamorçage dans une source plus spécifique, sans `history` (delta racine, déjà admis par le parser et la fusion) :
+Neutralisation dans une source plus spécifique, par delta racine sans `history` :
 
 ```yaml
 version: 1
-optionalize_with_equal_obligatory_memorial: false
+memorial_coincidence_policy: praecedentia_ordinaria
 ```
 
-### 3.2 Références normatives (à citer dans le commentaire Forge)
+| Valeur YAML | Variante Rust | Effet |
+|---|---|---|
+| `ambae_ad_libitum` | `BothOptional` | active la règle de 1998 (§4.1) |
+| `praecedentia_ordinaria` | `DefaultPrecedence` | résolution ordinaire ; neutralise une politique héritée |
+
+Toute autre valeur est une erreur. L'ancien booléen `optionalize_with_equal_obligatory_memorial` est supprimé, sans compatibilité. La valeur `memoria_signata_praevalet` n'existe pas : `sort_weight` et `ResolutionKey` produisent déjà les priorités voulues et **ne sont pas modifiés**.
+
+### 3.2 Configuration des cibles
+
+| Source | Fichier | Valeur |
+|---|---|---|
+| `generale` | `temporale/immaculati_cordis_beatae_mariae_virginis.yaml` | `ambae_ad_libitum` |
+| `conferentiarum/galliae` | nouveau delta `temporale/immaculati_cordis_beatae_mariae_virginis.yaml` | `praecedentia_ordinaria` |
+
+- Héritent de la valeur française : `anicien`, `lugdunen`, `parisien`, `tolosan`, et `sancti_stephani` à partir de 1970.
+- Aucune autre cible n'est configurée sans examen de son corpus et de sa chaîne.
+- *Mater Ecclesiae* ne porte aucune politique : sa classe `virgo` et sa préséance suffisent.
+
+### 3.3 Références
 
 | Texte | Rôle |
 |---|---|
-| Instruction *Calendaria particularia*, **n. 23c**, 24 juin 1970 | Cadre général : une mémoire propre est préférée à une mémoire générale facultative, et parfois à une obligatoire ; celle-ci devient alors facultative et jointe à la mémoire propre du même genre et du même jour, ou transférée. |
-| Notification **Prot. 2671/98/L**, 8 décembre 1998 | Référence directe : le Cœur immaculé coïncidant avec une autre mémoire obligatoire de même grade ; les deux mémoires sont tenues pour facultatives cette année-là. Elle renvoie à 23c. |
+| Instruction *Calendaria particularia*, n. 23c, 24 juin 1970 | cadre général |
+| Notification Prot. 2671/98/L, 8 décembre 1998 | `ambae_ad_libitum` |
+| Notification du 24 mars 2018 (*Mater Ecclesiae*) | justifie le résultat produit par le classement existant ; aucune règle dédiée |
+| Ordos français 2026 (13 juin) et 2027 (5 juin), vérifiés ; 2025, non revérifié | témoins de pratique pour la valeur française |
 
-Le commentaire distingue la règle générale (23c) de la disposition particulière (1998), en quelques lignes, sans longue citation. Il est rédigé en français.
-
-- Vérifié le 28 décembre 2026 : texte officiel ([cultodivino.va](https://www.cultodivino.va/content/dam/cultodivino/documenti/Calendaria-particularia.pdf)).
-- **Date :** l'arbitrage mentionnait 1973. La source officielle et la Notification de 1998 donnent le **24 juin 1970** ; c'est la date à citer.
-
-### 3.3 Racine plutôt que `history` (choix du Lot 3)
-
-- Le marqueur exprime une politique de résolution attachée à l'identité dans une source.
-- Il ne décrit pas une propriété liturgique historisée (date, `nature`, couleur, préséance).
-- La préséance effective décide chaque année si la politique s'applique.
-- La chaîne de composition permet déjà une valeur différente selon la cible et l'époque.
-- Le registre effectif porte la valeur résolue par segment. Sa présence dans `FeastHistoryEntry` ne fait pas du champ YAML un membre de `history`.
-
-**Limite :** si une source doit un jour changer cette politique au cours de son propre historique, un override dans `history` pourra être étudié. Ne pas modifier le schéma maintenant.
+Aucun acte propre à la France n'a été identifié : la valeur française est une extrapolation de la pratique publiée aux autres années. Les ordos ne sont pas une source normative.
 
 ### 3.4 Types
 
 | Couche | Type |
 |---|---|
-| `YamlSourceFeast`, `SourceFeast` (`parsing.rs`) | `Option<bool>` |
-| Accumulateur de fusion (`effective.rs`) | `Option<bool>` |
-| `FeastHistoryEntry` (registre effectif) | `bool`, résolu **par segment** |
-| `PlacedFeast` | `bool`, interne à la Forge |
+| `YamlSourceFeast`, `SourceFeast` | `Option<MemorialCoincidencePolicy>` |
+| Accumulateur de fusion | `Option<MemorialCoincidencePolicy>` |
+| `FeastHistoryEntry`, `PlacedFeast` | valeur effective ; absence dans toute la chaîne = `DefaultPrecedence` |
 
-Le champ n'est jamais sérialisé dans `.kald`.
+La politique n'est jamais sérialisée dans `.kald`.
 
 ### 3.5 Fusion
 
-La valeur effective dépend de la chaîne de composition, qui varie selon l'époque. Le champ est donc déclaré à la racine mais résolu par segment.
-
-- Parcourir `epoch.chain`, du général au spécifique ; la dernière valeur `Some` gagne.
-- Lire **toutes** les sources de la chaîne qui déclarent le slug, y compris les deltas sans `history` et les sources sans tranche active cette année-là.
-- Une exclusion du slug (ADR-016) remet l'accumulateur à `None` pour le segment concerné. Une réintroduction plus spécifique (avec `history`) peut redéclarer le marqueur.
-- La valeur effective peut différer selon les époques de composition.
-- Absence partout : `false`. `null` équivaut à l'absence.
-- **Piège :** `merge_feast` réunit deux intervalles si les sources actives et la spécificité sont identiques. La valeur du marqueur doit entrer dans cette comparaison, sinon un delta racine est perdu ou étendu à tort.
-- Pas de validation de grade sur le marqueur : le grade varie avec l'historique (mémoire facultative avant 1996).
+- Parcourir `epoch.chain` du général au spécifique ; la dernière déclaration gagne. `praecedentia_ordinaria` est une déclaration explicite, distincte de l'absence.
+- Lire toutes les sources qui déclarent le slug, y compris les deltas sans `history`.
+- Une exclusion (ADR-016) remet l'accumulateur à `None`. Une source plus spécifique qui réintroduit l'identité peut redéclarer.
+- Une source qui exclut un slug et déclare sa politique sur le même segment, avec ou sans `history` : erreur `ExcludedSlugDeclared`.
+- La résolution se fait par segment ; la valeur effective entre dans la comparaison qui réunit deux segments.
 
 ## 4. Résolution AOT
 
 ```
-composition → registre effectif (marqueur résolu)
+composition → registre effectif (politique résolue)
   → resolve_year : placement → elect [rétrogradations, D1] → transferts
   → [NOUVEAU] project_ferias
   → [NOUVEAU] assign_dispositions
@@ -128,30 +131,25 @@ Un seul mécanisme, `precedence = 11`, sans écriture de `nature`.
 | 11 | 12 | `MemoriaeAdLibitum` |
 
 ```
-1. jour privilégié : toute Memoria → 11                              (existant)
-2. obl = candidats dont la préséance effective ∈ {9, 10}             (nouveau)
-   aucun membre de obl marqué  → rien
-   |obl| = 1                   → rien
-   |obl| = 2                   → les deux → 11
-   |obl| ≥ 3                   → erreur Forge
-3. tri, élection
+1. jour privilégié : toute Memoria → 11                                   (existant)
+2. un candidat de préséance < 9 est présent → aucune politique
+3. obl = candidats de préséance effective ∈ {9, 10}
+   aucun membre de obl en BothOptional  → rien
+   |obl| = 1                            → rien
+   |obl| = 2                            → les deux → 11
+   |obl| ≥ 3                            → erreur Forge
+4. tri inchangé (precedence, class, specificity, slug), élection
 ```
 
-- **Critère : la préséance effective.** `Nature::Memoria` couvre aussi les mémoires facultatives.
-- 9 et 10 forment un seul grade pour ce mécanisme : aucune comparaison d'égalité entre les deux préséances.
-- Contrôle de cohérence : tout membre de `obl` a `nature = Memoria`, sinon erreur. Aucune déclaration du corpus n'y déroge.
-- Le marqueur n'agit que si l'occurrence qui le porte est **elle-même** dans `obl`. Avant 1996, le Cœur immaculé est facultatif : aucun effet.
-- Sur un jour privilégié, l'étape 1 vide `obl`.
-- La réélection (`apply_retrograde_insert`) est idempotente.
-- La règle modifie l'occurrence annuelle, jamais les propriétés historiques de l'identité.
-- Entre une mémoire générale et une propre, l'ordre après rétrogradation suit la clé existante et peut différer de l'ordre antérieur.
-- Arbitrage appliqué aux paires générale/propre (ex. Cœur immaculé et S. Clotilde) : 23c permettrait une préférence pour la propre ; la règle de 1998 les rend toutes deux facultatives.
+- `DefaultPrecedence` n'agit que sur sa propre identité : la concurrente en `BothOptional` déclenche la règle pour les deux.
+- Une politique n'agit que si son porteur est dans `obl` (avant 1996, le Cœur immaculé est facultatif : aucun effet).
+- Contrôle de cohérence : lorsque la règle agit, tout membre de `obl` a `nature = Memoria`.
+- `elect` retourne un `Result` et reçoit l'année. L'erreur porte année, DOY et slugs triés.
+- Réélection : la préséance antérieure est restaurée avant réévaluation.
 
-#### Plus de deux mémoires obligatoires : erreur, pas d'extrapolation
+#### Trois mémoires obligatoires ou plus
 
-- La Notification dit « una cum altera memoria obligatoria » et « hae duae memoriae » : elle ne règle que **deux** occurrences. 23c ne traite pas ce cas non plus dans le passage vérifié.
-- Décision : erreur dédiée portant année, DOY et slugs. Elle exige un arbitrage normatif.
-- Elle ne se déclenche **que si un membre est marqué**.
+La Notification de 1998 ne règle que deux occurrences : erreur, seulement si un membre est en `BothOptional`.
 
 Mesure sur la base (compilation v7, 1969–9999) :
 
@@ -223,9 +221,53 @@ Toute combinaison hors table est une erreur Forge, sans valeur par défaut.
 | Mémoire facultative, férie à 12 | mémoire, `Alternativa` | autres mémoires `Alternativa` |
 | Mémoire rétrogradée, férie à 8 | férie, `Celebranda` | mémoires `Commemorabilis` |
 | Mémoire, Cendres ou Semaine sainte | temporal, `Celebranda` | `Omissa` |
-| 28 juin 2003 | Cœur Immaculé, `Alternativa` | Irénée `Alternativa` ; pas de férie |
-| Même jour, marqueur désactivé | Cœur Immaculé, `Celebranda` | Irénée `Omissa` |
+| `generale`, 28 juin 2003 | Cœur immaculé, `Alternativa` | Irénée `Alternativa` ; pas de férie |
+| `galliae`, 28 juin 2003 | Cœur immaculé, `Celebranda` | Irénée `Omissa` |
+| `galliae`, 13 juin 2026 | Cœur immaculé, `Celebranda` | Antoine `Omissa` |
 | *Mater Ecclesiae* + autre mémoire obligatoire | *Mater Ecclesiae*, `Celebranda` | `Omissa` |
+
+### 4.6 Matrice des politiques
+
+**A** = `BothOptional`. **O** = `DefaultPrecedence`, déclarée ou par absence. « obl. » = préséance effective 9 ou 10.
+
+| Cas | Préséances | Principale | Dispositions | Choix du célébrant |
+|---|---|---|---|---|
+| A + O, deux obl. | 11 / 11 | tri existant | `Alternativa` / `Alternativa` | l'une, l'autre ou la férie |
+| A + A, deux obl. | 11 / 11 | tri existant | `Alternativa` / `Alternativa` | idem ; une seule application |
+| O + O, deux obl. | d'origine | tri existant | `Celebranda` / `Omissa` | non |
+| A + au moins deux autres obl. | — | — | erreur Forge | — |
+| A ou O, obl. + facultative | inchangées | l'obligatoire | `Celebranda` / `Omissa` | non |
+| A porté par une facultative | 11 | tri existant | `Alternativa` | oui |
+| Candidat de préséance 0–7 | aucune politique | la célébration supérieure | mémoires `Omissa` | non |
+| Jour privilégié (férie à 8) | mémoires à 11 | la férie | `Commemorabilis` | commémoraison |
+
+### 4.7 Priorités assurées par le classement existant
+
+- La préséance domine la classe ; puis `dominus` > `virgo` > `sanctus` > `proprium` ; puis spécificité décroissante ; puis slug.
+- Une mémoire générale (9) l'emporte sur une mémoire propre (10), quelles que soient les classes.
+- Sur `generale`, `galliae` et `sancti_stephani` (1969–2399), le Cœur immaculé et *Mater Ecclesiae* sont principales dans toutes leurs coïncidences avec une mémoire obligatoire. Les concurrentes recensées sont de classe `sanctus`.
+
+### 4.8 Distinction entre politiques déclarées et résultats de résolution
+
+Le contrat définit deux déclarations de politique, et non trois.
+
+- `BothOptional` modifie les préséances des deux mémoires obligatoires
+  concernées, en les ramenant à 11.
+- `DefaultPrecedence` neutralise une politique héritée pour l'identité
+  qui le déclare. La résolution ordinaire reprend alors ses droits.
+- L'absence de déclaration entraîne également la résolution ordinaire,
+  mais continue d'hériter d'une éventuelle déclaration antérieure
+  pendant la fusion des sources.
+
+Une mémoire mariale peut ainsi l'emporter sur une autre mémoire
+obligatoire sans optionalisation : à préséance égale, le classement
+existant place `virgo` avant `sanctus` et `proprium`. Les concurrentes
+sont alors secondaires avec la disposition `Omissa`.
+
+Ce résultat ne constitue pas une priorité générique des identités
+marquées. Il dépend des règles ordinaires de préséance et de classe.
+À préséance égale et classe égale, les critères suivants de
+`ResolutionKey` continuent de départager les candidats.
 
 ## 5. Registre et format binaire v8
 
@@ -263,7 +305,7 @@ Toute combinaison hors table est une erreur Forge, sans valeur par défaut.
 | Pool | 265 éléments | ≈ 287 éléments |
 | Secondaires max. par jour | — | 3 (`SECONDARY_CAP = 32` inchangé) |
 
-Occurrences secondaires attendues : ≈ 6 960 `Alternativa`, ≈ 15 660 `Omissa`, ≈ 5 440 `Commemorabilis`. 80 coïncidences du Cœur Immaculé passent en double `Alternativa`.
+Occurrences secondaires attendues : ≈ 6 960 `Alternativa`, ≈ 15 660 `Omissa`, ≈ 5 440 `Commemorabilis`. Sur `generale`, les 80 coïncidences du Cœur immaculé passent en double `Alternativa`.
 
 ## 6. Lecteurs et bindings
 
@@ -271,7 +313,7 @@ Occurrences secondaires attendues : ≈ 6 960 `Alternativa`, ≈ 15 660 `Omissa`
 |---|---|
 | `core/src/entry.rs` | `Disposition`, `disposition()` = `(flags >> 8) & 3`, version 8, bit 10, doc de `Commemoratio`, tests |
 | `core/src/header.rs` | contrôle des bits réservés, tests |
-| `core/src/ffi.rs` | documentation ; signatures inchangées ; `kal_scan_flags` filtre le statut avec le masque `0x0300` |
+| `core/src/ffi.rs` | documentation ; signatures inchangées ; `kal_scan_flags` ne lit que la principale : le masque `0x0300` ne trouve jamais une secondaire `Commemorabilis` ou `Omissa` (lecture par le pool secondaire) |
 | `core/benches/core_bench.rs`, `core/README.md` | v8 |
 | `forge/src/bin/kal_read.rs` | afficher le statut (texte et TSV) |
 | `bindings/wasm`, `www/app.js` | `decodeFeastFlags`, affichage du statut |
@@ -281,14 +323,15 @@ Occurrences secondaires attendues : ≈ 6 960 `Alternativa`, ≈ 15 660 `Omissa`
 
 | Fichier | Modification |
 |---|---|
-| `parsing.rs` | champ racine du marqueur |
+| `parsing.rs` | champ racine `memorial_coincidence_policy` |
 | `effective.rs` | fusion par segment, comparaison de segments |
-| `registry.rs` | champ dans `FeastHistoryEntry` |
-| `resolution.rs` | champ `PlacedFeast`, optionalisation, suppression de l'écriture de `Commemoratio`, D1 |
+| `registry.rs` | enum, champ dans `FeastHistoryEntry` ; `FeastRegistry.ferial` conserve le catalogue typé (et non les seuls slugs) |
+| `resolution.rs` | champ `PlacedFeast`, `elect` faillible, optionalisation, suppression de l'écriture de `Commemoratio`, D1 |
 | nouvelles passes | `project_ferias`, `assign_dispositions` |
-| `lib.rs` | transmettre catalogue fériel et `FeastIdMap` |
+| `effective.rs`, `i18n.rs`, `identity.rs` | consommateurs du catalogue typé |
+| `lib.rs` | transmettre catalogue fériel et `FeastIdMap` aux nouvelles passes |
 | `materialization.rs` | `encode_feast_flags` avec disposition |
-| `corpus/…/immaculati_cordis_beatae_mariae_virginis.yaml` | marqueur `true` |
+| Corpus, Cœur immaculé | configuration du §3.2 |
 | `docs/contracts/liturgical-scheme.md` | contrat actif, voir §7.1 |
 | Documentation | ADR-006, 009, 012, 014, 016 |
 
@@ -296,10 +339,10 @@ Occurrences secondaires attendues : ≈ 6 960 `Alternativa`, ≈ 15 660 `Omissa`
 
 | Section | Contenu |
 |---|---|
-| §4.1 Racine | clé `optionalize_with_equal_obligatory_memorial` : booléen facultatif ; `false` par défaut après fusion ; à la racine, hors `history` ; admise dans un delta sans `history` pour surcharger une valeur héritée |
-| §5 Fusion et héritage | absence = héritage ; `true` = activation ; `false` = désactivation ; la valeur la plus spécifique l'emporte ; l'exclusion réinitialise la contribution héritée sur le segment ; une réintroduction plus spécifique peut redéclarer ; valeur variable selon les époques |
-| §5 Segmentation | résolution par segment ; deux segments ne fusionnent que si la valeur effective du marqueur est aussi identique |
-| §6 Collisions | rubrique « Cœur immaculé » : références 23c (1970) et Prot. 2671/98/L ; action sur les occurrences annuelles avant l'élection ; aucune modification de l'identité ; erreur à trois mémoires ou plus ; marqueur absent de `.kald` |
+| §4.1 Racine | `memorial_coincidence_policy` : facultatif, hors `history`, admis dans un delta sans `history` ; valeurs `ambae_ad_libitum`, `praecedentia_ordinaria` |
+| §5 Fusion et héritage | absence = héritage ; toute valeur déclarée remplace l'héritée ; exclusion et déclaration sur le même segment : erreur ; réintroduction : redéclaration possible |
+| §5 Segmentation | résolution par segment ; la valeur effective entre dans la réunion des segments |
+| §6 Collisions | règle de 1998 avant l'élection ; court-circuit sous 9 ; erreur à trois ; priorités mariales assurées par `class` ; politique absente de `.kald` |
 
 Ce contrat exprime la préséance en valeurs YAML : mémoires obligatoires `10` et `11`, facultative `12`.
 
@@ -307,16 +350,18 @@ Ce contrat exprime la préséance en valeurs YAML : mémoires obligatoires `10` 
 
 Commentaires en français. Attendus issus des tables, pas du comportement du code.
 
-**Marqueur**
-- Actif sur le calendrier général ; les deux mémoires à préséance 11, `nature = Memoria`, `Alternativa`.
-- 28 juin 2003.
-- `false` dans une source spécifique sans `history` : désamorçage.
-- Source spécifique muette : héritage.
-- Delta racine limité aux époques où sa source est dans la chaîne ; exclusion puis réintroduction.
-- Avant 1996 : aucun effet.
-- Paire générale + propre (9 et 10) : les deux à 11.
-- Trois mémoires obligatoires dont une marquée : erreur (corpus synthétique).
-- Trois sans marqueur (`sancti_stephani`, 28 avril) : aucune erreur.
+**Politique de coïncidence**
+- `generale`, 28 juin 2003 : deux `Alternativa`, `nature = Memoria`.
+- `galliae`, 28 juin 2003 et 13 juin 2026 : neutralisation héritée.
+- Héritage par une source muette ; delta racine limité aux époques de sa source ; valeur inconnue rejetée.
+- Exclusion et déclaration : erreur ; réintroduction avec redéclaration.
+- A + A, A + O, A + facultative, court-circuit sous 9, avant 1996.
+- Trois obligatoires dont une en A : erreur. Trois sans A (`sancti_stephani`, 28 avril) : aucune erreur.
+
+**Classement (preuves existantes, à conserver)**
+- `class_order_dominus_virgo_sanctus_proprium` : preuve centrale de l'ordre des classes, et de la classe avant la spécificité.
+- `class_dominates_specificity_at_equal_precedence`, `equal_class_falls_through_to_next_criteria`, `slug_decides_last`, `precedence_dominates_class`, `sort_weight_order_equivalent_exhaustive`.
+- À ajouter : mémoire générale (9, `sanctus`) contre propre (10, `virgo`) ; *Mater Ecclesiae* contre S. Boniface le 5 juin 2028.
 
 **Projection et statuts**
 - Un témoin daté par ligne des §4.3 à §4.5.
@@ -334,6 +379,7 @@ Commentaires en français. Attendus issus des tables, pas du comportement du cod
 - Projection 2024 : `galliae` en Temps de Noël jusqu'au 8 janvier inclus (Baptême, aucune férie), féries `per_annum` à partir du 9 ; `generale` à partir du 8.
 
 **Tests existants à adapter** (changement de contrat approuvé, sans suppression)
+- `full_range.rs`, `full_range_immaculati_cordis_flags_post_1996` : le 13 juin 2026 passe à la préséance 11. Déplacer la preuve historique au 9 juin 2029 (préséance 9) et ajouter l'assertion 2026 (11, `Alternativa`).
 - `resolution.rs`, assertions `Commemoratio` (environ lignes 986–1084).
 - `liturgical_cases.rs` (environ ligne 830) et `resolution_scenarios.rs` si les scénarios touchés l'exigent.
 - Tests de version, de registre et de pool affectés par v8 et par les féries.
@@ -344,7 +390,7 @@ Un commit cohérent par étape, seulement sur demande.
 
 1. Format v8, `Disposition`, validation.
 2. D1 étendue, arrêt de l'écriture de `Commemoratio`.
-3. Marqueur : schéma, fusion, optionalisation, corpus.
+3. Politique de coïncidence : schéma, fusion, optionalisation, corpus.
 4. Projection des féries.
 5. Attribution des statuts.
 6. Lecteurs, bindings, ADR. `liturgical-scheme.md` est mis à jour avec l'étape 3.
@@ -354,7 +400,8 @@ L'étape 1 sérialise `00` partout jusqu'à l'étape 5 : ne publier aucun artefa
 ## 10. Hors périmètre et limites
 
 - Hors périmètre : lectionnaire, vigiles, autres rites, i18n général, samedi de la BVM (NUALC 15), transferts déjà couverts.
-- Comptages v8 : simulation sur export `kal-read`, ajustée à la main pour le marqueur ; pas une compilation.
-- La divergence observée dans des publications françaises n'est pas élucidée ; la règle est intégrée sur arbitrage.
-- Coïncidences du marqueur : mesurées sur les cibles non `DRAFT` ; à revérifier à la levée d'un `DRAFT` ou à l'ajout d'un propre.
-- Base testée : 699 réussis, 0 échec, avec Rust **1.100.1** (1.100.0 non disponible).
+- Comptages v8 : simulation sur export `kal-read`, ajustée à la main pour la règle de 1998 ; pas une compilation.
+- La valeur française repose sur la pratique publiée ; aucun acte normatif propre n'a été identifié.
+- L'erreur à trois mémoires est levée à la première élection du jour : une célébration supérieure insérée ensuite par transfert rétrograde ne l'annule pas. Aucun cas avec le Cœur immaculé sur les cibles mesurées.
+- Coïncidences du Cœur immaculé : mesurées sur les cibles non `DRAFT` ; à revérifier à la levée d'un `DRAFT` ou à l'ajout d'un propre.
+- Base testée : 699 réussis, 0 échec, avec Rust **1.100.1**.

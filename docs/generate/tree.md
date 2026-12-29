@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-27 03:46:49
+**Généré le:** 2026-12-29 22:42:36
 
 ## Racine du Workspace
 
@@ -194,6 +194,8 @@
 │   ├── hollidays-were-modified-after-1969.md
 │   └── table-of-precedence.md
 ├── workflows
+│   ├── handoffs
+│   │   └── feries-lot3-handoff-statuts-kald.md
 │   └── llm-assisted-corpus-authoring
 │       ├── 01-source-extraction.md
 │       ├── 02-liturgical-analysis.md
@@ -202,6 +204,6 @@
 │       └── README.md
 └── README.md
 
-13 directories, 66 files
+14 directories, 67 files
 ```
 
