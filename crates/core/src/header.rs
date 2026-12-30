@@ -1,12 +1,12 @@
 use core::mem::size_of;
 use sha2::{Digest, Sha256};
 
-/// Header binaire du format `.kald` v7 — 96 octets, little-endian.
+/// Header binaire du format `.kald` v8 — 96 octets, little-endian.
 ///
 /// Layout :
 /// ```text
 /// [0..4]   magic                b"KALD"
-/// [4..6]   version              u16 = 7
+/// [4..6]   version              u16 = 8
 /// [6..8]   variant_id           u16
 /// [8..10]  epoch                u16
 /// [10..12] range                u16
@@ -180,7 +180,13 @@ pub(crate) fn validate_header_fast(data: &[u8]) -> Result<Header, i32> {
     })
 }
 
+/// Bits `[10]` et `[15]` de `FeastEntry.flags`, réservés et nuls.
+const FEAST_FLAGS_RESERVED: u16 = 0x8400;
+
 /// Valide le header + intégrité SHA-256 — **O(taille du fichier)**.
+///
+/// Après le checksum : une passe sur le Feast Registry refuse tout bit réservé
+/// non nul (`ERR_RESERVED`).
 pub(crate) fn validate_header(data: &[u8]) -> Result<Header, i32> {
     let header = validate_header_fast(data)?;
 
@@ -190,6 +196,18 @@ pub(crate) fn validate_header(data: &[u8]) -> Result<Header, i32> {
     let computed = hasher.finalize();
     if computed.as_slice() != header.checksum {
         return Err(ERR_CHECKSUM);
+    }
+
+    // Bornes garanties par `validate_header_fast` : registre suivi de la
+    // timeline, longueur totale vérifiée.
+    let registry_end = HEADER_LEN + header.registry_count as usize * 4;
+    let reserved = data[HEADER_LEN..registry_end]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|e| u16::from_le_bytes([e[2], e[3]]) & FEAST_FLAGS_RESERVED != 0);
+    if reserved {
+        return Err(ERR_RESERVED);
     }
 
     Ok(header)
@@ -328,6 +346,37 @@ pub(crate) mod tests {
     reserved_byte_test!(reserved_byte_61_nonzero_rejected, 61);
     reserved_byte_test!(reserved_byte_62_nonzero_rejected, 62);
     reserved_byte_test!(reserved_byte_63_nonzero_rejected, 63);
+
+    /// Bits `[10]` et `[15]` de `flags` : refusés par le validateur complet,
+    /// ignorés par le validateur rapide (coût constant).
+    #[test]
+    fn reserved_feast_flag_bits_rejected_by_full_validation() {
+        for bit in [10u32, 15] {
+            let mut buf = make_valid_kald(3, 1);
+            // Deuxième entrée du registre : flags aux octets 96 + 4 + 2.
+            buf[102..104].copy_from_slice(&(1u16 << bit).to_le_bytes());
+            reseal(&mut buf);
+            assert_eq!(validate_header(&buf), Err(ERR_RESERVED), "bit {bit}");
+            assert!(validate_header_fast(&buf).is_ok(), "bit {bit}");
+        }
+    }
+
+    #[test]
+    fn disposition_bits_are_accepted() {
+        let mut buf = make_valid_kald(1, 1);
+        buf[98..100].copy_from_slice(&0x0300u16.to_le_bytes());
+        reseal(&mut buf);
+        assert!(validate_header(&buf).is_ok());
+    }
+
+    #[test]
+    fn version_7_is_rejected() {
+        let mut buf = make_valid_kald(0, 1);
+        buf[4..6].copy_from_slice(&7u16.to_le_bytes());
+        reseal(&mut buf);
+        assert_eq!(validate_header(&buf), Err(ERR_VERSION));
+        assert_eq!(validate_header_fast(&buf), Err(ERR_VERSION));
+    }
 
     #[test]
     fn reserved_bytes_all_zero_accepted_and_reflected() {

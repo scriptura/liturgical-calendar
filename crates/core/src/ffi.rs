@@ -39,8 +39,9 @@ pub const KAL_ERR_FILE_SIZE: i32 = -6;
 pub const KAL_ERR_INDEX_OOB: i32 = -7;
 /// Offset ou count hors des bornes du Secondary Pool.
 pub const KAL_ERR_POOL_OOB: i32 = -8;
-/// Octet réservé de l'en-tête non nul : `header[34..36]` ou `header[60..64]`
-/// doivent valoir zéro. Émis par `kal_validate_header_fast`,
+/// Réservé non nul : `header[34..36]` ou `header[60..64]` ; ou bit `[10]` /
+/// `[15]` d'un `FeastEntry.flags` (ce dernier cas par `kal_validate_header` et
+/// `kal_open_pair` seulement). Émis par `kal_validate_header_fast`,
 /// `kal_validate_header` et par les lectures (`kal_read_*`, `kal_scan_flags`)
 /// qui refont le contrôle structurel de l'en-tête.
 pub const KAL_ERR_RESERVED: i32 = -9;
@@ -68,7 +69,7 @@ pub const KAL_ERR_LITS_CONTENT: i32 = -35;
 
 // ── kal_validate_header ───────────────────────────────────────────────────────
 
-/// Valide le header d'un buffer `.kald` v7.
+/// Valide le header d'un buffer `.kald` v8.
 ///
 /// `out_header` : si non-NULL, reçoit le `Header` parsé en cas de succès.
 ///
@@ -143,7 +144,7 @@ pub unsafe extern "C" fn kal_validate_header_fast(
 ///
 /// `doy` : 0-based (0 = 1er janvier, 59 = Padding Feb29 hors bissextile, 365 = 31 déc).
 /// Un slot `primary_index == 0` est une Padding Entry valide — pas une erreur.
-/// Un jour réel sans fête propre (`primary_index == 0`) porte néanmoins
+/// Un jour réel sans principal (corpus sans identités fériales) porte néanmoins
 /// `occurrence_flags[4:2]` (LiturgicalPeriod) et `liturgical_week`. Seul le slot 59
 /// d'une année non bissextile est entièrement nul, sans signification.
 ///
@@ -317,6 +318,10 @@ pub unsafe extern "C" fn kal_read_secondary(
 ///
 /// Un slot sans célébration, ou dont `primary_index` dépasse `registry_count`,
 /// est ignoré.
+///
+/// Seule la célébration **principale** est lue : un masque de disposition
+/// (`0x0300`) ne trouve jamais une secondaire `Commemorabilis` ou `Omissa`,
+/// accessible uniquement par le Secondary Pool.
 ///
 /// # Safety
 /// `buf` valide pour `len` octets. `out_count` non-NULL.

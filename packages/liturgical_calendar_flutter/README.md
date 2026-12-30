@@ -126,7 +126,7 @@ cal.dispose();
 - `primary` (`FeastEntryData?`) — invariants de la fête principale. `null` si Padding Entry.
 - `secondaryIndices` (`List<int>`) — registry_indices des célébrations secondaires.
 
-**`TimelineEntryData`** — miroir de `TimelineEntry` (format `.kald` v7) :
+**`TimelineEntryData`** — miroir de `TimelineEntry` (format `.kald` v8) :
 
 | Champ              | Type                | Description                                                        |
 | ------------------ | ------------------- | ------------------------------------------------------------------ |
@@ -148,6 +148,7 @@ cal.dispose();
 | `precedence`   | `Precedence?`      | Rang de préséance (0–12)                  |
 | `color`        | `LiturgicalColor?` | Couleur liturgique                        |
 | `nature`       | `Nature?`          | Nature de la célébration                  |
+| `disposition`  | `Disposition`      | Statut calendaire résolu par la Forge     |
 | `hasVigilMass` | `bool`             | Messe de Vigile propre associée au corpus |
 
 > `LiturgicalPeriod` n'est pas dans `FeastEntryData`. Elle est portée
@@ -203,7 +204,7 @@ Le nom `kalErrBuildIdMismatch` (et `KalBuildIdMismatchException`) est hérité d
 
 ## Disposition de `KalHeader`
 
-`KalHeader` (`ffi_structs.dart`, non exporté) miroite l'en-tête `.kald` v7 de **96 octets**, écrit par `kal_open_pair` (`sizeOf<KalHeader>() == 96`, vérifié par les tests) : `magic` [0..4], `version` [4..6], `variant_id` [6..8], `epoch` [8..10], `range` [10..12], `entry_count` [12..16], `pool_offset` [16..20], `pool_size` [20..24], `registry_offset` [24..28], `registry_count` [28..32], `feast_id_base` [32..34], réservé nul [34..36], `rite` ASCII 16 octets [36..52], `layout_discriminant` [52..60], réservé nul [60..64], `checksum` SHA-256 [64..96] (le `compat_id` des `.lits` associés). Aucun champ n'est interprété côté Dart.
+`KalHeader` (`ffi_structs.dart`, non exporté) miroite l'en-tête `.kald` v8 de **96 octets**, écrit par `kal_open_pair` (`sizeOf<KalHeader>() == 96`, vérifié par les tests) : `magic` [0..4], `version` [4..6], `variant_id` [6..8], `epoch` [8..10], `range` [10..12], `entry_count` [12..16], `pool_offset` [16..20], `pool_size` [20..24], `registry_offset` [24..28], `registry_count` [28..32], `feast_id_base` [32..34], réservé nul [34..36], `rite` ASCII 16 octets [36..52], `layout_discriminant` [52..60], réservé nul [60..64], `checksum` SHA-256 [64..96] (le `compat_id` des `.lits` associés). Aucun champ n'est interprété côté Dart.
 
 ## Tests
 
@@ -218,7 +219,7 @@ compilée doit être accessible depuis `LD_LIBRARY_PATH` (Linux) /
 
 ## Compatibilité des formats
 
-Requiert `.kald` v7 et `.lits` v2, produits par `liturgical-calendar-forge`.
+Requiert `.kald` v8 et `.lits` v2, produits par `liturgical-calendar-forge`.
 `load()` confie la validation et l'appariement à `kal_open_pair` ; les lectures
 de libellés passent par la poignée obtenue, sans recalcul d'empreinte. Les
 contrôles d'intégrité n'authentifient pas les fichiers.

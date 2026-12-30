@@ -56,7 +56,9 @@ use crate::ingestion::{
     SourceRegistry, load_source, validate_collides_targets, validate_transfer_eligibility,
 };
 use crate::parsing::{SourceFeast, SourceHistoryEntry, validate_field_combination};
-use crate::registry::{FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass};
+use crate::registry::{
+    FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass, MemorialCoincidencePolicy,
+};
 use crate::years::MAX_CORPUS_YEAR;
 
 // ---------------------------------------------------------------------------
@@ -151,7 +153,7 @@ pub(crate) fn build_effective_registry_with_epochs(
     let sources = load_epoch_sources(rite_root, &epochs)?;
     let mut registry = merge_effective(target, &epochs, &sources, graph.exclusions())?;
     if let Some(catalogue) = load_catalogue(rite_root)? {
-        registry.ferial = catalogue.slugs().map(str::to_owned).collect();
+        registry.ferial = catalogue;
     }
     Ok((epochs, registry))
 }
@@ -220,6 +222,25 @@ fn merge_effective(
 
 /// Couple actif : (source, indice de l'entrée dans `history` de la source).
 type Active<'a> = Vec<(&'a SourceId, usize)>;
+
+/// Segment élémentaire ou réuni d'une célébration.
+struct Segment<'a> {
+    from: u16,
+    to: u16,
+    active: Active<'a>,
+    specificity: usize,
+    policy: MemorialCoincidencePolicy,
+}
+
+impl Segment<'_> {
+    /// `next` est adjacent et de même contenu effectif.
+    fn extends_into(&self, next: &Self) -> bool {
+        self.to + 1 == next.from
+            && self.active == next.active
+            && self.specificity == next.specificity
+            && self.policy == next.policy
+    }
+}
 
 struct Merged {
     /// `None` : aucune présence effective sur 1969–9999.
@@ -333,7 +354,7 @@ fn merge_feast(
     // Intervalles élémentaires → segments. Réunion si ensemble actif ET
     // spécificité identiques : une même source peut changer de position quand
     // la chaîne change à ensemble actif constant.
-    let mut segments: Vec<(u16, u16, Active<'_>, usize)> = Vec::new();
+    let mut segments: Vec<Segment<'_>> = Vec::new();
     for w in cuts.windows(2) {
         let (from, to) = (w[0], w[1] - 1);
         let Some(epoch) = epochs.iter().find(|e| e.from <= from && from <= e.to) else {
@@ -341,12 +362,15 @@ fn merge_feast(
         };
         let mut active: Active<'_> = Vec::new();
         let mut specificity = 0usize;
+        // Dernière déclaration de la chaîne ; `None` = aucune.
+        let mut policy = None;
         for (position, id) in epoch.chain.iter().enumerate() {
             let declared =
                 history_in(id).and_then(|h| h.iter().position(|e| e.from <= from && from <= e.to));
+            let declared_policy = def_in(id).and_then(|f| f.memorial_coincidence_policy);
             // ADR-016 — l'exclusion précède la fusion des déclarations de `id`.
             if excluding(id).any(|span| span.from <= from && from <= span.to) {
-                if declared.is_some() {
+                if declared.is_some() || declared_policy.is_some() {
                     return Err(ForgeError::ExcludedSlugDeclared {
                         target: target.clone(),
                         source: id.clone(),
@@ -365,9 +389,12 @@ fn merge_feast(
                     });
                 }
                 active.clear();
+                policy = None;
                 excluded = true;
                 continue;
             }
+            // Une politique racine compte même sans entrée `history` active.
+            policy = declared_policy.or(policy);
             let Some(idx) = declared else {
                 continue;
             };
@@ -380,11 +407,16 @@ fn merge_feast(
         if active.is_empty() {
             continue;
         }
+        let segment = Segment {
+            from,
+            to,
+            active,
+            specificity,
+            policy: policy.unwrap_or_default(),
+        };
         match segments.last_mut() {
-            Some(last) if last.1 + 1 == from && last.2 == active && last.3 == specificity => {
-                last.1 = to
-            }
-            _ => segments.push((from, to, active, specificity)),
+            Some(last) if last.extends_into(&segment) => last.to = segment.to,
+            _ => segments.push(segment),
         }
     }
 
@@ -406,8 +438,14 @@ fn merge_feast(
     // ── Fusion champ par champ, validation ──────────────────────────────────
     let mut history: Vec<FeastHistoryEntry> = Vec::with_capacity(segments.len());
 
-    for (from, to, active, specificity) in &segments {
-        let (from, to, specificity) = (*from, *to, *specificity);
+    for segment in &segments {
+        let Segment {
+            from,
+            to,
+            ref active,
+            specificity,
+            policy,
+        } = *segment;
         let mut temporality = None;
         let mut precedence = None;
         let mut nature = None;
@@ -469,6 +507,7 @@ fn merge_feast(
             has_vigil_mass,
             transfers,
             specificity,
+            memorial_coincidence_policy: policy,
         });
     }
 

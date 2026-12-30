@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 // --- Imports Core (Types binaires optimisés) ---
 use liturgical_calendar_core::{
-    Color as CoreColor, LiturgicalPeriod as CorePeriod, Nature as CoreNature,
+    Color as CoreColor, Disposition, LiturgicalPeriod as CorePeriod, Nature as CoreNature,
 };
 
 use crate::{
@@ -21,8 +21,8 @@ use crate::{
     },
     error::ForgeError,
     registry::{
-        FeastDef, FeastHistoryEntry, FeastRegistry, Temporality as RegistryTemporality,
-        TransferTarget,
+        FeastDef, FeastHistoryEntry, FeastRegistry, MemorialCoincidencePolicy,
+        Temporality as RegistryTemporality, TransferTarget,
     },
 };
 
@@ -120,6 +120,12 @@ pub(crate) struct PlacedFeast {
     pub color: CoreColor,
     pub has_vigil_mass: bool,
     pub cycle: Cycle,
+    /// Statut calendaire ; `Celebranda` jusqu'à `assign_dispositions`.
+    pub disposition: Disposition,
+    /// Politique effective de la tranche ; jamais sérialisée.
+    pub memorial_coincidence_policy: MemorialCoincidencePolicy,
+    /// Préséance antérieure à l'optionalisation, restaurée à chaque réélection.
+    pub optionalized_from: Option<u8>,
 }
 
 impl PlacedFeast {
@@ -202,7 +208,7 @@ pub(crate) fn christmas_end_doy(resolved: &ResolvedCalendar) -> Result<u16, Forg
 /// La fin du Temps de Noël dépend du calendrier résolu et n'existe donc pas
 /// encore pendant les Passes 3 et 4. Elle n'a aucune influence ici : cette
 /// borne ne départage que des jours de janvier, où
-/// `should_demote_to_commemoratio` est faux en `TempusNativitatis` comme en
+/// `should_demote_memorial` est faux en `TempusNativitatis` comme en
 /// `TempusOrdinarium` (seul le segment de décembre de Noël est privilégié).
 /// Le test
 /// `demotion_is_blind_to_christmas_end` établit cette indépendance pour toute
@@ -292,11 +298,10 @@ impl TransferQueue {
 
 // ─── Déclassement saisonnier — §3.4 ─────────────────────────────────────────
 
-pub(crate) fn should_demote_to_commemoratio(
-    feast: &PlacedFeast,
-    period: CorePeriod,
-    doy: u16,
-) -> bool {
+/// Mémoire rétrogradée par un jour privilégié : sa préséance passe à 11, sa
+/// `nature` reste `Memoria` (le statut de l'occurrence est porté par la
+/// disposition).
+pub(crate) fn should_demote_memorial(feast: &PlacedFeast, period: CorePeriod, doy: u16) -> bool {
     feast.nature == CoreNature::Memoria && is_privileged_day(period, doy)
 }
 
@@ -391,8 +396,7 @@ struct Election {
     secondaries: Vec<PlacedFeast>,
     /// Précédence < 6 hors `Dominica`/`Feria` : à transférer par l'appelant.
     displaced: Vec<PlacedFeast>,
-    /// Exception D1 : `Dominica` / `Feria` de précédence
-    /// < 6 évincées. Intentionnellement ni transférées ni secondaires ; seule
+    /// Exception D1 : `Dominica` / `Feria` évincées, à toute préséance. Intentionnellement ni transférées ni secondaires ; seule
     /// exception à l'invariant de conservation. Restituées à l'appelant pour
     /// que la postcondition les compte comme omissions attendues.
     omitted: Vec<PlacedFeast>,
@@ -400,51 +404,105 @@ struct Election {
 
 /// Élit la célébration principale du jour et répartit les autres candidats.
 ///
+/// Règle de la Notification Prot. 2671/98/L (8 décembre 1998) : deux mémoires
+/// obligatoires dont une au moins est en `BothOptional` deviennent toutes deux
+/// facultatives. Aucune politique sous la préséance 9. À trois obligatoires ou
+/// plus dont une en `BothOptional` : erreur.
+fn apply_coincidence_policy(
+    candidates: &mut [PlacedFeast],
+    year: u16,
+    doy: u16,
+) -> Result<(), ForgeError> {
+    fn obligatory(f: &PlacedFeast) -> bool {
+        matches!(f.precedence, 9 | 10)
+    }
+    let applies = !candidates.iter().any(|f| f.precedence < 9)
+        && candidates.iter().any(|f| {
+            obligatory(f)
+                && f.memorial_coincidence_policy == MemorialCoincidencePolicy::BothOptional
+        });
+    if !applies {
+        return Ok(());
+    }
+    let count = candidates.iter().filter(|f| obligatory(f)).count();
+    if count == 1 {
+        return Ok(());
+    }
+    if count > 2 {
+        let mut slugs: Vec<String> = candidates
+            .iter()
+            .filter(|f| obligatory(f))
+            .map(|f| f.slug.clone())
+            .collect();
+        slugs.sort_unstable();
+        return Err(ForgeError::TooManyObligatoryMemorials { year, doy, slugs });
+    }
+    for feast in candidates.iter_mut().filter(|f| obligatory(f)) {
+        if feast.nature != CoreNature::Memoria {
+            return Err(ForgeError::CoincidenceOnNonMemorial {
+                year,
+                doy,
+                slug: feast.slug.clone(),
+            });
+        }
+        feast.optionalized_from = Some(feast.precedence);
+        feast.precedence = 11;
+    }
+    Ok(())
+}
+
+/// Élit la célébration principale du jour et répartit les autres candidats.
+///
 /// Précondition : `candidates` est non vide. Garantie par les trois appelants
 /// (passe 3 après `is_empty`, passe 4 et insertion rétrograde qui y ajoutent
 /// toujours une célébration) ; non vérifiable par le type, d'où le `expect`.
-fn elect(mut candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Election {
-    // §3.4 — Mutation in-place avant tri canonique.
+fn elect(
+    mut candidates: Vec<PlacedFeast>,
+    period: CorePeriod,
+    doy: u16,
+    year: u16,
+) -> Result<Election, ForgeError> {
+    // §3.4 — Mutation in-place avant tri canonique. Une réélection repart de la
+    // préséance antérieure à l'optionalisation.
     for feast in &mut candidates {
-        if should_demote_to_commemoratio(feast, period, doy) {
+        if let Some(precedence) = feast.optionalized_from.take() {
+            feast.precedence = precedence;
+        }
+        if should_demote_memorial(feast, period, doy) {
             feast.precedence = 11;
-            feast.nature = CoreNature::Commemoratio;
         }
     }
+    apply_coincidence_policy(&mut candidates, year, doy)?;
 
     // Tri descendant : le candidat de clé minimale (priorité canonique maximale)
     // se retrouve en queue — extraction via .pop() en O(1) strict, zéro memmove.
     candidates.sort_unstable_by(|a, b| b.key().cmp(&a.key()));
     let primary = candidates.pop().expect("elect: vecteur de candidats vide");
 
-    // Avec tri descendant, secondaires (prec. ≥ 6, clé haute) précèdent
-    // les candidats au transfert (prec. 0–5, clé basse).
-    // partition_point est valide : le prédicat prec >= 6 est vrai sur un
-    // préfixe contigu après tri descendant par clé (`sort_weight` ADR-012,
-    // monotone en précédence).
-    let split = candidates.partition_point(|f| f.precedence >= 6);
-
-    // Drain depuis la queue (split..) : zéro déplacement des secondaires.
-    // Vides si split == len (cas majoritaire) : aucune allocation.
-    //
-    // Exception D1 (intentionnelle) : un `Dominica` ou une
-    // `Feria` de précédence < 6 qui perd sa place n'est ni transféré ni
-    // conservé en secondaire ; il est restitué dans `omitted`. L'exception ne
-    // s'applique à aucune autre nature.
-    let (omitted, displaced): (Vec<PlacedFeast>, Vec<PlacedFeast>) = candidates
-        .drain(split..)
+    // Exception D1 (intentionnelle) : un `Dominica` ou une `Feria` qui perd sa
+    // place n'est ni transféré ni conservé en secondaire, à toute préséance ;
+    // il est restitué dans `omitted`. L'exception ne s'applique à aucune autre
+    // nature. `partition` est stable : l'ordre descendant est préservé.
+    let (omitted, mut candidates): (Vec<PlacedFeast>, Vec<PlacedFeast>) = candidates
+        .into_iter()
         .partition(|f| f.nature == CoreNature::Dominica || f.nature == CoreNature::Feria);
+
+    // Avec tri descendant, secondaires (prec. ≥ 6, clé haute) précèdent les
+    // candidats au transfert (prec. 0–5, clé basse). Le prédicat est vrai sur
+    // un préfixe contigu (`sort_weight` ADR-012, monotone en précédence).
+    let split = candidates.partition_point(|f| f.precedence >= 6);
+    let displaced = candidates.split_off(split);
 
     // Inversion O(n) in-place : restitue l'ordre canonique ascendant
     // (clé minimale en tête) attendu par le sérialiseur .kald.
     candidates.reverse();
 
-    Election {
+    Ok(Election {
         primary,
         secondaries: candidates,
         displaced,
         omitted,
-    }
+    })
 }
 
 // ─── Insertion rétrograde (R-a) ───────────────────────────────────────────────
@@ -476,7 +534,7 @@ fn apply_retrograde_insert(
     };
     let mut all = vec![day.primary.clone(), feast];
     all.extend(day.secondary_feasts.clone());
-    let election = elect(all, period, doy_dst);
+    let election = elect(all, period, doy_dst, year)?;
     day.primary = election.primary;
     day.secondary_feasts = election.secondaries;
     for d in election.displaced {
@@ -645,6 +703,9 @@ pub(crate) fn resolve_year(
             color: color_to_core(color_val),
             has_vigil_mass: version.has_vigil_mass,
             cycle,
+            disposition: Disposition::Celebranda,
+            memorial_coincidence_policy: version.memorial_coincidence_policy,
+            optionalized_from: None,
         });
     }
 
@@ -722,7 +783,7 @@ pub(crate) fn resolve_year(
             secondaries: secondary_feasts,
             displaced: to_transfer,
             omitted: dropped,
-        } = elect(candidates, period, doy);
+        } = elect(candidates, period, doy, year)?;
         omitted.extend(registry_slugs(registry, &dropped));
 
         for feast in to_transfer {
@@ -852,7 +913,7 @@ pub(crate) fn resolve_year(
                 all.push(existing.primary);
                 all.extend(existing.secondary_feasts);
             }
-            let election = elect(all, period, doy_dst);
+            let election = elect(all, period, doy_dst, year)?;
             for d in election.displaced {
                 transfer_queue.enqueue(doy_dst, d, depth + 1, year)?;
             }
@@ -923,6 +984,11 @@ pub(crate) fn resolve_year(
 mod tests {
     use super::*;
 
+    /// Élection attendue sans erreur.
+    fn elect(candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Election {
+        super::elect(candidates, period, doy, 2025).unwrap()
+    }
+
     /// Correspondance exhaustive et injective vers le Core ; valeurs binaires
     /// inchangées (0–5), aucune dégradation silencieuse.
     #[test]
@@ -960,6 +1026,9 @@ mod tests {
             color: CoreColor::Albus,
             has_vigil_mass: false,
             cycle: Cycle::Sanctoral,
+            disposition: Disposition::Celebranda,
+            memorial_coincidence_policy: MemorialCoincidencePolicy::DefaultPrecedence,
+            optionalized_from: None,
         }
     }
 
@@ -1000,11 +1069,7 @@ mod tests {
             primary.precedence, 11u8,
             "Invariant brisé : precedence non mutée à 11 au 17 déc."
         );
-        assert_eq!(
-            primary.nature,
-            CoreNature::Commemoratio,
-            "Invariant brisé : nature non mutée en Commemoratio au 17 déc."
-        );
+        assert_eq!(primary.nature, CoreNature::Memoria);
     }
 
     // ── Octave de Noël — bornes ──────────────────────────────────────────────
@@ -1013,11 +1078,10 @@ mod tests {
     #[test]
     fn test_nativitas_octave_demotion_bounds() {
         let demoted = |doy| {
-            let feast = make_memoria("thomae_becket", 5, 11);
-            elect(vec![feast], CorePeriod::TempusNativitatis, doy)
-                .primary
-                .nature
-                == CoreNature::Commemoratio
+            let feast = make_memoria("thomae_becket", 5, 9);
+            let primary = elect(vec![feast], CorePeriod::TempusNativitatis, doy).primary;
+            assert_eq!(primary.nature, CoreNature::Memoria);
+            primary.precedence == 11
         };
         for day in 25..=31 {
             assert!(demoted(MONTH_STARTS[11] + day - 1), "{day} décembre");
@@ -1030,7 +1094,7 @@ mod tests {
     // ── Carême — déclassement MemoriaeObligatoriaGenerales (prec. 9) ─────────
 
     /// Perpétue et Félicité (7 mars, TempusQuadragesimae).
-    /// Invariant : precedence → 11, nature → Commemoratio.
+    /// Invariant : precedence → 11, nature conservée.
     #[test]
     fn test_quadragesimae_demotion_perpetua_et_felicitas() {
         // DOY = MONTH_STARTS[2] + 7 - 1 = 66. Pas de correction bissextile.
@@ -1042,11 +1106,7 @@ mod tests {
             primary.precedence, 11u8,
             "Invariant brisé : precedence non dégradée à 11 (MemoriaeAdLibitum) en Carême."
         );
-        assert_eq!(
-            primary.nature,
-            CoreNature::Commemoratio,
-            "Invariant brisé : nature non mutée en Commemoratio en Carême."
-        );
+        assert_eq!(primary.nature, CoreNature::Memoria);
     }
 
     // ── Carême — déclassement MemoriaeObligatoriaePropria (prec. 10) ─────────
@@ -1062,14 +1122,14 @@ mod tests {
             primary.precedence, 11u8,
             "Invariant brisé : MemoriaeObligatoriaePropria non dégradée en Carême."
         );
-        assert_eq!(primary.nature, CoreNature::Commemoratio);
+        assert_eq!(primary.nature, CoreNature::Memoria);
     }
 
     // ── Carême — Déclassement des MemoriaeAdLibitum (prec. 11) ───────────────
 
-    /// Une mémoire facultative (11) en Carême doit basculer en Commemoratio.
+    /// Une mémoire facultative (11) en Carême reste une `Memoria` à 11.
     #[test]
-    fn test_ad_libitum_becomes_commemoratio_in_lnt() {
+    fn test_ad_libitum_stays_memoria_in_lnt() {
         let doy_mar_7 = MONTH_STARTS[2] + 7 - 1;
         let feast = make_memoria("test_ad_libitum", 5, 11);
         let primary = elect(vec![feast], CorePeriod::TempusQuadragesimae, doy_mar_7).primary;
@@ -1078,11 +1138,144 @@ mod tests {
             primary.precedence, 11u8,
             "Invariant : la précédence d'une mémoire facultative reste fixée à 11."
         );
+        assert_eq!(primary.nature, CoreNature::Memoria);
+    }
+
+    // ─── Exception D1 étendue ────────────────────────────────────────────────
+
+    /// Un `Dominica` ou une `Feria` évincé est omis à toute préséance.
+    #[test]
+    fn evicted_sunday_or_feria_is_omitted_at_any_precedence() {
+        for nature in [CoreNature::Dominica, CoreNature::Feria] {
+            for precedence in [1u8, 5, 8, 12] {
+                let mut loser = make_memoria("perdant", 2, precedence);
+                loser.nature = nature;
+                let winner = make_memoria("gagnant", 1, 0);
+                let e = elect(vec![loser, winner], CorePeriod::TempusOrdinarium, 200);
+                assert_eq!(e.primary.slug, "gagnant");
+                assert!(e.secondaries.is_empty() && e.displaced.is_empty());
+                assert_eq!(e.omitted.len(), 1, "{nature:?} {precedence}");
+            }
+        }
+    }
+
+    // ─── Politique de coïncidence des mémoires ───────────────────────────────
+
+    fn obligatory(slug: &str, precedence: u8, class: u8, policy: bool) -> PlacedFeast {
+        let mut f = make_memoria(slug, 1, precedence);
+        f.class = class;
+        if policy {
+            f.memorial_coincidence_policy = MemorialCoincidencePolicy::BothOptional;
+        }
+        f
+    }
+
+    fn run(c: Vec<PlacedFeast>) -> Result<Election, ForgeError> {
+        super::elect(c, CorePeriod::TempusOrdinarium, 178, 2003)
+    }
+
+    fn precedences(e: &Election) -> Vec<(&str, u8)> {
+        std::iter::once(&e.primary)
+            .chain(&e.secondaries)
+            .map(|f| (f.slug.as_str(), f.precedence))
+            .collect()
+    }
+
+    /// A + O et A + A : les deux passent à 11, le tri reste celui des classes.
+    #[test]
+    fn both_optional_lowers_the_two_obligatory_memorials() {
+        for other in [false, true] {
+            let e = run(vec![
+                obligatory("irenaei", 9, 2, other),
+                obligatory("cor", 10, 1, true),
+            ])
+            .unwrap();
+            assert_eq!(precedences(&e), [("cor", 11), ("irenaei", 11)]);
+        }
+    }
+
+    /// O + O : préséances d'origine ; A + facultative : rien ; A facultative :
+    /// sans effet (avant 1996).
+    #[test]
+    fn policy_is_inert_outside_two_obligatory_memorials() {
+        let e = run(vec![
+            obligatory("a", 9, 2, false),
+            obligatory("b", 9, 1, false),
+        ])
+        .unwrap();
+        assert_eq!(precedences(&e), [("b", 9), ("a", 9)]);
+        let e = run(vec![
+            obligatory("a", 10, 1, true),
+            obligatory("b", 11, 2, false),
+        ])
+        .unwrap();
+        assert_eq!(precedences(&e), [("a", 10), ("b", 11)]);
+        let e = run(vec![
+            obligatory("a", 11, 1, true),
+            obligatory("b", 9, 2, false),
+        ])
+        .unwrap();
+        assert_eq!(precedences(&e), [("b", 9), ("a", 11)]);
+    }
+
+    /// Un candidat de préséance inférieure à 9 court-circuite la règle.
+    #[test]
+    fn policy_is_skipped_below_precedence_nine() {
+        let e = run(vec![
+            obligatory("a", 10, 1, true),
+            obligatory("b", 9, 2, false),
+            obligatory("festum", 6, 2, false),
+        ])
+        .unwrap();
+        assert_eq!(precedences(&e), [("festum", 6), ("b", 9), ("a", 10)]);
+    }
+
+    /// Trois obligatoires : erreur seulement si un membre est en `BothOptional`.
+    #[test]
+    fn three_obligatory_memorials_fail_only_with_a_policy() {
+        let three = |policy| {
+            run(vec![
+                obligatory("c", 10, 2, false),
+                obligatory("a", 10, 1, policy),
+                obligatory("b", 10, 2, false),
+            ])
+        };
+        assert!(three(false).is_ok());
+        assert!(matches!(
+            three(true),
+            Err(ForgeError::TooManyObligatoryMemorials { year: 2003, doy: 178, ref slugs })
+                if slugs == &["a", "b", "c"]
+        ));
+    }
+
+    /// La préséance domine la classe : une mémoire générale (9) l'emporte sur
+    /// une mémoire propre (10) même mariale.
+    #[test]
+    fn general_memorial_outranks_a_proper_marian_memorial() {
+        let e = run(vec![
+            obligatory("virgo_propria", 10, 1, false),
+            obligatory("sanctus_generalis", 9, 2, false),
+        ])
+        .unwrap();
         assert_eq!(
-            primary.nature,
-            CoreNature::Commemoratio,
-            "Invariant brisé : la nature de la mémoire facultative n'a pas muté en Commemoratio."
+            precedences(&e),
+            [("sanctus_generalis", 9), ("virgo_propria", 10)]
         );
+    }
+
+    /// Réélection : la préséance antérieure est restaurée avant réévaluation.
+    #[test]
+    fn re_election_restores_the_precedence_before_optionalisation() {
+        let first = run(vec![
+            obligatory("a", 10, 1, true),
+            obligatory("b", 9, 2, false),
+        ])
+        .unwrap();
+        let mut again: Vec<PlacedFeast> = first.secondaries;
+        again.push(first.primary);
+        again.push(obligatory("festum", 6, 2, false));
+        let e = run(again).unwrap();
+        assert_eq!(precedences(&e), [("festum", 6), ("b", 9), ("a", 10)]);
     }
 
     // ─── Transferts Rétrogrades (Offset i32) ─────────────────────────────────
@@ -1109,6 +1302,7 @@ mod tests {
             has_vigil_mass: false,
             transfers: Vec::new(), // Zéro-allocation à l'initialisation
             specificity: 0,
+            memorial_coincidence_policy: MemorialCoincidencePolicy::DefaultPrecedence,
         };
 
         // 2. Assemblage de l'entité avec ses métadonnées
@@ -1133,6 +1327,7 @@ mod tests {
                 target: TransferTarget::Offset(-1),
             }],
             specificity: 0,
+            memorial_coincidence_policy: MemorialCoincidencePolicy::DefaultPrecedence,
         };
 
         // 2. Assemblage de l'entité avec ses métadonnées
@@ -1185,6 +1380,10 @@ mod tests {
     // ═════════════════════════════════════════════════════════════════════════
     mod lot3d {
         use super::super::*;
+
+        fn elect(candidates: Vec<PlacedFeast>, period: CorePeriod, doy: u16) -> Election {
+            super::super::elect(candidates, period, doy, 2025).unwrap()
+        }
         use crate::canonicalization::canonicalize_year;
         use crate::registry::{
             Color, FeastDef, FeastHistoryEntry, FeastRegistry, LiturgicalClass, MobileAnchor,
@@ -1221,6 +1420,7 @@ mod tests {
                     has_vigil_mass: false,
                     transfers: Vec::new(),
                     specificity: spec,
+                    memorial_coincidence_policy: MemorialCoincidencePolicy::DefaultPrecedence,
                 }],
             }
         }
@@ -2225,6 +2425,9 @@ mod tests {
                 color: CoreColor::Albus,
                 has_vigil_mass: false,
                 cycle: Cycle::Sanctoral,
+                disposition: Disposition::Celebranda,
+                memorial_coincidence_policy: MemorialCoincidencePolicy::DefaultPrecedence,
+                optionalized_from: None,
             };
             let base = vec![
                 mk("s_general", 9, 3, 2, 0), // moins spécifique : transférée, jamais exclue

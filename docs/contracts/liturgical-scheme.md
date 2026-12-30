@@ -217,10 +217,19 @@ history:
 | `version` | oui | `1` | version du schéma |
 | `class` | non | `dominus`, `virgo`, `sanctus`, `proprium` | départage à préséance égale |
 | `history` | non | liste non vide | données historisées |
+| `memorial_coincidence_policy` | non | `ambae_ad_libitum`, `praecedentia_ordinaria` | coïncidence avec une autre mémoire obligatoire (§6) |
 
 - Le slug vient du nom de fichier. Les clés `id`, `scope`, `date`, `mobile` sont rejetées à la racine.
 - `history: []` est une erreur. Une clé `history` absente est admise pour compléter, à la racine, une célébration introduite par une source moins spécifique de la chaîne.
 - `class` doit être déclarée au moins une fois dans la chaîne, et toutes ses déclarations pour un slug doivent être identiques dans tout le rite.
+
+`memorial_coincidence_policy` se déclare à la racine, hors `history`. Elle est admise dans un delta sans `history` :
+
+```yaml
+# corpus/romanus/conferentiarum/galliae/temporale/immaculati_cordis_beatae_mariae_virginis.yaml
+version: 1
+memorial_coincidence_policy: praecedentia_ordinaria
+```
 
 `class` qualifie le sujet de la célébration. À `precedence` égale, le plus petit poids est prioritaire : `dominus` > `virgo` > `sanctus` > `proprium`.
 
@@ -408,8 +417,8 @@ transfers:
 Une règle s'applique lorsque la célébration est évincée **et** que la célébration primaire du jour figure dans `collides`. Les règles sont consultées à la date naturelle, ou à une date postérieure désignée par une règle ; elles ne le sont ni pendant la recherche J+1 à J+7, ni après un report vers une date antérieure.
 
 - Sont transférées les célébrations évincées de `precedence` 1 à 6, hors natures `dominica` et `feria`.
-- **Omission (règle D1) :** une célébration est omise lorsque les trois conditions sont réunies : `nature` `dominica` ou `feria` ; préséance interne strictement inférieure à 6, soit `precedence` 1 à 6 ; éviction lors d'une élection. Elle n'est alors ni transférée ni conservée en secondaire.
-- Les célébrations évincées de `precedence` 7 à 13 restent le même jour, en secondaires.
+- **Omission (règle D1) :** une célébration de `nature` `dominica` ou `feria` évincée lors d'une élection est omise, à toute `precedence`. Elle n'est ni transférée ni conservée en secondaire.
+- Les autres célébrations évincées de `precedence` 7 à 13 restent le même jour, en secondaires.
 - Avec une règle, la célébration est reportée à la cible, avant ou après la date de collision, et y entre de nouveau en concurrence.
 - Une cible `offset` ou `mobile` située hors de l'année civile est une erreur de compilation lorsque la règle s'applique. Il n'y a pas de report sur l'année voisine.
 - Une cible `date` fixée au 29 février est une erreur de compilation lorsque la règle s'applique une année non bissextile. Il n'y a de report ni au 28 février ni au 1er mars. Une règle qui ne s'applique pas ne produit aucune erreur.
@@ -428,9 +437,10 @@ La fusion porte sur chaque slug, année par année, le long de la chaîne.
 - **Blocs atomiques :** la temporalité (`date` ou `mobile`) et `transfers` sont remplacés en entier.
 - **Valeurs explicites :** `has_vigil_mass: false` et `transfers: []` remplacent une valeur héritée.
 - **Racine :** `class` est héritée et immuable.
+- **`memorial_coincidence_policy` :** l'absence signifie héritage ; toute valeur déclarée remplace l'héritée, `praecedentia_ordinaria` comprise. La dernière source de la chaîne qui la déclare gagne, qu'elle porte ou non un `history`. Absente de toute la chaîne, la résolution est ordinaire. Une exclusion l'efface ; une source qui réintroduit le slug peut la redéclarer. Exclure un slug et déclarer sa politique, la même année, dans la même source est une erreur, avec ou sans `history`.
 - **Introduction :** une source sans `history` ne peut qu'accompagner une source moins spécifique qui introduit le slug. Le contrôle porte sur chaque époque de la cible : dans la chaîne de l'époque, une source qui déclare un `history` pour ce slug doit précéder la source sans `history`, quelle que soit l'activité de ses entrées.
 - **Spécificité :** position dans la chaîne de la source active la plus spécifique, même si son entrée ne surcharge aucun champ.
-- **Segmentation :** la période d'une célébration est découpée à chaque borne d'époque, à chaque borne d'entrée des sources de la chaîne et à chaque borne d'une exclusion qui la vise. Deux intervalles adjacents ne forment un même segment que si les mêmes entrées sont actives et si la spécificité est identique ; l'égalité des valeurs fusionnées ne suffit pas.
+- **Segmentation :** la période d'une célébration est découpée à chaque borne d'époque, à chaque borne d'entrée des sources de la chaîne et à chaque borne d'une exclusion qui la vise. Deux intervalles adjacents ne forment un même segment que si les mêmes entrées sont actives et si la spécificité et la politique de coïncidence effective sont identiques ; l'égalité des valeurs fusionnées ne suffit pas.
 - **Absence d'occurrence :** une célébration sans entrée active non exclue, sur tout le domaine, pour la cible n'appartient pas à son registre effectif. Ce n'est pas une erreur.
 
 Surcharge partielle réelle : le propre de France redéfinit la temporalité (`pascha` + 63 au lieu de + 60) d'une célébration générale.
@@ -456,7 +466,17 @@ Les données peuvent être valides fichier par fichier et produire un conflit à
 | deux célébrations de même `precedence` 3 ou 4, de même `class` et de même spécificité | erreur |
 | transfert sans date disponible | erreur |
 
+| trois mémoires obligatoires ou plus, dont une en `ambae_ad_libitum` | erreur |
+
 Dans les autres cas, l'ordre est : `precedence`, puis `class`, puis spécificité décroissante, puis slug.
+
+**Coïncidence de deux mémoires obligatoires** (`precedence` 10 ou 11), appliquée avant l'élection (Notification Prot. 2671/98/L, 8 décembre 1998) :
+
+- si l'une au moins est en `ambae_ad_libitum`, les deux deviennent facultatives (`precedence` 12) ;
+- aucune politique n'agit lorsqu'une célébration de `precedence` 1 à 9 est présente ;
+- les priorités entre mémoires mariales et autres mémoires, sans politique, résultent de `class` ; une mémoire générale (10) l'emporte sur une mémoire propre (11) quelles que soient les classes.
+
+La politique n'est jamais sérialisée dans le `.kald`, qui porte la préséance effective et la disposition ([ADR-006](../architecture/adr/ADR-006-binary-layout-and-vesperal-projection.md)).
 
 ## 7. Identité : slug et FeastID
 

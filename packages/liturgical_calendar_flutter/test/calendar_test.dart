@@ -31,13 +31,13 @@ void _u64le(Uint8List b, int o, int v) {
   }
 }
 
-/// Discriminant de layout de [KalTimelineEntry] v7 :
+/// Discriminant de layout de [KalTimelineEntry] v8 :
 /// `size(8) ^ (off_secondary_offset(2)<<8) ^ (off_occ_flags(4)<<16)
 ///  ^ (off_secondary_count(5)<<24) ^ (off_liturgical_week(6)<<32)
-///  ^ (off_reserved(7)<<40) ^ (version(7)<<48)`
-const int _kLayoutDiscriminant = 0x0007070605040208;
+///  ^ (off_reserved(7)<<40) ^ (version(8)<<48)`
+const int _kLayoutDiscriminant = 0x0008070605040208;
 
-/// Génère un buffer `.kald` v7 avec SHA-256 correct.
+/// Génère un buffer `.kald` v8 avec SHA-256 correct.
 ///
 /// Sans [feastIds], tous les slots sont des Padding Entries. Sinon le registre
 /// les contient et le 1er janvier porte la première comme fête principale.
@@ -60,7 +60,7 @@ Uint8List _makeKald({
 
   // Header (96 octets).
   buf[0] = 0x4B; buf[1] = 0x41; buf[2] = 0x4C; buf[3] = 0x44; // KALD
-  _u16le(buf,  4, 7);               // version = 7
+  _u16le(buf,  4, 8);               // version = 8
   _u16le(buf,  8, epoch);           // epoch
   _u16le(buf, 10, range);           // range
   _u32le(buf, 12, entryCount);      // entry_count
@@ -567,6 +567,12 @@ void main() {
       expect(Nature.memoria.value,      3);
       expect(Nature.commemoratio.value, 4);
       expect(Nature.feria.value,        5);
+    });
+
+    test('Disposition — bits [9:8] de flags', () {
+      expect(Disposition.values.map((d) => d.value), [0, 1, 2, 3]);
+      expect(Disposition.fromBits(0x7BFF >> 8), Disposition.omissa);
+      expect(Disposition.fromBits(0x0100 >> 8), Disposition.alternativa);
     });
 
     test('Precedence — noms canoniques confirmés', () {

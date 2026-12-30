@@ -91,7 +91,11 @@ Ces contrôles ne sont pas rejoués sur les célébrations arrivées par transfe
 - les célébrations en attente sont traitées par date courante, puis par slug ;
 - une date est disponible si elle est libre ou si la préséance de sa célébration primaire est strictement inférieure en priorité ; une classe plus prioritaire ne suffit pas à préséance égale.
 
-**Déclassement saisonnier.** Avant l'élection, une célébration de nature `memoria` est déclassée en `commemoratio` (préséance interne 11) pendant les jours privilégiés : Carême, jours saints, Triduum, 17 au 24 décembre et octave de Noël ([ADR-009](ADR-009-encoding-of-operational-liturgical-phases.md)).
+**Déclassement saisonnier.** Avant l'élection, une célébration de nature `memoria` passe à la préséance interne 11, sans changer de nature, pendant les jours privilégiés : Carême, jours saints, Triduum, 17 au 24 décembre et octave de Noël ([ADR-009](ADR-009-encoding-of-operational-liturgical-phases.md)).
+
+**Coïncidence de mémoires.** Ensuite, si aucun candidat n'a une préséance inférieure à 9 et si l'une de deux mémoires obligatoires déclare `ambae_ad_libitum`, les deux passent à 11 ([contrat, §6](../../contracts/liturgical-scheme.md)). À trois ou plus, la compilation échoue. Une réélection restaure la préséance antérieure avant réévaluation.
+
+**Passes postérieures.** Après les transferts, `project_ferias` place la férie du jour lorsque celui-ci n'a pas de principale ou que sa préséance est strictement supérieure en priorité ; l'ancienne principale devient la première secondaire. Une férie ne passe pas par l'élection et n'est jamais secondaire. `assign_dispositions` calcule ensuite le statut de chaque occurrence ([ADR-006](ADR-006-binary-layout-and-vesperal-projection.md)).
 
 Les règles de transfert et les omissions relèvent de l'[ADR-002](ADR-002-declarative-transfers.md) ; la fusion des sources et la spécificité, de l'[ADR-013](ADR-013-source-composition.md).
 
@@ -111,7 +115,7 @@ Le résultat du départage est porté par la structure du calendrier compilé :
 
 Un consommateur obtient l'ordre canonique en lisant le segment de gauche à droite.
 
-Les entrées de fête du `.kald` portent le FeastID, la préséance, la couleur, la nature et l'indicateur de messe de vigile. Elles ne contiennent ni `class`, ni spécificité, ni `sort_weight`. Les `.lits` portent les textes, pas les critères de résolution.
+Les entrées de fête du `.kald` portent le FeastID, la préséance effective, la couleur, la disposition, la nature et l'indicateur de messe de vigile. Elles ne contiennent ni `class`, ni spécificité, ni `sort_weight`. Les `.lits` portent les textes, pas les critères de résolution.
 
 Le Core n'a donc ni comparaison de classe à effectuer, ni champ à décoder pour interpréter le résultat.
 

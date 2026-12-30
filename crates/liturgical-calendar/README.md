@@ -65,7 +65,7 @@ fn main() {
     let rc = unsafe { kal_read_entry(kald.as_ptr(), kald.len(), 2025, 160, &mut entry) };
     assert_eq!(rc, KAL_ENGINE_OK);
 
-    // `primary_index == 0` : aucune célébration propre ce jour-là.
+    // `primary_index == 0` : aucun principal (en pratique, le slot de remplissage).
     if !entry.is_padding() {
         // 4. Invariants de la célébration principale.
         let mut feast = FeastEntry::zeroed();

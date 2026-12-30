@@ -19,7 +19,8 @@ use sha2::{Digest, Sha256};
 const KALD: &str = "romanus_generale.kald";
 const LA: &str = "romanus_generale_la.lits";
 const FR: &str = "romanus_generale_fr_FR.lits";
-const TSV_HEADER: &str = "date\trole\tlabel\tannotation\tprecedence\tnature\tcolor\tperiod\tweek";
+const TSV_HEADER: &str =
+    "date\trole\tlabel\tannotation\tprecedence\tnature\tcolor\tperiod\tweek\tdisposition";
 
 // ── Fixture ──────────────────────────────────────────────────────────────────
 
@@ -482,7 +483,8 @@ fn roles_split_primary_and_secondary() {
     assert_eq!(
         text,
         format!(
-            "2025-06-10  secondaire  {}  (Memoria, Rubeus)\n",
+            // Deux mémoires obligatoires sans politique : la seconde est omise.
+            "2025-06-10  secondaire  {}  (Memoria, Rubeus, Omissa)\n",
             secondary.trim_end()
         )
     );
@@ -498,12 +500,12 @@ fn tsv_has_stable_columns() {
         cells[..4],
         ["2025-04-27", "primary", "Dominica II Paschæ", "*In albis*"]
     );
-    assert_eq!(cells.len(), 9);
+    assert_eq!(cells.len(), 10);
 
     let bare = ok(&["day", "2025-04-27", "--format", "tsv", "--no-labels"]);
     let cells: Vec<&str> = bare.lines().nth(1).unwrap().split('\t').collect();
     assert_eq!(cells[2..4], ["", ""]);
-    assert_eq!(cells.len(), 9);
+    assert_eq!(cells.len(), 10);
 }
 
 #[test]

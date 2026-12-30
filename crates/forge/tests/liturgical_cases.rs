@@ -59,7 +59,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use liturgical_calendar_core::{FeastEntry, LiturgicalPeriod, Nature, TimelineEntry, ffi};
+use liturgical_calendar_core::{
+    Disposition, FeastEntry, LiturgicalPeriod, Nature, TimelineEntry, ffi,
+};
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::identity::list_rite_sources;
 use liturgical_calendar_forge::{
@@ -797,13 +799,70 @@ fn no_memorial_survives_on_privileged_days() {
             for doy in lent.chain(slot(12, 17)..=slot(12, 31)) {
                 let e = calendar.entry(year, doy);
                 let primary = (e.primary_index != 0).then(|| calendar.feast(e.primary_index));
-                for feast in primary.into_iter().chain(calendar.secondary_feasts(&e)) {
+                if let Some(feast) = primary {
                     assert_ne!(
                         feast.nature().unwrap(),
                         Nature::Memoria,
                         "{name} {year} slot {doy} : {}",
                         calendar.slug(feast.feast_id)
                     );
+                }
+                for feast in calendar.secondary_feasts(&e) {
+                    if feast.nature().unwrap() == Nature::Memoria {
+                        assert!(
+                            matches!(
+                                feast.disposition(),
+                                Disposition::Commemorabilis | Disposition::Omissa
+                            ),
+                            "{name} {year} slot {doy} : {}",
+                            calendar.slug(feast.feast_id)
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Intention : contrat de `.kald` sur toutes les cibles publiées. Chaque jour
+// civil a une principale observable, aucun dimanche ni férie évincé n'est
+// conservé, et seul le corpus produit `Commemoratio` (2 novembre).
+#[test]
+fn every_civil_day_has_an_observable_primary() {
+    for (name, calendar) in calendars() {
+        for year in FIRST_YEAR..=LAST_YEAR {
+            let leap =
+                year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+            for doy in 0u16..366 {
+                let e = calendar.entry(year, doy);
+                if doy == 59 && !leap {
+                    assert_eq!(e.primary_index, 0, "{name} {year} : slot 59");
+                    continue;
+                }
+                assert_ne!(e.primary_index, 0, "{name} {year} slot {doy}");
+                let primary = calendar.feast(e.primary_index);
+                assert!(
+                    matches!(
+                        primary.disposition(),
+                        Disposition::Celebranda | Disposition::Alternativa
+                    ),
+                    "{name} {year} slot {doy}"
+                );
+                let secondaries = calendar.secondary_feasts(&e);
+                for f in &secondaries {
+                    assert!(
+                        !matches!(f.nature().unwrap(), Nature::Dominica | Nature::Feria),
+                        "{name} {year} slot {doy} : {}",
+                        calendar.slug(f.feast_id)
+                    );
+                }
+                for f in std::iter::once(&primary).chain(&secondaries) {
+                    if f.nature().unwrap() == Nature::Commemoratio {
+                        assert_eq!(
+                            calendar.slug(f.feast_id),
+                            "in_commemoratione_omnium_fidelium_defunctorum"
+                        );
+                    }
                 }
             }
         }
@@ -825,11 +884,14 @@ fn christmas_octave_memorials_become_commemorations() {
                 .into_iter()
                 .find(|f| calendar.slug(f.feast_id) == slug)
                 .unwrap_or_else(|| panic!("{slug} perdu en {year}"));
-            assert_eq!(
-                feast.nature().unwrap(),
-                Nature::Commemoratio,
-                "{year} {slug}"
-            );
+            assert_eq!(feast.nature().unwrap(), Nature::Memoria, "{year} {slug}");
+            // 31 décembre 2028 : dimanche de la Sainte Famille.
+            let expected = if (year, day) == (2028, 31) {
+                Disposition::Omissa
+            } else {
+                Disposition::Commemorabilis
+            };
+            assert_eq!(feast.disposition(), expected, "{year} {slug}");
         }
     }
     // Témoin : 2 janvier, mémoire obligatoire hors octave.

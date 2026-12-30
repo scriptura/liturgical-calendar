@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-29 22:42:36
+**Généré le:** 2026-12-30 16:01:42
 
 ## Racine du Workspace
 
@@ -46,6 +46,7 @@
 │   │   │   ├── materialization.rs
 │   │   │   ├── packing.rs
 │   │   │   ├── parsing.rs
+│   │   │   ├── projection.rs
 │   │   │   ├── registry.rs
 │   │   │   ├── resolution.rs
 │   │   │   ├── variant_lock.rs
@@ -86,12 +87,14 @@
 │   │   │   ├── effective_registry.rs
 │   │   │   ├── feast_identity.rs
 │   │   │   ├── feriae_identity.rs
+│   │   │   ├── feries_statuts.rs
 │   │   │   ├── format_compat.rs
 │   │   │   ├── full_range.rs
 │   │   │   ├── i18n_composition.rs
 │   │   │   ├── input_validation.rs
 │   │   │   ├── kal_read_integration.rs
 │   │   │   ├── liturgical_cases.rs
+│   │   │   ├── memorial_policy.rs
 │   │   │   ├── resolution_scenarios.rs
 │   │   │   ├── secondary_order.rs
 │   │   │   ├── timeline_civil_days.rs
@@ -116,7 +119,7 @@
 ├── LICENSE-MIT
 └── rust-toolchain.toml
 
-26 directories, 84 files
+26 directories, 87 files
 ```
 
 ## Documentation du projet

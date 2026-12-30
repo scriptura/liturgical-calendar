@@ -261,7 +261,7 @@ pub fn build_anchor_table(year: u16) -> AnchorTable {
 // ---------------------------------------------------------------------------
 
 /// Pseudo-DOY du 25 décembre, identique en année commune et bissextile.
-const NATIVITAS_DOY: u16 = 359;
+pub(crate) const NATIVITAS_DOY: u16 = 359;
 
 /// Vrai si la férie de ce jour l'emporte sur une mémoire : Carême, Semaine
 /// sainte, Triduum, 17 au 24 décembre et octave de Noël (25 au 31 décembre).

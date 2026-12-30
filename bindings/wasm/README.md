@@ -41,7 +41,7 @@ Le bridge nécessite deux fichiers produits par `liturgical-calendar-forge` :
 
 | Fichier                                            | Rôle                                                              |
 | -------------------------------------------------- | ----------------------------------------------------------------- |
-| `romanus_<cible>.kald`                             | Table calendaire compilée (`.kald` v7), un fichier par cible      |
+| `romanus_<cible>.kald`                             | Table calendaire compilée (`.kald` v8), un fichier par cible      |
 | `romanus_<cible>_<locale>.lits`                    | Labels i18n UTF-8 (`.lits` v2), un fichier par locale ; liés au `.kald` par `compat_id` |
 
 Les cibles et locales de la démo sont celles déclarées dans `www/app.js` : `generale`, `conferentiarum/galliae` et `dioecesana/sancti_stephani` (noms `romanus_generale`, `romanus_conferentiarum_galliae`, `romanus_dioecesana_sancti_stephani`), en `la`, `fr_FR` et `en_EN`.
@@ -94,7 +94,7 @@ Sortie : `target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wa
 
 ### Binaire WASM dans `www/` et artefacts
 
-Le binaire WASM et les artefacts `.kald` / `.lits` se régénèrent **ensemble**, depuis le même état du dépôt : un `.lits` n'est lisible qu'avec le `.kald` dont il porte le `compat_id`, et le binaire n'accepte que les formats KALD v7 / LITS v2.
+Le binaire WASM et les artefacts `.kald` / `.lits` se régénèrent **ensemble**, depuis le même état du dépôt : un `.lits` n'est lisible qu'avec le `.kald` dont il porte le `compat_id`, et le binaire n'accepte que les formats KALD v8 / LITS v2.
 
 ```sh
 cargo build-wasm
@@ -232,7 +232,7 @@ Le contenu écrit à l'adresse retournée est celui que valide le `commit` suiva
 ### Commit (phase 2)
 
 ```c
-// Valide le .kald v7 entièrement (magic, version, offsets et taille, discriminant de
+// Valide le .kald v8 entièrement (magic, version, offsets et taille, discriminant de
 // layout, octets réservés, rite, SHA-256 de tout le fichier hors emplacement du checksum).
 // Retourne 0 (OK) ou un code d'erreur Core négatif.
 int32_t kal_wasm_commit_kald(void);
@@ -257,7 +257,7 @@ int32_t  kal_wasm_read_day(uint16_t year, uint16_t doy);
 uint32_t kal_wasm_entry_ptr(void);
 ```
 
-Layout de `ENTRY_BUF` (miroir de `TimelineEntry`, format `.kald` v7) :
+Layout de `ENTRY_BUF` (miroir de `TimelineEntry`, format `.kald` v8) :
 
 | Offset | Champ              | Type   | Décodage                                       |
 | -----: | ------------------ | ------ | ---------------------------------------------- |
@@ -325,7 +325,7 @@ int32_t  kal_wasm_read_feast(uint16_t registry_index);
 uint32_t kal_wasm_feast_ptr(void);
 ```
 
-Layout de `FEAST_BUF` (miroir de `FeastEntry`, format `.kald` v7) :
+Layout de `FEAST_BUF` (miroir de `FeastEntry`, format `.kald` v8) :
 
 | Offset | Champ      | Type   | Décodage                 |
 | -----: | ---------- | ------ | ------------------------ |
@@ -338,7 +338,8 @@ Décodage de `FeastEntry.flags` :
 | ------- | ---------------- | ----------------------------------- |
 | [3:0]   | `Precedence`     | 0–12                                |
 | [7:4]   | `Color`          | 0–5 (Albus, Rubeus, Viridis…)       |
-| [10:8]  | réservés         | nuls                                |
+| [9:8]   | `Disposition`    | 0–3 (Celebranda, Alternativa…)      |
+| [10]    | réservé          | nul                                 |
 | [13:11] | `Nature`         | 0–5 (Sollemnitas, Festum…, Feria)   |
 | [14]    | `has_vigil_mass` | 1 = Messe de Vigile propre (corpus) |
 | [15]    | réservé          | nul                                 |
@@ -566,5 +567,5 @@ www/                                 — état transitoire : démo non raccordé
 ├── liturgical_calendar_wasm.wasm    — binaire compilé (copié depuis target/)
 └── fonts/, styles/                  — ressources statiques
 
-artifacts/                           — artefacts Forge (.kald v7 / .lits v2), non versionnés
+artifacts/                           — artefacts Forge (.kald v8 / .lits v2), non versionnés
 ```

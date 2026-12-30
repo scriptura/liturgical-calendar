@@ -65,6 +65,39 @@ impl Precedence {
     }
 }
 
+// ── Disposition ──────────────────────────────────────────────────────────────
+
+/// Statut calendaire d'une occurrence, résolu par la Forge (`flags[9:8]`).
+///
+/// Indépendant de la position (principale ou secondaire). Il ne décrit pas les
+/// modalités de célébration propres à la Messe ou à la Liturgie des Heures.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum Disposition {
+    /// À observer telle quelle.
+    Celebranda = 0,
+    /// Peut être célébrée, ou laissée au profit de la férie ou d'une autre
+    /// alternative.
+    Alternativa = 1,
+    /// Non célébrée en tant que telle ; commémoraison permise.
+    Commemorabilis = 2,
+    /// Ni célébrée ni commémorée ; trace documentaire.
+    Omissa = 3,
+}
+
+impl Disposition {
+    /// Totale : seuls les deux bits de poids faible sont lus.
+    #[inline]
+    pub const fn from_bits(bits: u8) -> Self {
+        match bits & 0x03 {
+            0 => Self::Celebranda,
+            1 => Self::Alternativa,
+            2 => Self::Commemorabilis,
+            _ => Self::Omissa,
+        }
+    }
+}
+
 // ── Nature ───────────────────────────────────────────────────────────────────
 
 /// Nature de la célébration liturgique.
@@ -79,7 +112,8 @@ pub enum Nature {
     Dominica = 2,
     /// Mémoire (obligatoire ou facultative).
     Memoria = 3,
-    /// Commémoration, "trace" d'une célébration déclassée.
+    /// Commémoration déclarée comme telle par le corpus (ex. 2 novembre).
+    /// Une mémoire rétrogradée conserve `Memoria` : voir [`Disposition`].
     Commemoratio = 4,
     /// Férie.
     Feria = 5,

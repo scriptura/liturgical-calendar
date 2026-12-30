@@ -204,14 +204,30 @@ fn catalogue_is_reserved_in_the_committed_lock() {
 }
 
 #[test]
-fn labels_are_complete_and_the_calendar_is_untouched() {
+fn labels_are_complete_and_projection_only_adds_principals() {
     let root = rite("end_to_end");
     let with = build(&root, "generale");
     remove_feriae(&root);
     let without = build(&root, "generale");
 
-    // Le calendrier journalier est identique à l'octet près.
-    assert_eq!(with.kald, without.kald);
+    // La projection n'ajoute que des principales fériales : célébrations,
+    // ordre, période et semaine sont inchangés.
+    let ferial: BTreeSet<u16> = catalogue().slugs().map(|s| with.ids[s]).collect();
+    let mut added = 0usize;
+    for year in 1969..=2399 {
+        for doy in 0..=365 {
+            let (a, b) = (entry(&with, year, doy), entry(&without, year, doy));
+            assert_eq!(a.liturgical_period(), b.liturgical_period(), "{year}/{doy}");
+            assert_eq!(a.liturgical_week, b.liturgical_week, "{year}/{doy}");
+            let mut projected = celebrations(&with, &a);
+            if projected.first().is_some_and(|id| ferial.contains(id)) {
+                projected.remove(0);
+                added += 1;
+            }
+            assert_eq!(projected, celebrations(&without, &b), "{year}/{doy}");
+        }
+    }
+    assert!(added > 0);
     for (slug, id) in &without.ids {
         assert_eq!(with.ids[slug], *id, "{slug}");
     }
@@ -322,6 +338,42 @@ fn primary_id(built: &Built, year: u16, doy: u16) -> u16 {
     };
     assert_eq!(rc, 0);
     f.feast_id
+}
+
+/// FeastID de la principale puis des secondaires, dans l'ordre du `.kald`.
+fn celebrations(built: &Built, e: &TimelineEntry) -> Vec<u16> {
+    if e.primary_index == 0 {
+        return Vec::new();
+    }
+    let mut indices = vec![e.primary_index];
+    if e.secondary_count > 0 {
+        let mut secondaries = vec![0u16; usize::from(e.secondary_count)];
+        // SAFETY : `secondaries` a exactement `secondary_count` éléments.
+        let rc = unsafe {
+            ffi::kal_read_secondary(
+                built.kald.as_ptr(),
+                built.kald.len(),
+                e.secondary_offset,
+                e.secondary_count,
+                secondaries.as_mut_ptr(),
+                e.secondary_count,
+            )
+        };
+        assert_eq!(rc, 0);
+        indices.extend(secondaries);
+    }
+    indices
+        .into_iter()
+        .map(|index| {
+            let mut f = liturgical_calendar_core::entry::FeastEntry::zeroed();
+            // SAFETY : tampon et sortie valides pour la durée de l'appel.
+            let rc = unsafe {
+                ffi::kal_read_feast(built.kald.as_ptr(), built.kald.len(), index, &mut f)
+            };
+            assert_eq!(rc, 0);
+            f.feast_id
+        })
+        .collect()
 }
 
 /// Le domaine déclaré couvre exactement les jours lus dans le calendrier

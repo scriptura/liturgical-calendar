@@ -1,5 +1,5 @@
 /**
- * appDEMO.js : Bridge JS pour liturgical-calendar-wasm (.kald v7 / .lits v2).
+ * appDEMO.js : Bridge JS pour liturgical-calendar-wasm (.kald v8 / .lits v2).
  *
  * Chargement : alloc_kald → copie → commit_kald, puis alloc_lits → copie →
  * commit_lits. Chaque commit valide intégralement le tampon et l'appariement
@@ -9,7 +9,7 @@
  *   kal_wasm_read_day(year, doy)         → TimelineEntry dans ENTRY_BUF
  *   kal_wasm_read_feast(primaryIndex)    → FeastEntry dans FEAST_BUF (O(1))
  *
- * Les flags (couleur, nature, précédence) viennent de FeastEntry.flags.
+ * Les flags (couleur, nature, précédence, statut) viennent de FeastEntry.flags.
  * Les bits d'occurrence (vesperae_i, vigilia) viennent de TimelineEntry.occurrence_flags.
  *
  * Routes :
@@ -156,6 +156,12 @@ const NATURE = [
 	"Memoria",
 	"Commemoratio",
 	"Feria",
+];
+const DISPOSITION = [
+	"Celebranda",
+	"Alternativa",
+	"Commemorabilis",
+	"Omissa",
 ];
 const PERIOD = [
 	"Tempus Ordinarium",
@@ -603,6 +609,7 @@ function decodeFeastFlags(flags) {
 	return {
 		precedence: flags & 0x000f,
 		color: (flags >> 4) & 0x000f,
+		disposition: (flags >> 8) & 0x0003,
 		nature: (flags >> 11) & 0x0007,
 		hasVigil: !!(flags & (1 << 14)),
 	};
@@ -820,7 +827,7 @@ function renderDay(year, month, day, exports, memory) {
 			feastFlags = fv.getUint16(2, true);
 		}
 
-		const { precedence, color, nature, hasVigil } =
+		const { precedence, color, disposition, nature, hasVigil } =
 			decodeFeastFlags(feastFlags);
 		const period = exports.kal_wasm_entry_liturgical_period();
 		const { hasVesperaeI, hasVigilia } = decodeOccurrenceFlags(occFlags);
@@ -842,6 +849,7 @@ function renderDay(year, month, day, exports, memory) {
 		html += `<tbody>`;
 		html += `<tr><td>Feast ID</td><td>0x${feastId.toString(16).toUpperCase().padStart(4, "0")}</td></tr>
         <tr><td>Précédence</td><td>${PRECEDENCE[precedence] ?? precedence} (${precedence + 1})</td></tr>
+        <tr><td>Statut</td><td>${DISPOSITION[disposition]}</td></tr>
         <tr><td>Nature</td><td>${NATURE[nature] ?? nature}</td></tr>
         <tr><td>Couleur</td><td>${COLOR[color] ?? color}</td></tr>`;
 
@@ -888,6 +896,7 @@ function renderDay(year, month, day, exports, memory) {
 				html += `<tbody>`;
 				html += `<tr><td>Feast ID</td><td>0x${ridx.toString(16).toUpperCase().padStart(4, "0")}</td></tr>`;
 				html += `<tr><td>Précédence</td><td>${PRECEDENCE[sf.precedence] ?? sf.precedence} (${sf.precedence + 1})</td></tr>`;
+				html += `<tr><td>Statut</td><td>${DISPOSITION[sf.disposition]}</td></tr>`;
 				html += `<tr><td>Nature</td><td>${NATURE[sf.nature] ?? sf.nature}</td></tr>`;
 				html += `<tr><td>Couleur</td><td>${COLOR[sf.color] ?? sf.color}</td></tr>`;
 				html += `</tbody>`;

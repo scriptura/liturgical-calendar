@@ -2,7 +2,7 @@
 
 **Statut** : Accepté
 **Date** : 13 décembre 2026
-**Portée** : format `.kald` version 7 ; signaux de la veille au soir
+**Portée** : format `.kald` version 8 ; signaux de la veille au soir
 
 ## Décision
 
@@ -17,7 +17,7 @@ Le `.kald` sépare les **invariants d'une célébration** (Feast Registry) de se
 | Octets | Champ | Type |
 | --- | --- | --- |
 | 0..4 | magic `KALD` | 4 octets |
-| 4..6 | version (7) | u16 |
+| 4..6 | version (8) | u16 |
 | 6..8 | `variant_id` | u16 |
 | 8..10 | `epoch` — première année | u16 |
 | 10..12 | `range` — nombre d'années | u16 |
@@ -45,10 +45,32 @@ La Forge garantit les valeurs et égalités de ce layout, dont `entry_count = ra
 | --- | --- |
 | 3:0 | préséance interne (0–12) |
 | 7:4 | couleur |
-| 10:8 | réservés, nuls |
+| 9:8 | disposition |
+| 10 | réservé, nul |
 | 13:11 | nature |
 | 14 | `has_vigil_mass` |
 | 15 | réservé, nul |
+
+La **disposition** est le statut calendaire de l'occurrence, résolu par la Forge. Elle est indépendante de la position (principale ou secondaire) et ne décrit pas les modalités propres à la Messe ou à la Liturgie des Heures.
+
+| Valeur | Disposition | Sens |
+| --- | --- | --- |
+| 0 | `Celebranda` | à observer telle quelle |
+| 1 | `Alternativa` | peut être célébrée ou laissée au profit de la férie ou d'une autre alternative |
+| 2 | `Commemorabilis` | non célébrée en tant que telle ; commémoraison permise |
+| 3 | `Omissa` | ni célébrée ni commémorée ; trace documentaire |
+
+Elle dépend de la préséance effective P de la principale ([ADR-012](ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md)). Toute combinaison hors table est une erreur de compilation.
+
+| P | Principale | Secondaires |
+| --- | --- | --- |
+| 0–7 | `Celebranda` | `Omissa` |
+| 8 | `Celebranda` | mémoires : `Commemorabilis` |
+| 9–10 | `Celebranda` | `Omissa` |
+| 11 | `Alternativa` | mémoires à 11 : `Alternativa` |
+| 12 | `Celebranda` | aucune |
+
+La principale est donc toujours `Celebranda` ou `Alternativa`. `kal_scan_flags` ne lit que la principale.
 
 Il y a une entrée par **couple distinct** (`feast_id`, `flags`) : une célébration dont les invariants varient selon les années ou les jours a plusieurs entrées.
 
@@ -70,7 +92,7 @@ Index d'une occurrence dans la Timeline : `(année − epoch) × 366 + doy` ([AD
 | Cas | `primary_index` | Période et semaine | Autres champs |
 | --- | --- | --- | --- |
 | `doy` 59 d'une année non bissextile ([ADR-015](ADR-015-temporal-reference-frame.md)) | 0 | nulles | les huit octets sont nuls |
-| jour civil sans célébration | 0 | conservées | signaux de la veille possibles |
+| jour civil sans célébration (rite sans déclaration fériale) | 0 | conservées | signaux de la veille possibles |
 
 `primary_index = 0` (`is_padding()`) ne distingue donc pas ces deux cas. Le padding s'identifie par (`année`, `doy`).
 

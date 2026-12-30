@@ -33,6 +33,7 @@ export 'src/error_codes.dart';
 export 'src/types.dart'
     show
         DayData,
+        Disposition,
         FeastEntryData,
         KalBuildIdMismatchException,
         KalException,

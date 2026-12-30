@@ -41,11 +41,12 @@ final class KalTimelineEntry extends Struct {
 ///
 /// Invariants d'une fête dans le Feast Registry (indexé 1-based).
 ///
-/// `flags` layout v6 :
+/// `flags` layout v8 :
 /// - bits [3:0]   → Precedence      (0–12)
 /// - bits [7:4]   → LiturgicalColor (0–5)
-/// - bits [10:8]  → réservés, nuls  (v5 : LiturgicalPeriod — supprimé en v6)
-/// - bits [13:11] → Nature          (0–4)
+/// - bits [9:8]   → Disposition     (0–3)
+/// - bit  [10]    → réservé, nul
+/// - bits [13:11] → Nature          (0–5)
 /// - bit  [14]    → hasVigilMass
 /// - bit  [15]    → réservé
 ///
@@ -59,7 +60,7 @@ final class KalFeastEntry extends Struct {
   external int flags;
 }
 
-/// Header `.kald` v7 C-ABI — 96 octets.
+/// Header `.kald` v8 C-ABI — 96 octets.
 ///
 /// Passé en sortie à `kal_open_pair`. Aucun champ n'est interprété côté Dart :
 /// l'appariement `.kald` / `.lits` relève de l'Engine.
@@ -68,7 +69,7 @@ final class KalHeader extends Struct {
   @Array(4)
   external Array<Uint8> magic;
 
-  /// Version du format (7 pour v7).
+  /// Version du format (8 pour v8).
   @Uint16()
   external int version;
 

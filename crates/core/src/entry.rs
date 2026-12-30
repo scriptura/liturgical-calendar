@@ -1,9 +1,9 @@
 use core::mem::{offset_of, size_of};
 
-use crate::types::{Color, DomainError, LiturgicalPeriod, Nature, Precedence};
+use crate::types::{Color, Disposition, DomainError, LiturgicalPeriod, Nature, Precedence};
 
-/// Version du format `.kald` (7). Elle entre dans [`LAYOUT_DISCRIMINANT`].
-pub const KALD_FORMAT_VERSION: u16 = 7;
+/// Version du format `.kald` (8). Elle entre dans [`LAYOUT_DISCRIMINANT`].
+pub const KALD_FORMAT_VERSION: u16 = 8;
 
 // ── FeastEntry ────────────────────────────────────────────────────────────────
 
@@ -12,7 +12,8 @@ pub const KALD_FORMAT_VERSION: u16 = 7;
 /// Layout `flags` (u16) :
 /// - bits [3:0]   → `Precedence`     (0–12)
 /// - bits [7:4]   → `Color`          (0–5)
-/// - bits [10:8]  → réservés, nuls
+/// - bits [9:8]   → `Disposition`    (0–3)
+/// - bit  [10]    → réservé, nul
 /// - bits [13:11] → `Nature`         (0–5 ; 6–7 réservés)
 /// - bit  [14]    → `has_vigil_mass` — invariant corpus
 /// - bit  [15]    → réservé, nul
@@ -22,8 +23,8 @@ pub struct FeastEntry {
     /// Identifiant corpus — vérification croisée `.lits`.
     /// Non utilisé pour le calcul d'index (positionnement dans l'array = registry_index − 1).
     pub feast_id: u16,
-    /// Invariants : Precedence, Color, Nature, has_vigil_mass (layout ci-dessus ;
-    /// bits `[10:8]` et `[15]` réservés, nuls).
+    /// Precedence, Color, Disposition, Nature, has_vigil_mass (layout
+    /// ci-dessus ; bits `[10]` et `[15]` réservés, nuls).
     pub flags: u16,
 }
 
@@ -49,6 +50,13 @@ impl FeastEntry {
     #[inline]
     pub fn color(&self) -> Result<Color, DomainError> {
         Color::try_from_u8(((self.flags >> 4) & 0x000F) as u8)
+    }
+
+    /// Extrait la `Disposition` depuis `flags[9:8]` — les quatre valeurs sont
+    /// valides.
+    #[inline]
+    pub fn disposition(&self) -> Disposition {
+        Disposition::from_bits(((self.flags >> 8) & 0x03) as u8)
     }
 
     /// Extrait la `Nature` depuis `flags[13:11]`.
@@ -127,7 +135,7 @@ const _: () = assert!(offset_of!(TimelineEntry, _reserved) == 7);
 /// l'en-tête est refusée par `KAL_ERR_SCHEMA` (une version différente l'est
 /// d'abord par `KAL_ERR_VERSION`).
 ///
-/// Bits [55:48] = version (`KALD_FORMAT_VERSION`, soit 7).
+/// Bits [55:48] = version (`KALD_FORMAT_VERSION`, soit 8).
 /// Bits [47:40] = offset `_reserved` (7).
 /// Bits [39:32] = offset `liturgical_week` (6).
 /// Bits [31:24] = offset `secondary_count` (5).
@@ -164,7 +172,8 @@ impl TimelineEntry {
         }
     }
 
-    /// `true` si `primary_index == 0` (aucune fête propre pour ce slot).
+    /// `true` si `primary_index == 0` (aucun principal). La Forge projetant la férie
+    /// sur toute date civile, cela désigne en pratique le slot de remplissage.
     #[inline]
     pub fn is_padding(&self) -> bool {
         self.primary_index == 0
@@ -186,8 +195,8 @@ impl TimelineEntry {
     ///
     /// Sur le slot de remplissage (DOY 59 d'une année non bissextile, entièrement
     /// nul), retourne `Ok(TempusOrdinarium)`, valeur sans signification. Ce slot
-    /// s'identifie par (`année`, `doy`) : `is_padding()` ne suffit pas, un jour
-    /// réel sans célébration ayant aussi `primary_index == 0`.
+    /// s'identifie par (`année`, `doy`) : le format n'interdit pas un jour réel
+    /// avec `primary_index == 0` (corpus sans identités fériales).
     #[inline]
     pub fn liturgical_period(&self) -> Result<LiturgicalPeriod, DomainError> {
         LiturgicalPeriod::try_from_u8((self.occurrence_flags >> 2) & 0x07)
@@ -309,7 +318,7 @@ mod tests {
         let n = Nature::Memoria as u16; // 3
         let vigil: u16 = 1 << 14;
 
-        // bits [10:8] nuls (réservés)
+        // disposition nulle, bit [10] réservé
         let flags = p | (c << 4) | (n << 11) | vigil;
         let fe = FeastEntry {
             feast_id: 42,
@@ -320,8 +329,23 @@ mod tests {
         assert_eq!(fe.color(), Ok(Color::Viridis));
         assert_eq!(fe.nature(), Ok(Nature::Memoria));
         assert!(fe.has_vigil_mass());
-        // bits [10:8] doivent rester nuls
-        assert_eq!(fe.flags & 0x0700, 0);
+        assert_eq!(fe.disposition(), Disposition::Celebranda);
+        assert_eq!(fe.flags & 0x0400, 0);
+    }
+
+    #[test]
+    fn disposition_reads_bits_9_8_only() {
+        use Disposition::*;
+        for (bits, expected) in [Celebranda, Alternativa, Commemorabilis, Omissa]
+            .into_iter()
+            .enumerate()
+        {
+            let fe = FeastEntry {
+                feast_id: 1,
+                flags: ((bits as u16) << 8) | 0x78FF,
+            };
+            assert_eq!(fe.disposition(), expected);
+        }
     }
 
     #[test]

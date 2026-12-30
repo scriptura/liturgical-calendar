@@ -499,7 +499,7 @@ pub(crate) fn resolve_label_table<'a>(
             for slug in slugs.keys() {
                 if registry.get(slug).is_none()
                     && !registry.excluded.contains(slug)
-                    && !registry.ferial.contains(slug)
+                    && registry.ferial.get(slug).is_none()
                 {
                     return Err(ParseError::I18nOrphanSlug {
                         source: source.as_str().to_owned(),
@@ -530,18 +530,20 @@ pub(crate) fn resolve_label_table<'a>(
     let celebrations = registry.iter().map(|f| {
         let mut segments: Vec<(u16, u16)> = f.history.iter().map(|h| (h.from, h.to)).collect();
         segments.sort_unstable();
-        (&f.slug, segments)
+        (f.slug.as_str(), segments)
     });
     let ferial = registry
         .ferial
-        .iter()
+        .slugs()
         .map(|slug| (slug, vec![(MIN_SUPPORTED_YEAR, MAX_CORPUS_YEAR)]));
 
     for (slug, segments) in celebrations.chain(ferial) {
         // D-8 — pas de `continue` silencieux.
         let feast_id = *feast_ids
             .get(slug)
-            .ok_or_else(|| ParseError::I18nMissingFeastId { slug: slug.clone() })?;
+            .ok_or_else(|| ParseError::I18nMissingFeastId {
+                slug: slug.to_owned(),
+            })?;
 
         let map_la = periods_for(dicts, &in_chain, "la", slug);
 
@@ -553,7 +555,7 @@ pub(crate) fn resolve_label_table<'a>(
             let mut close = |run: Run<'_>| -> Result<(), ForgeError> {
                 let Some((label, annotation)) = run.record else {
                     return Err(ParseError::I18nNoLatinLabel {
-                        slug: slug.clone(),
+                        slug: slug.to_owned(),
                         from: run.from,
                         to: run.to,
                     }
@@ -626,7 +628,7 @@ pub(crate) fn resolve_label_table<'a>(
                                 close(done)?;
                             }
                             for &(source, index) in &key.0 {
-                                seen.insert((source, lang, slug.as_str(), index));
+                                seen.insert((source, lang, slug, index));
                             }
                             current = Some(Run {
                                 from: year,
@@ -646,7 +648,7 @@ pub(crate) fn resolve_label_table<'a>(
 
             for (from, to) in fallback_runs {
                 diagnostics.push(I18nDiagnostic::LatinFallback {
-                    slug: slug.clone(),
+                    slug: slug.to_owned(),
                     lang: lang.to_owned(),
                     from,
                     to,
@@ -654,7 +656,7 @@ pub(crate) fn resolve_label_table<'a>(
             }
             for (from, to) in ignored_runs {
                 diagnostics.push(I18nDiagnostic::AnnotationIgnored {
-                    slug: slug.clone(),
+                    slug: slug.to_owned(),
                     lang: lang.to_owned(),
                     from,
                     to,

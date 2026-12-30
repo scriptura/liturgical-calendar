@@ -1,4 +1,4 @@
-//! Engine de lecture du format binaire `.kald` v7 — `no_std`, `no_alloc`.
+//! Engine de lecture du format binaire `.kald` v8 — `no_std`, `no_alloc`.
 //!
 //! Surface FFI : [`kal_validate_header`], [`kal_validate_header_fast`],
 //! [`kal_read_entry`], [`kal_read_feast`], [`kal_read_secondary`],
@@ -16,11 +16,12 @@
 pub mod entry;
 /// Interface C-ABI : fonctions FFI et codes de retour.
 pub mod ffi;
-/// Structure `Header` v7 et validation du fichier `.kald`.
+/// Structure `Header` v8 et validation du fichier `.kald`.
 pub mod header;
 /// Projecteur zero-copy sur un buffer `.lits`.
 pub mod lits_provider;
-/// Types de domaine canoniques : `Precedence`, `Nature`, `Color`, `LiturgicalPeriod`.
+/// Types de domaine canoniques : `Precedence`, `Nature`, `Color`,
+/// `Disposition`, `LiturgicalPeriod`.
 pub mod types;
 
 // ── Types principaux ─────────────────────────────────────────────────────────
@@ -28,7 +29,7 @@ pub mod types;
 pub use entry::{FeastEntry, TimelineEntry};
 pub use header::Header;
 pub use lits_provider::KalLitsHandle;
-pub use types::{Color, DomainError, LiturgicalPeriod, Nature, Precedence};
+pub use types::{Color, Disposition, DomainError, LiturgicalPeriod, Nature, Precedence};
 
 // ── Surface FFI ──────────────────────────────────────────────────────────────
 

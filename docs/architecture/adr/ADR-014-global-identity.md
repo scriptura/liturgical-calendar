@@ -50,7 +50,7 @@ La Semaine sainte et l'octave de Pâques ne sont pas des familles : elles resten
 - **Slug** : modèle déclaré par famille. `{weekday}` prend le jeton de `weekday_slugs` ; `{week}` et `{day}` s'écrivent en chiffres romains minuscules. Modifier un modèle renomme des identités.
 - **Réservation** : les slugs développés rejoignent l'univers d'identité comme introduits par `generale`, puis suivent le cycle de vie ci-dessous. Ils n'ont ni `class` ni `history`. Un fichier de célébration portant l'un d'eux est une erreur, comme une déclaration fériale hors de `generale`.
 - **Libellés** : `generale/i18n/{lang}/feriae/feriae.yaml` déclare les jours, une table d'ordinaux, un modèle par famille et, au besoin, une annotation par famille. La Forge les développe en entrées i18n ordinaires : repli latin, latin obligatoire, marqueur `DRAFT` de la locale. Les `.lits` contiennent les libellés complets, permanents sur la plage compilée.
-- **Calendrier** : ces identités n'occupent aucun emplacement du `.kald`.
+- **Calendrier** : la Forge projette la férie du jour dans le `.kald` lorsqu'elle est principale ([ADR-012](ADR-012-aot-resolution-of-precedence-via-flattening-and-class-based-weighting.md)) ; évincée, elle n'y figure pas. Préséance, nature et couleur sont fixées par famille dans la Forge, sans clé YAML.
 
 ## FeastID (u16)
 

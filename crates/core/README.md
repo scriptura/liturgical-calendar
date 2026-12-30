@@ -96,7 +96,7 @@ fn lire(kald: &[u8], lits: &[u8]) -> Result<(), LitsError> {
     let mut entry = TimelineEntry::zeroed();
     let rc = unsafe { kal_read_entry(kald.as_ptr(), kald.len(), 2025, 160, &mut entry) };
     assert_eq!(rc, KAL_ENGINE_OK);
-    let period = entry.liturgical_period(); // renseigné même sans célébration propre
+    let period = entry.liturgical_period(); // renseigné même si primary_index == 0
     let week = entry.liturgical_week; // 0 = non applicable
 
     if !entry.is_padding() {
@@ -177,7 +177,7 @@ int lire(const uint8_t *kald_data, uintptr_t kald_len,
     /* Occurrence : 2025, doy 160 (0-based). */
     rc = kal_read_entry(kald_data, kald_len, 2025, 160, &entry);
     if (rc != KAL_ENGINE_OK) return rc;
-    if (entry.primary_index == 0) return 0; /* pas de célébration propre */
+    if (entry.primary_index == 0) return 0; /* aucun principal */
 
     rc = kal_read_feast(kald_data, kald_len, entry.primary_index, &feast);
     if (rc != KAL_ENGINE_OK) return rc;
@@ -223,14 +223,14 @@ Les libellés sont lus par l'API Rust (`LitsProvider`) ou, en C, par `kal_open_p
 
 Tous les entiers sont little-endian. Les contrats complets sont dans l'[ADR-006](../../docs/architecture/adr/ADR-006-binary-layout-and-vesperal-projection.md) (`.kald`) et l'[ADR-011](<../../docs/architecture/adr/ADR-011-separation-of-structure-projection-and-i18n-Architecture-(LITS-System).md>) (`.lits`).
 
-### `.kald` v7
+### `.kald` v8
 
 Fichier : en-tête (96 octets), Feast Registry (`registry_count` × 4 octets), Timeline (`entry_count` × 8 octets), Secondary Pool (`pool_size` octets).
 
 | Octets | Champ | Contenu |
 |---|---|---|
 | `0..4` | `magic` | `KALD` |
-| `4..6` | `version` | `7` |
+| `4..6` | `version` | `8` |
 | `6..8` | `variant_id` | identifiant de la cible, non interprété par le Core |
 | `8..10` | `epoch` | première année couverte |
 | `10..12` | `range` | nombre d'années couvertes |
@@ -273,7 +273,7 @@ Aucun `pool_offset` n'est sérialisé : le String Pool commence à `88 + 14 × e
 
 | Champ | Type | Sens |
 |---|---|---|
-| `primary_index` | `u16` | Index de registre 1-based de la célébration principale ; `0` = entrée de remplissage (pas de célébration propre) |
+| `primary_index` | `u16` | Index de registre 1-based de la célébration principale ; `0` = aucun principal (en pratique le remplissage : toute date civile a au moins sa férie) |
 | `secondary_offset` | `u16` | Offset dans le pool des secondaires |
 | `occurrence_flags` | `u8` | bit 0 : premières vêpres ; bit 1 : vigile ; bits 4–2 : `LiturgicalPeriod` ; bits 7–5 : réservés |
 | `secondary_count` | `u8` | Nombre de célébrations secondaires |
@@ -288,12 +288,13 @@ Les entrées de remplissage portent quand même période et semaine liturgiques 
 |---|---|
 | 3–0 | `Precedence`, 0–12 ; **0 est la priorité la plus haute** |
 | 7–4 | `Color`, 0–5 |
-| 10–8 | Réservés |
+| 9–8 | `Disposition` : `Celebranda` 0, `Alternativa` 1, `Commemorabilis` 2, `Omissa` 3 |
+| 10 | Réservé |
 | 13–11 | `Nature`, 0–5 |
 | 14 | Messe de vigile |
 | 15 | Réservé |
 
-Accesseurs : `precedence()`, `color()`, `nature()`, `has_vigil_mass()`. Ils retournent une erreur de domaine si la valeur est hors énumération. L'allocation des bits de `feast_id` est décrite au §7 du [contrat des données](../../docs/contracts/liturgical-scheme.md) ; le runtime n'y attache aucune sémantique.
+Accesseurs : `precedence()`, `color()`, `nature()`, `disposition()`, `has_vigil_mass()`. Les trois premiers retournent une erreur de domaine si la valeur est hors énumération ; `disposition()` est totale. `kal_validate_header` refuse les bits 10 et 15 non nuls (`KAL_ERR_RESERVED`). `kal_scan_flags` ne lit que la célébration principale. L'allocation des bits de `feast_id` est décrite au §7 du [contrat des données](../../docs/contracts/liturgical-scheme.md) ; le runtime n'y attache aucune sémantique.
 
 **Domaines des énumérations.**
 

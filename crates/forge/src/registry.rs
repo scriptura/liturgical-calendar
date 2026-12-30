@@ -1,3 +1,4 @@
+use crate::feriae::FeriaCatalogue;
 use std::collections::{BTreeMap, BTreeSet};
 
 // ---------------------------------------------------------------------------
@@ -199,6 +200,22 @@ pub struct TransferDef {
 }
 
 // ---------------------------------------------------------------------------
+// MemorialCoincidencePolicy
+// ---------------------------------------------------------------------------
+
+/// Politique de coïncidence d'une mémoire avec une autre mémoire obligatoire.
+/// Consommée par l'élection (AOT), jamais sérialisée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MemorialCoincidencePolicy {
+    /// `ambae_ad_libitum` : les deux mémoires deviennent facultatives.
+    BothOptional,
+    /// `praecedentia_ordinaria` : résolution ordinaire. Déclarée, elle
+    /// neutralise une politique héritée.
+    #[default]
+    DefaultPrecedence,
+}
+
+// ---------------------------------------------------------------------------
 // FeastHistoryEntry — une tranche temporelle d'un feast
 // ---------------------------------------------------------------------------
 
@@ -226,6 +243,9 @@ pub struct FeastHistoryEntry {
     /// (`generale` = 0), de la source active la plus spécifique. Valeur
     /// **relative au couple cible/année**, jamais une donnée d'identité.
     pub specificity: usize,
+    /// Politique effective du segment ; absente de toute la chaîne =
+    /// `DefaultPrecedence`.
+    pub memorial_coincidence_policy: MemorialCoincidencePolicy,
 }
 
 // ---------------------------------------------------------------------------
@@ -261,9 +281,9 @@ pub struct FeastRegistry {
     /// du domaine. La projection i18n en a besoin pour ne pas traiter leurs
     /// dictionnaires hérités comme orphelins.
     pub(crate) excluded: BTreeSet<String>,
-    /// Identités fériales déclarées (ADR-014) : FeastID et libellés, sans
-    /// `FeastDef` ni projection calendaire.
-    pub(crate) ferial: BTreeSet<String>,
+    /// Catalogue fériel typé (ADR-014) : identités, libellés et projection
+    /// calendaire, sans `FeastDef`.
+    pub(crate) ferial: FeriaCatalogue,
 }
 
 impl FeastRegistry {
@@ -271,7 +291,7 @@ impl FeastRegistry {
         Self {
             feasts: BTreeMap::new(),
             excluded: BTreeSet::new(),
-            ferial: BTreeSet::new(),
+            ferial: FeriaCatalogue::default(),
         }
     }
 

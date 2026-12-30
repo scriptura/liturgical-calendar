@@ -45,7 +45,7 @@ Les intervalles se comptent en jours civils.
 
 ## Jours privilégiés
 
-Le Carême, les jours saints, le Triduum, le 17 au 24 décembre et l'octave de Noël (25 au 31 décembre) sont les jours où la férie l'emporte sur une mémoire. La Forge les définit en un seul prédicat (`is_privileged_day`), à partir de la période et du jour.
+Le Carême, les jours saints, le Triduum, le 17 au 24 décembre et l'octave de Noël (25 au 31 décembre) sont les jours où la férie l'emporte sur une mémoire. La Forge les définit en un seul prédicat (`is_privileged_day`), à partir de la période et du jour. Les féries de ces jours ont la préséance interne 8 ; les autres, 12. La projection des féries reprend la même segmentation ; la frontière avant/après l'Épiphanie suit la date effective de `in_epiphania_domini`, et l'ordinal de semaine garde l'ancre dominicale générique.
 
 ## Encodage
 

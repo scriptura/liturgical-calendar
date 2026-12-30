@@ -63,8 +63,8 @@ fn demotion_is_blind_to_christmas_end() {
         for end in 0..MONTH_STARTS[1] {
             for doy in 0u16..=365 {
                 assert_eq!(
-                    should_demote_to_commemoratio(&memoria, sb.period_of(doy, end), doy),
-                    should_demote_to_commemoratio(&memoria, election_period(&sb, doy), doy),
+                    should_demote_memorial(&memoria, sb.period_of(doy, end), doy),
+                    should_demote_memorial(&memoria, election_period(&sb, doy), doy),
                     "{year}, fin de Noël {end}, slot {doy}"
                 );
             }

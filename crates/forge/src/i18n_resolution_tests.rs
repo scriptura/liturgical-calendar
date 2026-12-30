@@ -72,10 +72,10 @@ fn run(r: &Rite, target: &str) -> Result<Resolved, ForgeError> {
 fn ids_of(registry: &crate::FeastRegistry) -> BTreeMap<String, u16> {
     registry
         .iter()
-        .map(|f| &f.slug)
-        .chain(&registry.ferial)
+        .map(|f| f.slug.as_str())
+        .chain(registry.ferial.slugs())
         .enumerate()
-        .map(|(i, slug)| (slug.clone(), i as u16 + 1))
+        .map(|(i, slug)| (slug.to_owned(), i as u16 + 1))
         .collect()
 }
 

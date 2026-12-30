@@ -68,13 +68,13 @@ int32_t kal_lits_get(
 The `.lits` buffer must stay alive and unmodified as long as the handle is
 read; the handle dies with it.
 
-`KalHeader` is the 96-byte `.kald` v7 header, written by `kal_open_pair`
+`KalHeader` is the 96-byte `.kald` v8 header, written by `kal_open_pair`
 (`sizeOf<KalHeader>() == 96`, checked by the Dart tests). Layout:
 
 | Offset | Size | Field                                              |
 | -----: | ---: | -------------------------------------------------- |
 |      0 |    4 | `magic` (`KALD`)                                   |
-|      4 |    2 | `version` (7)                                      |
+|      4 |    2 | `version` (8)                                      |
 |      6 |    2 | `variant_id`                                       |
 |      8 |    2 | `epoch`                                            |
 |     10 |    2 | `range`                                            |
@@ -157,7 +157,7 @@ cal.dispose();
 
 ## Format compatibility
 
-Requires `.kald` v7 and `.lits` v2, produced by [liturgical-calendar-forge]
+Requires `.kald` v8 and `.lits` v2, produced by [liturgical-calendar-forge]
 (file names such as `romanus_generale.kald` and `romanus_generale_la.lits`).
 The `.lits` must carry the `compat_id` of the `.kald` (its 32-byte checksum);
 otherwise `kal_open_pair` returns `-22`. Integrity checks do not authenticate

@@ -16,6 +16,7 @@ pub mod lock;
 pub mod materialization;
 pub mod packing;
 pub mod parsing;
+pub(crate) mod projection;
 pub mod registry;
 pub mod resolution;
 pub mod variant_lock;
@@ -44,6 +45,7 @@ use materialization::{
     vespers_lookahead_pass,
 };
 use packing::write_kald;
+use projection::{FerialIndex, assign_dispositions, project_ferias};
 use resolution::resolve_year;
 use std::path::Path;
 
@@ -160,6 +162,7 @@ fn compile_core(
     // Le Feast Registry et le pool sont alimentés dans l'ordre des années :
     // seules les `TimelineEntry` sont conservées (366 × 8 octets par année).
 
+    let ferials = FerialIndex::new(&registry.ferial, feast_ids)?;
     let resolve = |year: u16| -> Result<_, ForgeError> {
         let canon = canonicalize_year(year, &registry)?;
         let sb = canon.season_boundaries.clone();
@@ -173,9 +176,11 @@ fn compile_core(
         Vec::with_capacity(usize::from(years.year_count()));
 
     for year in years.years() {
-        let (resolved, sb) = resolve(year)?;
+        let (mut resolved, sb) = resolve(year)?;
         // Fin du Temps de Noël, dérivée du Baptême résolu.
         let christmas_end = resolution::christmas_end_doy(&resolved)?;
+        project_ferias(&mut resolved, &ferials, &sb, christmas_end)?;
+        assign_dispositions(&mut resolved)?;
         register_year(&mut feast_registry, &resolved)?;
         let entries = generate_year(&resolved, &mut pool, &sb, christmas_end, &feast_registry)?;
         all_entries.push(entries);

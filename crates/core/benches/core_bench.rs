@@ -38,7 +38,7 @@ fn encode_entry(e: &TimelineEntry) -> [u8; 8] {
     b
 }
 
-/// Construit un buffer `.kald` v7 valide.
+/// Construit un buffer `.kald` v8 valide.
 ///
 /// `range`    : années couvertes — la Timeline compte `range × 366` slots.
 ///

@@ -280,6 +280,7 @@ Les artefacts compilés sans `--from-year` ni `--to-year` couvrent les années 1
 
 principale
   libellé    : In Nativitate Domini
+  statut     : Celebranda
   nature     : Sollemnitas
   rang       : SollemnitatesMaiores
   couleur    : Albus
@@ -299,16 +300,27 @@ Une journée peut porter des célébrations **secondaires** :
 principale
   libellé    : Dominica III Quadragesimæ
   annotation : *Oculi*
+  statut     : Celebranda
   nature     : Dominica
   rang       : SollemnitatesMaiores
   couleur    : Violaceus
 
 secondaire
   libellé    : S. Ioannis a Deo, religiosi
-  nature     : Commemoratio
+  statut     : Omissa
+  nature     : Memoria
   rang       : MemoriaeAdLibitum
   couleur    : Albus
 ```
+
+La ligne `statut` indique ce que la célébration devient ce jour-là :
+
+| Statut | Sens |
+|---|---|
+| `Celebranda` | célébration à observer |
+| `Alternativa` | célébration au choix parmi plusieurs |
+| `Commemorabilis` | peut seulement être commémorée |
+| `Omissa` | omise cette année |
 
 Selon le jour, d'autres lignes peuvent apparaître :
 
@@ -332,8 +344,9 @@ Le format prévoit aussi le signalement d'une messe propre de la veille. Aucune 
 2026-12-26 · TempusNativitatis · semaine 1
 
 principale
-  libellé    : St Étienne, premier martyr, patron principal du diocèse
+  libellé    : Saint Étienne, premier martyr, patron principal du diocèse
   annotation : Solennité à Saint-Étienne, fête hors de la ville
+  statut     : Celebranda
   nature     : Festum
   rang       : FestaPropria
   couleur    : Rubeus
@@ -343,9 +356,9 @@ soir : premières vêpres du lendemain
 
 Les langues disponibles sont celles des fichiers `.lits` présents : ici `la`, `fr_FR` et `en_EN`. Une traduction manquante est remplacée par le latin lors de la compilation.
 
-### Journée sans célébration
+### Jour sans fête propre : la férie
 
-Le corpus ne décrit pas tous les jours : certaines dates n'ont aucune célébration.
+Toute date civile porte une célébration principale. Sans fête ni mémoire retenue, c'est la férie :
 
 ```bash
 ./target/release/kal-read day 2026-02-09
@@ -354,10 +367,13 @@ Le corpus ne décrit pas tous les jours : certaines dates n'ont aucune célébra
 ```text
 2026-02-09 · TempusOrdinarium · semaine 5
 
-aucune célébration
+principale
+  libellé    : Feria II Hebdomadæ V per annum
+  statut     : Celebranda
+  nature     : Feria
+  rang       : FeriaePerAnnum
+  couleur    : Viridis
 ```
-
-La date existe, avec son temps liturgique et sa semaine.
 
 ### Inspecter une position : `--year` et `--doy`
 
@@ -393,7 +409,12 @@ La même position en année bissextile est une vraie date :
 ```text
 2024-02-29 · TempusQuadragesimae · semaine 2
 
-aucune célébration
+principale
+  libellé    : Feria V Hebdomadæ II Quadragesimæ
+  statut     : Celebranda
+  nature     : Feria
+  rang       : FeriaePrivilegiatae
+  couleur    : Violaceus
 ```
 
 `--year` et `--doy` vont toujours ensemble, et remplacent la date.
@@ -409,14 +430,14 @@ aucune célébration
 **Résultat attendu :** une ligne par célébration. Début de la sortie :
 
 ```text
-2026-01-01  principale  Sollemnitas Sanctæ Dei Genetricis Mariæ  (Sollemnitas, Albus)
-2026-01-02  principale  Ss. Basilii et Gregorii Nazianzeni, episcoporum et Ecclesiæ doctorum  (Memoria, Albus)
-2026-01-03  principale  Sanctissimi Nominis Iesu  (Memoria, Albus)
-2026-01-04  principale  Dominica II post Nativitatem  (Dominica, Albus)
-2026-01-06  principale  In Epiphania Domini  (Sollemnitas, Albus)
+2026-01-01  principale  Sollemnitas Sanctæ Dei Genetricis Mariæ  (Sollemnitas, Albus, Celebranda)
+2026-01-02  principale  Ss. Basilii et Gregorii Nazianzeni, episcoporum et Ecclesiæ doctorum  (Memoria, Albus, Celebranda)
+2026-01-03  principale  Sanctissimi Nominis Iesu  (Memoria, Albus, Alternativa)
+2026-01-04  principale  Dominica II post Nativitatem  (Dominica, Albus, Celebranda)
+2026-01-05  principale  Feria II temporis Nativitatis  (Feria, Albus, Celebranda)
 ```
 
-`list` **omet les jours sans célébration et le padding** : le 5 janvier est absent ci-dessus. Les annotations ne figurent pas dans ce format ; utilisez `day` ou `--format tsv`.
+Chaque date civile a au moins sa ligne `principale`. `list` **omet le padding**. La parenthèse donne la nature, la couleur et le statut. Les annotations ne figurent pas dans ce format ; utilisez `day` ou `--format tsv`.
 
 ### Lister une période
 
@@ -429,13 +450,17 @@ aucune célébration
 **Résultat attendu :**
 
 ```text
-2026-12-25  principale  In Nativitate Domini  (Sollemnitas, Albus)
-2026-12-26  principale  S. Stephani, protomartyris  (Festum, Rubeus)
-2026-12-27  principale  Sanctæ Familiæ Iesu, Mariæ et Ioseph  (Festum, Albus)
-2026-12-27  secondaire  S. Ioannis, apostoli et evangelistæ  (Festum, Albus)
-2026-12-28  principale  Ss. Innocentium, Martyrum  (Festum, Rubeus)
-2026-12-29  principale  S. Thomæ Becket, episcopi et martyris  (Memoria, Rubeus)
-2026-12-31  principale  S. Silvestri I, papæ  (Memoria, Albus)
+2026-12-24  principale  Feria V Hebdomadæ IV Adventus  (Feria, Violaceus, Celebranda)
+2026-12-25  principale  In Nativitate Domini  (Sollemnitas, Albus, Celebranda)
+2026-12-26  principale  S. Stephani, protomartyris  (Festum, Rubeus, Celebranda)
+2026-12-27  principale  Sanctæ Familiæ Iesu, Mariæ et Ioseph  (Festum, Albus, Celebranda)
+2026-12-27  secondaire  S. Ioannis, apostoli et evangelistæ  (Festum, Albus, Omissa)
+2026-12-28  principale  Ss. Innocentium, Martyrum  (Festum, Rubeus, Celebranda)
+2026-12-29  principale  De V die infra octavam Nativitatis  (Feria, Albus, Celebranda)
+2026-12-29  secondaire  S. Thomæ Becket, episcopi et martyris  (Memoria, Rubeus, Commemorabilis)
+2026-12-30  principale  De VI die infra octavam Nativitatis  (Feria, Albus, Celebranda)
+2026-12-31  principale  De VII die infra octavam Nativitatis  (Feria, Albus, Celebranda)
+2026-12-31  secondaire  S. Silvestri I, papæ  (Memoria, Albus, Commemorabilis)
 ```
 
 `--from` et `--to` vont ensemble, et les deux dates sont incluses. Une période qui dépasse les années disponibles est refusée en entier.
@@ -451,7 +476,13 @@ aucune célébration
 **Résultat attendu :**
 
 ```text
-2026-03-08  secondaire  S. Ioannis a Deo, religiosi  (Commemoratio, Albus)
+2026-03-04  secondaire  S. Casimiri  (Memoria, Albus, Commemorabilis)
+2026-03-07  secondaire  Ss. Perpetuæ et Felicitatis, martyrum  (Memoria, Rubeus, Commemorabilis)
+2026-03-08  secondaire  S. Ioannis a Deo, religiosi  (Memoria, Albus, Omissa)
+2026-03-09  secondaire  S. Franciscæ Romanæ, religiosæ  (Memoria, Albus, Commemorabilis)
+2026-03-17  secondaire  S. Patricii, episcopi  (Memoria, Albus, Commemorabilis)
+2026-03-18  secondaire  S. Cyrilli Hierosolymitani, episcopi et Ecclesiæ doctoris  (Memoria, Albus, Commemorabilis)
+2026-03-23  secondaire  S. Turibii de Mogrovejo, episcopi  (Memoria, Albus, Commemorabilis)
 ```
 
 `--role` accepte `all` (défaut), `primary` et `secondary`. L'option s'applique aussi à `day`.
@@ -468,12 +499,14 @@ aucune célébration
 **Résultat attendu :**
 
 ```text
+Feria V Hebdomadæ IV Adventus
 In Nativitate Domini
 S. Stephani, protomartyris
 Sanctæ Familiæ Iesu, Mariæ et Ioseph
 Ss. Innocentium, Martyrum
-S. Thomæ Becket, episcopi et martyris
-S. Silvestri I, papæ
+De V die infra octavam Nativitatis
+De VI die infra octavam Nativitatis
+De VII die infra octavam Nativitatis
 ```
 
 ### Exporter pour un tableur ou un script
@@ -487,8 +520,8 @@ S. Silvestri I, papæ
 **Résultat attendu :** le fichier `/tmp/calendrier-2026.tsv`, avec une ligne d'en-tête puis une ligne par célébration :
 
 ```text
-date	role	label	annotation	precedence	nature	color	period	week
-2026-01-01	primary	Sollemnitas Sanctæ Dei Genetricis Mariæ		SollemnitatesMaiores	Sollemnitas	Albus	TempusNativitatis	1
+date	role	label	annotation	precedence	nature	color	period	week	disposition
+2026-01-01	primary	Sollemnitas Sanctæ Dei Genetricis Mariæ		SollemnitatesMaiores	Sollemnitas	Albus	TempusNativitatis	1	Celebranda
 ```
 
 `--format` accepte `text` (défaut), `tsv` et `labels`, avec `day` comme avec `list`.
@@ -504,8 +537,9 @@ date	role	label	annotation	precedence	nature	color	period	week
 **Résultat attendu :** l'identifiant de la célébration remplace son libellé.
 
 ```text
-2026-12-25  principale  [0x00ca]  (Sollemnitas, Albus)
-2026-12-26  principale  [0x0152]  (Festum, Rubeus)
+2026-12-24  principale  [0x013b]  (Feria, Violaceus, Celebranda)
+2026-12-25  principale  [0x01c2]  (Sollemnitas, Albus, Celebranda)
+2026-12-26  principale  [0x026f]  (Festum, Rubeus, Celebranda)
 ```
 
 `--no-labels` ne se combine ni avec `--lang` ni avec `--format labels`.
@@ -522,11 +556,11 @@ date	role	label	annotation	precedence	nature	color	period	week
 
 ```text
 brut
-  compat_id=b69f3784dddef1ecb76be52599dec6862f10961438beaa9398455b8218485e13
+  compat_id=9a42d8fcdbee22602e6b10ded5b6aeb7412cc4dc81e8023e2565bf7eec891896
   year=2026 doy=67
-  primary_index=42 secondary_offset=47 secondary_count=1 occurrence_flags=0x0c liturgical_week=3
-  registry_index=42 feast_id=0x0066 flags=0x1031
-  registry_index=41 feast_id=0x00d7 flags=0x200b
+  primary_index=76 secondary_offset=59 secondary_count=1 occurrence_flags=0x0c liturgical_week=3
+  registry_index=76 feast_id=0x005c flags=0x1031
+  registry_index=437 feast_id=0x01cf flags=0x1b0b
 ```
 
 `--raw` est réservé à `day`, au format `text`.

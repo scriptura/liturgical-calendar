@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use liturgical_calendar_core::{FeastEntry, TimelineEntry, ffi};
+use liturgical_calendar_core::{FeastEntry, Nature, TimelineEntry, ffi};
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::{
     FeastRegistry, MONTH_STARTS, build_effective_registry, compile_effective_with_i18n,
@@ -114,10 +114,16 @@ fn secondaries(kald: &[u8], e: &TimelineEntry) -> Vec<u16> {
 fn key(c: &Compiled, year: u16, index: u16) -> (u8, u8, Reverse<usize>, &str) {
     let f = feast(&c.kald, index);
     let slug = c.slugs[&f.feast_id].as_str();
-    let def = c.registry.get(slug).unwrap();
+    let precedence = f.precedence().unwrap() as u8;
+    // Une férie n'a pas de `FeastDef` : principale seulement, sa préséance
+    // suffit à la placer avant les secondaires.
+    let Some(def) = c.registry.get(slug) else {
+        assert_eq!(f.nature().unwrap(), Nature::Feria, "{slug}");
+        return (precedence, 3, Reverse(0), slug);
+    };
     let version = def.active_version_for(year).unwrap();
     (
-        f.precedence().unwrap() as u8,
+        precedence,
         def.class.unwrap() as u8,
         Reverse(version.specificity),
         slug,

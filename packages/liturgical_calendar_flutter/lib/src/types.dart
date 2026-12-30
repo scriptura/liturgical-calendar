@@ -206,6 +206,29 @@ enum Nature {
   }
 }
 
+/// Statut calendaire d'une occurrence — bits [9:8] de [KalFeastEntry.flags].
+///
+/// Résolu par la Forge ; les quatre valeurs sont valides.
+enum Disposition {
+  /// À observer telle quelle.
+  celebranda(0),
+
+  /// Peut être célébrée ou laissée au profit d'une alternative.
+  alternativa(1),
+
+  /// Non célébrée en tant que telle ; commémoraison permise.
+  commemorabilis(2),
+
+  /// Ni célébrée ni commémorée ; trace documentaire.
+  omissa(3);
+
+  final int value;
+  const Disposition(this.value);
+
+  /// Totale : seuls les deux bits de poids faible sont lus.
+  static Disposition fromBits(int v) => Disposition.values[v & 0x03];
+}
+
 // ── Data classes ─────────────────────────────────────────────────────────────
 
 /// Données d'occurrence journalière — copie Dart de [KalTimelineEntry].
@@ -300,6 +323,9 @@ class FeastEntryData {
   final LiturgicalColor? color;
   final Nature?          nature;
 
+  /// Statut calendaire de l'occurrence.
+  final Disposition disposition;
+
   /// `true` si une messe de vigile propre est associée à cette fête
   /// (invariant corpus — indépendant du jour).
   final bool hasVigilMass;
@@ -310,6 +336,7 @@ class FeastEntryData {
     required this.precedence,
     required this.color,
     required this.nature,
+    required this.disposition,
     required this.hasVigilMass,
   });
 
@@ -321,8 +348,8 @@ class FeastEntryData {
       flagsRaw:    f,
       precedence:  Precedence.fromValue(f & 0x000F),
       color:       LiturgicalColor.fromValue((f >> 4) & 0x000F),
-      // bits [10:8] réservés nuls en v6 — LiturgicalPeriod supprimé de FeastEntry.
       nature:      Nature.fromValue((f >> 11) & 0x0007),
+      disposition: Disposition.fromBits(f >> 8),
       hasVigilMass: (f & (1 << 14)) != 0,
     );
   }
@@ -332,7 +359,8 @@ class FeastEntryData {
       'feastId: $feastId, '
       'precedence: $precedence, '
       'color: $color, '
-      'nature: $nature'
+      'nature: $nature, '
+      'disposition: $disposition'
       ')';
 }
 

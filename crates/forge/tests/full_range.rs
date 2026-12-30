@@ -322,7 +322,8 @@ fn full_range_dominica_ii_2026_segment_i() {
 // 9. Non-régression — Mercredi des Cendres 2026
 // ---------------------------------------------------------------------------
 
-/// Mercredi des Cendres 2026 (DOY=48) doit être présent ; DOY=49 doit être vide.
+/// Mercredi des Cendres 2026 (DOY=48) doit être présent ; DOY=49 porte la férie
+/// du jeudi après les Cendres.
 #[test]
 fn full_range_ash_wednesday_early_easter_2026() {
     let kald = &kalds().0;
@@ -334,7 +335,17 @@ fn full_range_ash_wednesday_early_easter_2026() {
     );
 
     let e49 = unsafe { read_entry(kald, 2026, 49) };
-    assert_eq!(e49.primary_index, 0, "DOY 49 doit être vide en 2026");
+    let mut feria = liturgical_calendar_core::entry::FeastEntry::zeroed();
+    // SAFETY : tampon et sortie valides pour la durée de l'appel.
+    unsafe {
+        liturgical_calendar_core::ffi::kal_read_feast(
+            kald.as_ptr(),
+            kald.len(),
+            e49.primary_index,
+            &mut feria,
+        )
+    };
+    assert_eq!(feria.feast_id, full_range().ids["feria_v_post_cineres"]);
 }
 
 // ---------------------------------------------------------------------------
@@ -349,27 +360,34 @@ fn full_range_ash_wednesday_early_easter_2026() {
 /// insertion (année 1969), ignorant les entrées `history` ultérieures.
 #[test]
 fn full_range_immaculati_cordis_flags_post_1996() {
+    // 9 juin 2029, sans autre mémoire obligatoire : l'entrée de 1996 donne 9.
+    let flags = immaculati_flags(2029, 160);
+    assert_eq!(
+        flags & 0x000F,
+        9,
+        "history depuis 1996, et non l'entrée 1969"
+    );
+
+    // 13 juin 2026, avec saint Antoine : règle de 1998, les deux facultatives.
+    let flags = immaculati_flags(2026, 164);
+    assert_eq!(flags & 0x000F, 11);
+    assert_eq!((flags >> 8) & 0x3, 1, "Alternativa");
+}
+
+/// `flags` d'Immaculati Cordis, principale ou secondaire du jour.
+fn immaculati_flags(year: u16, doy: u16) -> u16 {
     use liturgical_calendar_core::ffi::{kal_read_feast, kal_read_secondary};
 
-    const DOY: u16 = 164; // 13 juin
-    const YEAR: u16 = 2026;
     let feast_id_immaculati: u16 = full_range().ids[SLUG_IMMACULATI];
-    const PREC_OBL_GEN: u8 = 9; // MemoriaeObligatoriaGenerales
-
     let kald = &kalds().0;
     let ptr = kald.as_ptr();
     let len = kald.len();
 
-    let entry = unsafe { read_entry(kald, YEAR, DOY) };
+    let entry = unsafe { read_entry(kald, year, doy) };
     assert!(
         !entry.is_padding(),
-        "DOY {DOY} {YEAR} : Padding Entry inattendu"
+        "DOY {doy} {year} : Padding Entry inattendu"
     );
-    assert!(
-        entry.secondary_count >= 1,
-        "aucune secondaire — Immaculati manquant"
-    );
-
     // Chercher Immaculati Cordis parmi primary + secondaries.
     let mut immaculati_flags: Option<u16> = None;
 
@@ -381,7 +399,7 @@ fn full_range_immaculati_cordis_flags_post_1996() {
     }
 
     // Vérifier secondaries
-    if immaculati_flags.is_none() {
+    if immaculati_flags.is_none() && entry.secondary_count > 0 {
         let mut sec = vec![0u16; entry.secondary_count as usize];
         unsafe {
             kal_read_secondary(
@@ -403,14 +421,5 @@ fn full_range_immaculati_cordis_flags_post_1996() {
         }
     }
 
-    let flags = immaculati_flags
-        .expect("Immaculati Cordis introuvable en primary ni secondary pour 2026 doy=164");
-
-    let prec = (flags & 0x000F) as u8;
-    assert_eq!(
-        prec, PREC_OBL_GEN,
-        "Immaculati Cordis 2026 : precedence binaire={prec}, \
-         attendu {PREC_OBL_GEN} (MemoriaeObligatoriaGenerales, history depuis 1996) — \
-         régression : registre gelé sur l'entrée 1969 (prec=11, MemoriaeAdLibitum)"
-    );
+    immaculati_flags.unwrap_or_else(|| panic!("Immaculati Cordis introuvable, {year} doy={doy}"))
 }

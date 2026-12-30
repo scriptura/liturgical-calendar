@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 
 use crate::error::{ForgeError, ParseError, RegistryError};
 use crate::registry::{
-    Color, LiturgicalClass, MobileAnchor, Nature, SundayOrdinal, Temporality, TransferAnchor,
-    TransferDef, TransferTarget,
+    Color, LiturgicalClass, MemorialCoincidencePolicy, MobileAnchor, Nature, SundayOrdinal,
+    Temporality, TransferAnchor, TransferDef, TransferTarget,
 };
 
 // ---------------------------------------------------------------------------
@@ -558,6 +558,8 @@ pub struct SourceFeast {
     pub class: Option<LiturgicalClass>,
     /// `None` = clé absente (delta de métadonnées racine) ; jamais `Some(vec![])`.
     pub history: Option<Vec<SourceHistoryEntry>>,
+    /// Métadonnée racine ; `None` = héritée.
+    pub memorial_coincidence_policy: Option<MemorialCoincidencePolicy>,
 }
 
 #[derive(Deserialize)]
@@ -568,6 +570,16 @@ struct YamlSourceFeast {
     class: Option<String>,
     #[serde(default)]
     history: Option<Vec<YamlSourceHistoryEntry>>,
+    #[serde(default)]
+    memorial_coincidence_policy: Option<YamlMemorialCoincidencePolicy>,
+}
+
+/// Domaine YAML fermé : toute autre valeur est rejetée à la désérialisation.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum YamlMemorialCoincidencePolicy {
+    AmbaeAdLibitum,
+    PraecedentiaOrdinaria,
 }
 
 #[derive(Deserialize)]
@@ -684,6 +696,14 @@ pub fn parse_source_feast(slug: &str, content: &str) -> Result<SourceFeast, Forg
         slug: slug.to_string(),
         class,
         history,
+        memorial_coincidence_policy: yaml.memorial_coincidence_policy.map(|p| match p {
+            YamlMemorialCoincidencePolicy::AmbaeAdLibitum => {
+                MemorialCoincidencePolicy::BothOptional
+            }
+            YamlMemorialCoincidencePolicy::PraecedentiaOrdinaria => {
+                MemorialCoincidencePolicy::DefaultPrecedence
+            }
+        }),
     })
 }
 

@@ -18,7 +18,7 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 }
 
 // ── Capacités ─────────────────────────────────────────────────────────────────
-// .kald v7 : 96 octets header + Registry + Timeline + Pool.
+// .kald v8 : 96 octets header + Registry + Timeline + Pool.
 // Plage par défaut : 431 ans × 366 slots × 8 octets ≈ 1.26 MB Timeline.
 // KALD_CAP borne la plage chargeable à environ 700 ans.
 // Registry : ~4000 fêtes × 4 octets ≈ 16 KB.
@@ -165,7 +165,7 @@ pub extern "C" fn kal_wasm_alloc_lits(len: u32) -> u32 {
 // Phase 2 — commit
 // ═════════════════════════════════════════════════════════════════════════════
 
-/// Valide le `.kald` v7 par `kal_validate_header` : contrôle structurel de
+/// Valide le `.kald` v8 par `kal_validate_header` : contrôle structurel de
 /// l'en-tête (dont octets réservés et rite) puis SHA-256 de tout le fichier
 /// hors emplacement du checksum.
 /// Passe l'état à `KaldLoaded` si OK : le `.lits` doit être (re)commité.
@@ -249,7 +249,7 @@ unsafe fn check_lits() -> i32 {
 ///   [6]    liturgical_week  u8   — 0 = N/A, 1–34 = semaine active
 ///   [7]    _reserved        u8   — nul
 ///
-/// Un jour sans fête propre (`primary_index == 0`) porte néanmoins
+/// Un jour sans principal (`primary_index == 0`) porte néanmoins
 /// `occurrence_flags[4:2]` et `liturgical_week` ; le slot 59 d'une année non
 /// bissextile est entièrement nul.
 #[unsafe(no_mangle)]

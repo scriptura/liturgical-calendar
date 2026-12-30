@@ -69,6 +69,9 @@ struct YamlIdentityProbe {
     class: Option<String>,
     #[serde(default)]
     history: Option<Vec<serde_yml::Mapping>>,
+    /// Métadonnée liturgique : admise, non interprétée ici.
+    #[serde(default, rename = "memorial_coincidence_policy")]
+    _memorial_coincidence_policy: Option<serde_yml::Value>,
 }
 
 /// Extrait le probe d'identité d'un fichier de célébration (fonction pure).
@@ -348,12 +351,14 @@ impl FeastIdTable {
     pub fn ids_for(&self, registry: &FeastRegistry) -> Result<BTreeMap<String, u16>, ForgeError> {
         registry
             .iter()
-            .map(|f| &f.slug)
-            .chain(&registry.ferial)
+            .map(|f| f.slug.as_str())
+            .chain(registry.ferial.slugs())
             .map(|slug| {
                 self.get(slug)
-                    .map(|id| (slug.clone(), id))
-                    .ok_or_else(|| ForgeError::MissingFeastId { slug: slug.clone() })
+                    .map(|id| (slug.to_owned(), id))
+                    .ok_or_else(|| ForgeError::MissingFeastId {
+                        slug: slug.to_owned(),
+                    })
             })
             .collect()
     }

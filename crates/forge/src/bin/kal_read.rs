@@ -688,7 +688,8 @@ fn cell(text: &str) -> String {
     text.replace(['\t', '\n', '\r'], " ")
 }
 
-const TSV_HEADER: &str = "date\trole\tlabel\tannotation\tprecedence\tnature\tcolor\tperiod\tweek\n";
+const TSV_HEADER: &str =
+    "date\trole\tlabel\tannotation\tprecedence\tnature\tcolor\tperiod\tweek\tdisposition\n";
 
 /// Données communes aux lignes d'un même emplacement.
 struct Slot {
@@ -717,7 +718,7 @@ fn push_rows(
         }
         let _ = writeln!(
             out,
-            "{date}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{date}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:?}",
             if c.primary { "primary" } else { "secondary" },
             text.as_ref().map_or_else(String::new, |t| cell(t.label)),
             text.as_ref()
@@ -728,6 +729,7 @@ fn push_rows(
             name(c.feast.color()),
             name(entry.liturgical_period()),
             entry.liturgical_week,
+            c.feast.disposition(),
         );
     }
     Ok(())
@@ -812,6 +814,7 @@ fn run_day(args: &DayArgs) -> Result<String, Failure> {
                 None => out.push_str("  libellé    : (libellé absent)\n"),
             }
         }
+        let _ = writeln!(out, "  statut     : {:?}", c.feast.disposition());
         let _ = writeln!(out, "  nature     : {}", name(c.feast.nature()));
         let _ = writeln!(out, "  rang       : {}", name(c.feast.precedence()));
         let _ = writeln!(out, "  couleur    : {}", name(c.feast.color()));
@@ -922,7 +925,7 @@ fn run_list(args: &ListArgs) -> Result<String, Failure> {
                 };
                 let _ = writeln!(
                     out,
-                    "{date}  {}  {text}  ({}, {})",
+                    "{date}  {}  {text}  ({}, {}, {:?})",
                     if c.primary {
                         "principale"
                     } else {
@@ -930,6 +933,7 @@ fn run_list(args: &ListArgs) -> Result<String, Failure> {
                     },
                     name(c.feast.nature()),
                     name(c.feast.color()),
+                    c.feast.disposition(),
                 );
             }
         }

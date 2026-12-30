@@ -108,7 +108,7 @@ Les règles suivantes sont normatives :
 - `exclude` est facultatif ; lorsqu'il est présent, sa valeur est une liste non vide de slugs conformes à la syntaxe du corpus.
 - Un même slug ne peut apparaître qu'une fois dans une liste `exclude`.
 - Pour chaque année où une exclusion est active, le slug doit être présent dans le résultat des sources moins spécifiques avant application de l'exclusion. À défaut, l'exclusion est orpheline et la compilation échoue.
-- Une source ne peut pas exclure et déclarer simultanément le même slug pour une même période. Cette contradiction est une erreur.
+- Une source ne peut pas exclure et déclarer simultanément le même slug pour une même période. Cette contradiction est une erreur. Déclarer `memorial_coincidence_policy`, même sans `history`, compte comme une déclaration ; l'exclusion efface la politique héritée.
 - Une exclusion ne retire jamais un slug de l'univers global d'identité.
 - Une exclusion ne modifie pas les données des sources précédentes.
 - Les bornes des entrées `history` suivent les règles temporelles générales du contrat YAML.

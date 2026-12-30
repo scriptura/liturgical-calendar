@@ -1,6 +1,7 @@
 //! Étape 5 — Day Materialization : Timeline + vespers lookahead.
 //!
-//! - `encode_feast_flags` n'encode pas la période : `FeastEntry.flags[10:8]` sont nuls.
+//! - `encode_feast_flags` n'encode pas la période ; `FeastEntry.flags[9:8]` porte
+//!   la disposition.
 //! - `build_feast_registry` n'utilise pas `season_boundaries`.
 //! - `generate_year` écrit `occurrence_flags[4:2]` (period) et `liturgical_week`
 //!   pour tous les slots sauf le DOY 59 des années non bissextiles, y compris les
@@ -14,7 +15,7 @@ use std::collections::BTreeMap;
 
 use liturgical_calendar_core::{
     entry::{FeastEntry, TimelineEntry},
-    types::{Color, LiturgicalPeriod, Nature},
+    types::{Color, Disposition, LiturgicalPeriod, Nature},
 };
 
 use crate::{
@@ -24,7 +25,7 @@ use crate::{
     composition::SourceId,
     error::{BoundaryAnomaly, ForgeError},
     registry::{self, FeastRegistry, Temporality},
-    resolution::{DEI_GENETRIX_SLUG, ResolvedCalendar},
+    resolution::{DEI_GENETRIX_SLUG, PlacedFeast, ResolvedCalendar},
     years::MAX_CORPUS_YEAR,
 };
 
@@ -123,7 +124,8 @@ impl PoolBuilder {
 /// Layout :
 /// - bits [3:0]   → `precedence`
 /// - bits [7:4]   → `color`
-/// - bits [10:8]  → réservés, nuls
+/// - bits [9:8]   → `disposition`
+/// - bit  [10]    → réservé, nul
 /// - bits [13:11] → `nature`
 /// - bit  [14]    → `has_vigil_mass`
 /// - bit  [15]    → réservé, nul
@@ -132,12 +134,25 @@ pub(crate) fn encode_feast_flags(
     color: Color,
     nature: Nature,
     has_vigil_mass: bool,
+    disposition: Disposition,
 ) -> u16 {
     (precedence as u16)
-        | ((color as u16)          << 4)
-        // bits [10:8] réservés nuls
-        | ((nature as u16)         << 11)
+        | ((color as u16) << 4)
+        | ((disposition as u16) << 8)
+        | ((nature as u16) << 11)
         | ((has_vigil_mass as u16) << 14)
+}
+
+/// Flags d'une célébration placée : clé de déduplication du registre avec
+/// `feast_id`, commune à `register_year` et `generate_year`.
+fn flags_of(f: &PlacedFeast) -> u16 {
+    encode_feast_flags(
+        f.precedence,
+        f.color,
+        f.nature,
+        f.has_vigil_mass,
+        f.disposition,
+    )
 }
 
 // ─── liturgical_week_of ───────────────────────────────────────────────────────
@@ -158,7 +173,12 @@ pub(crate) fn encode_feast_flags(
 /// | DiesSancti          | 6           | fixe (Hebdomada VI Quadragesimae)   |
 /// | TriduumPaschale     | 0           | pas d'ordinal applicable            |
 /// | TempusPaschale      | 1–7         | `⌊(doy − easter) / 7⌋ + 1`          |
-fn liturgical_week_of(year: u16, doy: u16, period: LiturgicalPeriod, sb: &SeasonBoundaries) -> u8 {
+pub(crate) fn liturgical_week_of(
+    year: u16,
+    doy: u16,
+    period: LiturgicalPeriod,
+    sb: &SeasonBoundaries,
+) -> u8 {
     match period {
         LiturgicalPeriod::TempusOrdinarium => {
             if doy > sb.pentecost {
@@ -212,22 +232,10 @@ pub(crate) fn register_year(
     ensure_leap_slot_empty(resolved)?;
 
     for day in resolved.days.values() {
-        let primary_flags = encode_feast_flags(
-            day.primary.precedence,
-            day.primary.color,
-            day.primary.nature,
-            day.primary.has_vigil_mass,
-        );
-        builder.get_or_insert(day.primary.feast_id, primary_flags)?;
+        builder.get_or_insert(day.primary.feast_id, flags_of(&day.primary))?;
 
         for secondary in &day.secondary_feasts {
-            let sec_flags = encode_feast_flags(
-                secondary.precedence,
-                secondary.color,
-                secondary.nature,
-                secondary.has_vigil_mass,
-            );
-            builder.get_or_insert(secondary.feast_id, sec_flags)?;
+            builder.get_or_insert(secondary.feast_id, flags_of(secondary))?;
         }
     }
 
@@ -312,12 +320,7 @@ pub(crate) fn generate_year(
             });
         }
 
-        let primary_flags = encode_feast_flags(
-            day.primary.precedence,
-            day.primary.color,
-            day.primary.nature,
-            day.primary.has_vigil_mass,
-        );
+        let primary_flags = flags_of(&day.primary);
         let primary_index = feast_registry
             .index_of(day.primary.feast_id, primary_flags)
             .ok_or(ForgeError::FeastNotInRegistry {
@@ -331,8 +334,7 @@ pub(crate) fn generate_year(
                 .secondary_feasts
                 .iter()
                 .map(|f| {
-                    let sec_flags =
-                        encode_feast_flags(f.precedence, f.color, f.nature, f.has_vigil_mass);
+                    let sec_flags = flags_of(f);
                     feast_registry.index_of(f.feast_id, sec_flags).ok_or(
                         ForgeError::FeastNotInRegistry {
                             feast_id: f.feast_id,

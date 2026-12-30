@@ -243,6 +243,41 @@ pub enum ForgeError {
     },
 
     // ── Résolution, matérialisation, packing ───────────────────────────────
+    /// Trois mémoires obligatoires ou plus le même jour, dont une au moins en
+    /// `ambae_ad_libitum` : la règle de 1998 ne couvre que deux occurrences.
+    TooManyObligatoryMemorials {
+        year: u16,
+        doy: u16,
+        slugs: Vec<String>,
+    },
+    /// Une date de référence de la projection des féries n'a pas exactement une
+    /// occurrence en janvier dans le calendrier résolu.
+    FerialAnchorInvalid {
+        year: u16,
+        slug: &'static str,
+        doys: Vec<u16>,
+    },
+    /// Le catalogue fériel du rite n'a pas d'identité pour un jour férial.
+    FerialIdentityMissing {
+        year: u16,
+        doy: u16,
+        family: crate::feriae::FeriaFamily,
+    },
+    /// Combinaison (préséance de la principale, occurrence) absente de la table
+    /// des dispositions.
+    DispositionOutOfTable {
+        year: u16,
+        doy: u16,
+        slug: String,
+        primary_precedence: u8,
+    },
+    /// La politique de coïncidence agit sur une célébration qui n'est pas une
+    /// mémoire.
+    CoincidenceOnNonMemorial {
+        year: u16,
+        doy: u16,
+        slug: String,
+    },
     /// V7 — Deux Solennités irréconciliables sur le même slot DOY.
     SolemnityCollision {
         slug_a: String,
