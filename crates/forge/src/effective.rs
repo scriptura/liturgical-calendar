@@ -204,8 +204,8 @@ fn merge_effective(
     let mut registry = FeastRegistry::new();
     for slug in slugs {
         let merged = merge_feast(slug, target, epochs, sources, exclusions)?;
-        if merged.excluded {
-            registry.excluded.insert(slug.to_string());
+        if let Some(removed) = merged.excluded {
+            registry.excluded.insert(slug.to_string(), removed);
         }
         if let Some(def) = merged.def {
             registry.insert(def);
@@ -245,8 +245,10 @@ impl Segment<'_> {
 struct Merged {
     /// `None` : aucune présence effective sur 1969–9999.
     def: Option<FeastDef>,
-    /// Au moins une exclusion a effectivement retiré ce slug.
-    excluded: bool,
+    /// `Some` si au moins une exclusion a effectivement retiré ce slug. Porte
+    /// les intervalles dont la célébration est absente du fait d'une exclusion
+    /// (vide si chaque retrait est suivi d'une réintroduction).
+    excluded: Option<Vec<(u16, u16)>>,
 }
 
 fn merge_feast(
@@ -296,13 +298,14 @@ fn merge_feast(
         .flat_map(|e| e.chain.iter())
         .any(|id| excluding(id).next().is_some());
     let mut excluded = false;
+    let mut removed: Vec<(u16, u16)> = Vec::new();
 
     if !introduced_somewhere && !has_exclusion {
         // Slug défini uniquement par des sources hors chaîne : impossible par
         // construction de `merge_effective`, mais rien à produire.
         return Ok(Merged {
             def: None,
-            excluded,
+            excluded: excluded.then_some(removed),
         });
     }
 
@@ -364,6 +367,7 @@ fn merge_feast(
         let mut specificity = 0usize;
         // Dernière déclaration de la chaîne ; `None` = aucune.
         let mut policy = None;
+        let mut cleared = false;
         for (position, id) in epoch.chain.iter().enumerate() {
             let declared =
                 history_in(id).and_then(|h| h.iter().position(|e| e.from <= from && from <= e.to));
@@ -391,6 +395,7 @@ fn merge_feast(
                 active.clear();
                 policy = None;
                 excluded = true;
+                cleared = true;
                 continue;
             }
             // Une politique racine compte même sans entrée `history` active.
@@ -405,6 +410,9 @@ fn merge_feast(
             specificity = position;
         }
         if active.is_empty() {
+            if cleared {
+                removed.push((from, to));
+            }
             continue;
         }
         let segment = Segment {
@@ -424,7 +432,7 @@ fn merge_feast(
         // Jamais actif sur 1969–9999 pour cette cible : aucune contribution.
         return Ok(Merged {
             def: None,
-            excluded,
+            excluded: excluded.then_some(removed),
         });
     }
 
@@ -517,7 +525,7 @@ fn merge_feast(
             class: Some(class),
             history,
         }),
-        excluded,
+        excluded: excluded.then_some(removed),
     })
 }
 

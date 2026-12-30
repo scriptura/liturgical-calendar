@@ -23,14 +23,14 @@ const LITS_CHECKSUM = -34;
 const LITS_CONTENT = -35;
 const YEAR = 2026;
 
-// ── Fixtures KALD v7 / LITS v2 ───────────────────────────────────────────────
+// ── Fixtures KALD v8 / LITS v2 ───────────────────────────────────────────────
 
 // Une année ; 1er janvier : une principale (ids[0]) et une secondaire (ids[1]).
 function makeKald(ids) {
 	const poolOffset = 96 + 2 * 4 + 366 * 8;
 	const b = Buffer.alloc(poolOffset + 2);
 	b.write("KALD", 0);
-	b.writeUInt16LE(7, 4); // version
+	b.writeUInt16LE(8, 4); // version
 	b.writeUInt16LE(YEAR, 8); // epoch
 	b.writeUInt16LE(1, 10); // range
 	b.writeUInt32LE(366, 12);
@@ -39,7 +39,7 @@ function makeKald(ids) {
 	b.writeUInt32LE(96, 24);
 	b.writeUInt32LE(2, 28); // registry_count
 	b.write("romanus", 36);
-	b.writeBigUInt64LE(0x0007070605040208n, 52); // layout_discriminant
+	b.writeBigUInt64LE(0x0008070605040208n, 52); // layout_discriminant
 	b.writeUInt16LE(ids[0], 96);
 	b.writeUInt16LE(ids[1], 100);
 	b.writeUInt16LE(1, 104); // jour 0 : primary_index

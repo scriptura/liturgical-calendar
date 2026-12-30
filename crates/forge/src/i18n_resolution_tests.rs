@@ -777,3 +777,87 @@ fn real_corpus_resolution() {
         "1969 : le propre diocésain n'est pas encore applicable"
     );
 }
+
+// ── Avertissements « jamais active » et exclusions (ADR-016) ─────────────────
+
+/// Slugs signalés « jamais actifs », avec la source du dictionnaire.
+fn inactive(d: &[I18nDiagnostic]) -> Vec<(&str, &str)> {
+    d.iter()
+        .filter_map(|x| match x {
+            I18nDiagnostic::InactiveEntry { source, slug, .. } => {
+                Some((source.as_str(), slug.as_str()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Exclusion sur toute la plage : la traduction générale reste légitime pour les
+/// autres cibles, elle ne doit rien signaler.
+#[test]
+fn an_identity_excluded_over_the_whole_range_is_not_reported() {
+    let r = Rite::new("excluded_everywhere");
+    r.feast("generale", "alpha", 7, 10, 1969)
+        .i18n("generale", "la", "alpha", "  - label: \"Alpha\"\n")
+        .i18n("generale", "fr", "alpha", "  - label: \"Alpha\"\n")
+        .write(
+            "conferentiarum/c/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n    exclude:\n      - alpha\n",
+        );
+    let (_, _, d) = run(&r, "conferentiarum/c").unwrap();
+    assert!(inactive(&d).is_empty(), "{d:?}");
+}
+
+/// Sans exclusion, une entrée qui ne rencontre jamais l'existence de la
+/// célébration reste signalée, y compris à côté d'un slug exclu.
+#[test]
+fn an_entry_never_active_without_exclusion_is_still_reported() {
+    let r = Rite::new("inactive_not_excluded");
+    r.feast("generale", "alpha", 7, 10, 1969)
+        .i18n("generale", "la", "alpha", "  - label: \"Alpha\"\n")
+        .feast("generale", "beta", 7, 11, 2000)
+        .i18n(
+            "generale",
+            "la",
+            "beta",
+            "  - from: 1969\n    to: 1999\n    label: \"Beta vetus\"\n  - from: 2000\n    label: \"Beta\"\n",
+        )
+        .write(
+            "conferentiarum/c/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n    exclude:\n      - alpha\n",
+        );
+    let (_, _, d) = run(&r, "conferentiarum/c").unwrap();
+    assert_eq!(inactive(&d), vec![("generale", "beta")]);
+}
+
+/// Exclusion bornée à un segment : les entrées actives avant et après restent
+/// résolues, l'entrée couvrant le seul segment exclu est silencieuse, et une
+/// entrée inactive pour une autre raison reste signalée.
+#[test]
+fn a_segment_exclusion_only_silences_the_entries_it_hides() {
+    let r = Rite::new("excluded_segment");
+    r.feast("generale", "alpha", 7, 10, 1980)
+        .i18n(
+            "generale",
+            "la",
+            "alpha",
+            "  - from: 1969\n    to: 1979\n    label: \"Alpha ante\"\n  - from: 1980\n    to: 1999\n    label: \"Alpha I\"\n  - from: 2000\n    to: 2009\n    label: \"Alpha latens\"\n  - from: 2010\n    label: \"Alpha III\"\n",
+        )
+        .write(
+            "conferentiarum/c/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n    to: 1999\n  - from: 2000\n    to: 2009\n    exclude:\n      - alpha\n  - from: 2010\n",
+        );
+    let (t, _, d) = run(&r, "conferentiarum/c").unwrap();
+    let ids = ids_for(&r, "conferentiarum/c");
+    assert_eq!(at(&t, &ids, "alpha", "la", 1990).0, "Alpha I");
+    assert_eq!(at(&t, &ids, "alpha", "la", 2020).0, "Alpha III");
+    // Seule l'entrée 1969–1979, antérieure à l'existence, est signalée.
+    let reported: Vec<(u16, u16)> = d
+        .iter()
+        .filter_map(|x| match x {
+            I18nDiagnostic::InactiveEntry { from, to, .. } => Some((*from, *to)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reported, vec![(1969, 1979)]);
+}

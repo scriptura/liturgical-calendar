@@ -85,7 +85,7 @@ function label(exports) {
 
 const litsName = (kald, locale) => kald.replace(/\.kald$/, `_${locale}.lits`);
 
-test("app.js déclare les trois calendriers attendus, produits par la Forge, en v7", () => {
+test("app.js déclare les trois calendriers attendus, produits par la Forge, en v8", () => {
 	assert.deepEqual(KALDS, [
 		"romanus_conferentiarum_galliae.kald",
 		"romanus_dioecesana_sancti_stephani.kald",
@@ -94,7 +94,7 @@ test("app.js déclare les trois calendriers attendus, produits par la Forge, en 
 	for (const name of KALDS) {
 		const b = read(name);
 		assert.equal(b.subarray(0, 4).toString(), "KALD");
-		assert.equal(b.readUInt16LE(4), 7, `${name} : version`);
+		assert.equal(b.readUInt16LE(4), 8, `${name} : version`);
 	}
 	for (const name of DECLARED.filter((f) => f.endsWith(".lits"))) {
 		const b = read(name);

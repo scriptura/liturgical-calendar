@@ -60,7 +60,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use liturgical_calendar_core::{
-    Disposition, FeastEntry, LiturgicalPeriod, Nature, TimelineEntry, ffi,
+    Disposition, FeastEntry, LiturgicalPeriod, Nature, Precedence, TimelineEntry, ffi,
 };
 use liturgical_calendar_forge::composition::SourceId;
 use liturgical_calendar_forge::identity::list_rite_sources;
@@ -896,4 +896,51 @@ fn christmas_octave_memorials_become_commemorations() {
     }
     // Témoin : 2 janvier, mémoire obligatoire hors octave.
     assert_eq!(calendar.primary_nature((2026, 1, 2)), Nature::Memoria);
+}
+
+// Fondement normatif identifié : Notification Prot. 2671/98/L (8 décembre
+// 1998). Coïncidant avec une autre mémoire obligatoire, le Cœur immaculé et
+// cette mémoire deviennent toutes deux facultatives cette année-là.
+#[test]
+fn immaculate_heart_coincidences_make_both_memorials_optional() {
+    const HEART: &str = "immaculati_cordis_beatae_mariae_virginis";
+    let calendar = general();
+    for (date, other) in [
+        ((2026, 6, 13), "antonii_de_padova"),
+        ((2027, 6, 5), "bonifatii"),
+    ] {
+        let e = calendar.on(date);
+        let primary = calendar.feast(e.primary_index);
+        let secondaries = calendar.secondary_feasts(&e);
+        assert_eq!(calendar.slug(primary.feast_id), HEART, "{date:?}");
+        assert_eq!(secondaries.len(), 1, "{date:?}");
+        assert_eq!(calendar.slug(secondaries[0].feast_id), other, "{date:?}");
+        for f in [&primary, &secondaries[0]] {
+            assert_eq!(f.disposition(), Disposition::Alternativa, "{date:?}");
+            assert_eq!(f.precedence().unwrap(), Precedence::MemoriaeAdLibitum);
+        }
+    }
+}
+
+// Invariant : le 1er janvier, sainte Marie Mère de Dieu est toujours la
+// célébration principale, dans le calendrier général comme dans chaque propre
+// publié. La plage commence en 1970 : le calendrier réformé entre en vigueur au
+// premier dimanche de l'Avent 1969, et non au 1er janvier 1969.
+#[test]
+fn january_first_is_always_the_mother_of_god() {
+    for (name, calendar) in calendars() {
+        for year in 1970..=LAST_YEAR {
+            let e = calendar.on((year, 1, 1));
+            let primary = calendar.feast(e.primary_index);
+            assert_eq!(
+                primary.feast_id, calendar.ids[MOTHER_OF_GOD],
+                "{name} {year}"
+            );
+            assert_eq!(
+                primary.disposition(),
+                Disposition::Celebranda,
+                "{name} {year}"
+            );
+        }
+    }
 }

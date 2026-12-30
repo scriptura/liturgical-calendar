@@ -1,4 +1,0 @@
-version: 1
-# Pratique des ordos français (2026, 2027) : résolution ordinaire, neutralise la
-# règle héritée du calendrier général.
-memorial_coincidence_policy: praecedentia_ordinaria

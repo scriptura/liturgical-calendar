@@ -661,7 +661,7 @@ function resolveSecondary(exports, memory, registryIndex, year) {
 	const res = resolveById(exports, memory, feastId, year);
 	if (!res) return null;
 
-	return { ...res, feastFlags };
+	return { ...res, feastId, feastFlags };
 }
 
 // ── Vue annuelle ──────────────────────────────────────────────────────────────
@@ -894,7 +894,7 @@ function renderDay(year, month, day, exports, memory) {
 
 				html += `</caption>`;
 				html += `<tbody>`;
-				html += `<tr><td>Feast ID</td><td>0x${ridx.toString(16).toUpperCase().padStart(4, "0")}</td></tr>`;
+				html += `<tr><td>Feast ID</td><td>0x${resSec.feastId.toString(16).toUpperCase().padStart(4, "0")}</td></tr>`;
 				html += `<tr><td>Précédence</td><td>${PRECEDENCE[sf.precedence] ?? sf.precedence} (${sf.precedence + 1})</td></tr>`;
 				html += `<tr><td>Statut</td><td>${DISPOSITION[sf.disposition]}</td></tr>`;
 				html += `<tr><td>Nature</td><td>${NATURE[sf.nature] ?? sf.nature}</td></tr>`;

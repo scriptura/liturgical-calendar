@@ -1,5 +1,5 @@
 use crate::feriae::FeriaCatalogue;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 // ---------------------------------------------------------------------------
 // Enums sémantiques — INV-FORGE-DERIVE : PartialOrd + Ord requis
@@ -278,9 +278,10 @@ pub struct FeastRegistry {
     /// slug → FeastDef, ordre lexicographique garanti
     pub(crate) feasts: BTreeMap<String, FeastDef>,
     /// Slugs retirés de la cible par `exclude` (ADR-016), sur tout ou partie
-    /// du domaine. La projection i18n en a besoin pour ne pas traiter leurs
-    /// dictionnaires hérités comme orphelins.
-    pub(crate) excluded: BTreeSet<String>,
+    /// du domaine, avec les intervalles d'absence dus à l'exclusion. La
+    /// projection i18n en a besoin pour ne traiter leurs dictionnaires hérités
+    /// ni comme orphelins, ni comme jamais actifs.
+    pub(crate) excluded: BTreeMap<String, Vec<(u16, u16)>>,
     /// Catalogue fériel typé (ADR-014) : identités, libellés et projection
     /// calendaire, sans `FeastDef`.
     pub(crate) ferial: FeriaCatalogue,
@@ -290,7 +291,7 @@ impl FeastRegistry {
     pub fn new() -> Self {
         Self {
             feasts: BTreeMap::new(),
-            excluded: BTreeSet::new(),
+            excluded: BTreeMap::new(),
             ferial: FeriaCatalogue::default(),
         }
     }

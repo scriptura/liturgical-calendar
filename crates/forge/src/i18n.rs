@@ -461,6 +461,26 @@ fn push_run(runs: &mut Vec<(u16, u16)>, from: u16, to: u16) {
     }
 }
 
+/// `true` si l'entrée aurait été active sans `exclude` : sa période recoupe un
+/// intervalle d'absence dû à une exclusion, dans une époque où `source`
+/// appartient à la composition. Son inactivité est alors voulue (ADR-016).
+fn inactive_by_exclusion(
+    epochs: &[CompositionEpoch],
+    registry: &FeastRegistry,
+    source: &SourceId,
+    slug: &str,
+    period: &I18nPeriod,
+) -> bool {
+    registry.excluded.get(slug).is_some_and(|removed| {
+        removed.iter().any(|&(from, to)| {
+            epochs.iter().any(|e| {
+                e.chain.contains(source)
+                    && from.max(e.from).max(period.from) <= to.min(e.to).min(period.to)
+            })
+        })
+    })
+}
+
 /// Résout la projection `.lits` d'une cible. **Aucune I/O.**
 ///
 /// - `epochs` : celles qui ont servi à construire `registry`.
@@ -498,7 +518,7 @@ pub(crate) fn resolve_label_table<'a>(
         for (lang, slugs) in by_lang {
             for slug in slugs.keys() {
                 if registry.get(slug).is_none()
-                    && !registry.excluded.contains(slug)
+                    && !registry.excluded.contains_key(slug)
                     && registry.ferial.get(slug).is_none()
                 {
                     return Err(ParseError::I18nOrphanSlug {
@@ -673,7 +693,9 @@ pub(crate) fn resolve_label_table<'a>(
         for (lang, slugs) in by_lang {
             for (slug, periods) in slugs {
                 for (index, p) in periods.iter().enumerate() {
-                    if !seen.contains(&(source, lang.as_str(), slug.as_str(), index)) {
+                    if !seen.contains(&(source, lang.as_str(), slug.as_str(), index))
+                        && !inactive_by_exclusion(epochs, registry, source, slug, p)
+                    {
                         diagnostics.push(I18nDiagnostic::InactiveEntry {
                             source: source.clone(),
                             lang: lang.clone(),
