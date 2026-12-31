@@ -45,11 +45,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # ── Toolchain Rust 1.100.0 + cible demandée ──────────────────────────
+      # ── Toolchain Rust 1.100.1 + cible demandée ──────────────────────────
       - name: Install Rust 1.100
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
           components: clippy, rustfmt
 
@@ -108,7 +108,7 @@ jobs:
         run: node --test bindings/wasm/tests/lifecycle.test.mjs
 
       # Les artefacts `.kald` / `.lits` consommés par `www/app.js` sont générés
-      # ici depuis le corpus réel par la Forge, dans `www/artifacts/`.
+      # ici depuis le corpus réel par la Forge, dans `artifacts/`.
       # Programme HÔTE : pas de `--target`, donc binaire x86_64 exécuté sur le
       # runner, jamais un binaire wasm32. Aucun code de retour n'est masqué.
       - name: Génération des artefacts (Forge, corpus réel)
@@ -118,10 +118,10 @@ jobs:
             -t generale \
             -t conferentiarum/galliae \
             -t dioecesana/sancti_stephani \
-            --out www/artifacts
+            --out artifacts
 
       # `www/` : le binaire livré, puis le binaire fraîchement compilé, contre
-      # les artefacts générés ci-dessus (`www/artifacts/`), emplacement déclaré
+      # les artefacts générés ci-dessus (`artifacts/`), emplacement déclaré
       # par `ARTIFACTS_ROOT` dans `www/app.js`. Le second détecte un binaire périmé.
       - name: Test intégration www/ (Node)
         if: matrix.wasm
@@ -170,7 +170,7 @@ jobs:
       - name: Install Rust 1.100
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: i686-unknown-linux-gnu
 
       - name: Rust Cache
@@ -197,7 +197,7 @@ jobs:
       - name: Install Rust 1.100
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: thumbv7em-none-eabihf
 
       - name: Build Core (sans std)
@@ -213,11 +213,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # ── Toolchain Rust 1.100.0 ──────────────────────────────────────────
+      # ── Toolchain Rust 1.100.1 ──────────────────────────────────────────
       - name: Install Rust 1.100
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
           targets: x86_64-unknown-linux-gnu
           components: clippy
 
