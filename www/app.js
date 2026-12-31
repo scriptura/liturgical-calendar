@@ -167,12 +167,7 @@ const NATURE = [
 	"Commemoratio",
 	"Feria",
 ];
-const DISPOSITION = [
-	"Celebranda",
-	"Alternativa",
-	"Commemorabilis",
-	"Omissa",
-];
+const DISPOSITION = ["Celebranda", "Alternativa", "Commemorabilis", "Omissa"];
 const PERIOD = [
 	"Tempus Ordinarium",
 	"Tempus Adventus",
@@ -510,7 +505,7 @@ function initCalendarSwitcher() {
 	const options = CALENDARS.map(
 		(calendar) => `<option value="${calendar.id}">${calendar.label}</option>`,
 	).join("");
-	container.innerHTML = `<label for="calendar-select">Calendrier</label><select id="calendar-select">${options}</select>`;
+	container.innerHTML = `<div class="input"><label for="calendar-select" class="sr-only">Calendrier</label><select id="calendar-select">${options}</select></div>`;
 
 	const select = document.getElementById("calendar-select");
 	syncCalendarSelect();

@@ -1,10 +1,10 @@
 version: 1
 class: virgo
 history:
-  - mobile:
+  - from: 1971
+    mobile:
       anchor: pascha
       offset: 13
-    from: 1970
     precedence: 11
     nature: memoria
     color: albus

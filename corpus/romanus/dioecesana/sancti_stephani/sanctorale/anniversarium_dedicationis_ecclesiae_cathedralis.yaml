@@ -1,10 +1,10 @@
 version: 1
 class: proprium
 history:
-  - date:
+  - from: 1971
+    date:
       month: 5
       day: 23
-    from: 1970
     precedence: 4 # precedence: 8 si ailleurs qu'à la cathédrale
     nature: sollemnitas
     color: albus

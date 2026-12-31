@@ -1,10 +1,10 @@
 version: 1
 class: sanctus
 history:
-  - date:
+  - from: 1970 # Date exacte de la création du diocèse : le 26 décembre 1970.
+    date:
       month: 12
       day: 26
-    from: 1970
     # Solennité à Saint-Étienne, fête hors de la ville
     precedence: 8
     nature: festum

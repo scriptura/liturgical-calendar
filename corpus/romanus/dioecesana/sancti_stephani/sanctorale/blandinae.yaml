@@ -1,10 +1,10 @@
 version: 1
 class: sanctus
 history:
-  - date:
+  - from: 1971
+    date:
       month: 8
       day: 9
-    from: 1970
     precedence: 4
     nature: sollemnitas
     color: rubeus
