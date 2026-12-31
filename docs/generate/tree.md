@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-31 15:10:48
+**Généré le:** 2026-12-31 22:51:28
 
 ## Racine du Workspace
 
@@ -177,6 +177,7 @@
 │   │   ├── Pauli VI.pdf
 │   │   ├── Presentazione del nuovo Messale Romano 2002.pdf
 │   │   ├── Teresa di Calcutta.pdf
+│   │   ├── hf_p-vi_apc_1970_12_26_sancti-stephani_la.pdf
 │   │   ├── ireneo.pdf
 │   │   ├── motu-proprio-aperuit-illis-fr.pdf
 │   │   └── olm-additiones.pdf
@@ -207,6 +208,6 @@
 │       └── README.md
 └── README.md
 
-14 directories, 67 files
+14 directories, 68 files
 ```
 
