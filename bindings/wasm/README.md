@@ -44,7 +44,7 @@ Le bridge nécessite deux fichiers produits par `liturgical-calendar-forge` :
 | `romanus_<cible>.kald`                             | Table calendaire compilée (`.kald` v8), un fichier par cible      |
 | `romanus_<cible>_<locale>.lits`                    | Labels i18n UTF-8 (`.lits` v2), un fichier par locale ; liés au `.kald` par `compat_id` |
 
-Les cibles et locales de la démo sont celles déclarées dans `www/app.js` : `generale`, `conferentiarum/galliae` et `dioecesana/sancti_stephani` (noms `romanus_generale`, `romanus_conferentiarum_galliae`, `romanus_dioecesana_sancti_stephani`), en `la`, `fr_FR` et `en_EN`.
+Les cibles et locales de la démo sont celles déclarées dans `www/app.js` : `generale`, `conferentiarum/galliae`, `conferentiarum/africae_septentrionalis` et `dioecesana/sancti_stephani` (noms `romanus_generale`, `romanus_conferentiarum_galliae`, `romanus_conferentiarum_africae_septentrionalis`, `romanus_dioecesana_sancti_stephani`), en `la`, `fr_FR` et `en_EN`.
 
 Les artefacts ne sont pas versionnés. Leur emplacement dépend de l'usage : voir « Démonstration `www/` » ci-dessous.
 
@@ -109,7 +109,7 @@ cp target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wasm www/
 
 | Contexte | Artefacts lus | Ce qui est vérifié |
 | -------- | ------------- | ------------------ |
-| Tests Node (CI) | `www/artifacts/` | WASM, KALD et LITS ; ni HTTP ni DOM |
+| Tests Node (CI) | `./artifacts/` (racine du dépôt) | WASM, KALD et LITS ; ni HTTP ni DOM |
 | `www/server.py` | `./artifacts/` (racine du dépôt), servi sous `/artifacts/` | démonstration locale, dans un navigateur |
 | Navigateur | ceux du serveur utilisé | rendu et navigation ; aucun test automatisé dans le dépôt |
 | GitHub Pages | hors de ce dépôt | non vérifié : aucun workflow de déploiement n'est présent ici |
@@ -124,8 +124,9 @@ node --test bindings/wasm/tests/lifecycle.test.mjs
 
 # Artefacts depuis le corpus réel (Forge hôte, jamais wasm32)
 cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
-    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani \
-    --out www/artifacts
+    -t generale -t conferentiarum/galliae \
+    -t conferentiarum/africae_septentrionalis -t dioecesana/sancti_stephani \
+    --out artifacts
 
 # Binaire livré dans www/
 node --test bindings/wasm/tests/www_integration.test.mjs
@@ -134,14 +135,15 @@ KAL_WASM=target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.was
     node --test bindings/wasm/tests/www_integration.test.mjs
 ```
 
-`www/artifacts/` n'est pas couvert par `.gitignore` : ne pas le commiter.
+`artifacts/`, à la racine du dépôt, est l'unique emplacement des artefacts, partagé par les tests et la démonstration. Ne pas le commiter.
 
 ### Démonstration locale
 
 ```sh
 # Artefacts : sortie par défaut `./artifacts/`
 cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
-    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
+    -t generale -t conferentiarum/galliae \
+    -t conferentiarum/africae_septentrionalis -t dioecesana/sancti_stephani
 
 python3 www/server.py          # port 8080 par défaut
 python3 www/server.py 9000     # port personnalisé
@@ -560,5 +562,5 @@ www/                                 — démonstration (voir « Démonstration 
 ├── liturgical_calendar_wasm.wasm    — binaire compilé (copié depuis target/)
 └── fonts/, styles/                  — ressources statiques
 
-artifacts/                           — artefacts de la démonstration locale (.kald v8 / .lits v2), non versionnés
+artifacts/                           — artefacts de la démonstration et des tests (.kald v8 / .lits v2), non versionnés
 ```

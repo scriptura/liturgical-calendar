@@ -117,6 +117,7 @@ jobs:
           cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
             -t generale \
             -t conferentiarum/galliae \
+            -t conferentiarum/africae_septentrionalis \
             -t dioecesana/sancti_stephani \
             --out artifacts
 

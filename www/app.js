@@ -54,6 +54,16 @@ const CALENDARS = [
 		},
 	},
 	{
+		id: "africae-septentrionalis",
+		label: "Conferentiarum Africae Septentrionalis",
+		kald: "romanus_conferentiarum_africae_septentrionalis.kald",
+		lits: {
+			la: "romanus_conferentiarum_africae_septentrionalis_la.lits",
+			fr_FR: "romanus_conferentiarum_africae_septentrionalis_fr_FR.lits",
+			en_EN: "romanus_conferentiarum_africae_septentrionalis_en_EN.lits",
+		},
+	},
+	{
 		id: "sancti-stephani",
 		label: "Dioecesana Sancti-Stephani",
 		kald: "romanus_dioecesana_sancti_stephani.kald",
@@ -187,6 +197,19 @@ function doyToMonthDay(doy) {
 			return { month: m + 1, day: doy - MONTH_OFFSETS[m] + 1 };
 	}
 	return { month: 1, day: 1 };
+}
+
+function isLeapYear(year) {
+	return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+}
+
+/**
+ * DOY du jour civil adjacent (`step` = ±1), borné à l'année affichée.
+ * En année commune, le slot 59 est un padding sans date civile : il est sauté.
+ */
+function adjacentCivilDoy(year, doy, step) {
+	const next = Math.min(365, Math.max(0, doy + step));
+	return next === 59 && !isLeapYear(year) ? next + step : next;
 }
 
 function zeroPad(n) {
@@ -413,22 +436,17 @@ function syncLanguageButtons(activeId = engine.litsId) {
 	}
 }
 
-function syncCalendarButtons(activeId = engine.calendarId) {
-	const container = document.getElementById("calendar-switcher");
-	if (!container) return;
+function syncCalendarSelect() {
+	const select = document.getElementById("calendar-select");
+	if (!select) return;
 
-	for (const btn of container.querySelectorAll("button[data-calendar-id]")) {
-		const isActive = btn.dataset.calendarId === activeId;
-
-		btn.setAttribute("aria-pressed", String(isActive));
-		btn.classList.toggle("is-active", isActive);
-		btn.disabled = isSwitchingDataset || !engine.datasetReady;
-	}
+	select.value = engine.calendarId;
+	select.disabled = isSwitchingDataset || !engine.datasetReady;
 }
 
 function syncSwitchers() {
 	syncLanguageButtons();
-	syncCalendarButtons();
+	syncCalendarSelect();
 }
 
 function showSwitchError(kind, id, err) {
@@ -489,23 +507,25 @@ function initCalendarSwitcher() {
 	const container = document.getElementById("calendar-switcher");
 	if (!container) return;
 
-	container.innerHTML = CALENDARS.map(
-		(calendar) =>
-			`<button type="button" class="button" data-calendar-id="${calendar.id}" aria-pressed="false">${calendar.label}</button>`,
+	const options = CALENDARS.map(
+		(calendar) => `<option value="${calendar.id}">${calendar.label}</option>`,
 	).join("");
+	container.innerHTML = `<label for="calendar-select">Calendrier</label><select id="calendar-select">${options}</select>`;
 
-	syncCalendarButtons();
+	const select = document.getElementById("calendar-select");
+	syncCalendarSelect();
 
-	container.addEventListener("click", async (event) => {
-		const btn =
-			event.target instanceof Element
-				? event.target.closest("button[data-calendar-id]")
-				: null;
+	select.addEventListener("change", async () => {
+		const nextId = select.value;
 
-		if (!btn || isSwitchingDataset || !engine.datasetReady) return;
-
-		const nextId = btn.dataset.calendarId;
-		if (nextId === engine.calendarId) return;
+		if (
+			isSwitchingDataset ||
+			!engine.datasetReady ||
+			nextId === engine.calendarId
+		) {
+			syncCalendarSelect();
+			return;
+		}
 
 		isSwitchingDataset = true;
 		syncSwitchers();
@@ -803,8 +823,8 @@ function renderDay(year, month, day, exports, memory) {
 	const occFlags = ev.getUint8(4);
 	const secCount = ev.getUint8(5);
 
-	const prev = doyToMonthDay(Math.max(0, doy - 1));
-	const next = doyToMonthDay(Math.min(365, doy + 1));
+	const prev = doyToMonthDay(adjacentCivilDoy(year, doy, -1));
+	const next = doyToMonthDay(adjacentCivilDoy(year, doy, 1));
 	const prevHref = `${APP_ROOT}${year}/${zeroPad(prev.month)}/${zeroPad(prev.day)}`;
 	const nextHref = `${APP_ROOT}${year}/${zeroPad(next.month)}/${zeroPad(next.day)}`;
 
