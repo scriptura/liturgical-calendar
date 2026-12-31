@@ -832,7 +832,7 @@ function renderDay(year, month, day, exports, memory) {
         <a class="button" href="${nextHref}">Jour suivant</a>
       </nav>`;
 
-	if (primaryIndex != 0) {
+	if (primaryIndex !== 0) {
 		let feastFlags = 0,
 			feastId = 0;
 

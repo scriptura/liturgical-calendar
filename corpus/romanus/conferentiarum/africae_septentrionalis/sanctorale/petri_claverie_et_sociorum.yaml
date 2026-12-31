@@ -1,7 +1,10 @@
 version: 1
 class: sanctus
 history:
-  - from: 1969
+  - from: 2019
+    # Béatification de Mgr. Claverie et 18 compagnons martyrs, célébrée à Oran le 8 décembre 2018.
+    # La Congrégation pour le Culte Divin et la Discipline des Sacrements a approuvé les textes en latin et en français le 25 mars 2019.
+    # Source : https://champagnat.org/fr/8-mai-fete-liturgique-des-martyrs-dalgerie/
     date:
       month: 5
       day: 8

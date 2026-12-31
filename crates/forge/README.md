@@ -125,7 +125,6 @@ Toute source non `DRAFT` hors `generale` doit posséder ce fichier, même si auc
 ```yaml
 # corpus/romanus/dioecesana/sancti_stephani/composition.yaml
 version: 1
-
 history:
   - from: 1970
     include: conferentiarum/galliae

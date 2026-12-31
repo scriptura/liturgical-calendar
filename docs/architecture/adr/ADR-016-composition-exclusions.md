@@ -42,7 +42,6 @@ Une entrée de `composition.yaml` peut porter une clé facultative `exclude`, co
 
 ```yaml
 version: 1
-
 history:
   - from: 1969
     exclude:
@@ -130,7 +129,6 @@ La composition du propre exclut cette célébration héritée :
 
 ```yaml
 version: 1
-
 history:
   - from: 1969
     exclude:

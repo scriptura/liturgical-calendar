@@ -1,0 +1,10 @@
+version: 1
+class: sanctus
+history:
+  - from: 1969
+    date:
+      month: 7
+      day: 17
+    precedence: 11
+    nature: memoria
+    color: rubeus

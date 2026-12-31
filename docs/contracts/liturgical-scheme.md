@@ -88,7 +88,6 @@ Une source `DRAFT` est entièrement ignorée : ni composition, ni compilation, n
 ```yaml
 # corpus/romanus/dioecesana/sancti_stephani/composition.yaml
 version: 1
-
 history:
   - from: 1970
     include: conferentiarum/galliae
@@ -107,7 +106,6 @@ Une période peut retirer des célébrations héritées :
 
 ```yaml
 version: 1
-
 history:
   - from: 1969
     exclude:
@@ -132,7 +130,6 @@ Une source applicable sur tout le domaine, sans `include`, s'écrit :
 
 ```yaml
 version: 1
-
 history:
   - from: 1969
 ```
