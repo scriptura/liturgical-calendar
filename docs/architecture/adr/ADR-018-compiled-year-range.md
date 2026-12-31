@@ -59,7 +59,7 @@ Les consommateurs à tampon fixe gardent leur propre capacité (pont WASM : 2 Mi
 
 ## Formats et nommage
 
-`.kald` v7 et `.lits` v2 sont inchangés : `epoch = from`, `range = to − from + 1`, `entry_count = range × 366`.
+Les formats `.kald` et `.lits` ne dépendent pas de la plage : `epoch = from`, `range = to − from + 1`, `entry_count = range × 366`.
 
 La plage par défaut garde les noms sans années. Toute autre plage les ajoute avant l'extension, après la locale pour un `.lits` :
 

@@ -71,7 +71,7 @@ Le contrat de format est décrit dans [`docs/contracts/liturgical-scheme.md`](co
 Chaque cible produit un `.kald` (structure) et un `.lits` par langue (libellés), couplés par un `compat_id` : les 32 octets du SHA-256 du `.kald`, repris dans chaque `.lits`.
 
 ```
-.kald  v7  En-tête 96 octets (magic, version, variant_id, epoch, range, rite,
+.kald  v8  En-tête 96 octets (magic, version, variant_id, epoch, range, rite,
            layout_discriminant, checksum SHA-256…)
            Feast Registry   FeastEntry × registry_count   (4 octets chacune — invariants d'une fête)
            Timeline         TimelineEntry × (années × 366) (8 octets chacune — une journée)

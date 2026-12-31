@@ -582,7 +582,7 @@ Le repli est résolu à la compilation. Trois avertissements, non bloquants :
 | --- | --- |
 | repli sur le latin | aucun label dans la locale |
 | annotation ignorée | annotation dans la locale sans label dans la locale |
-| entrée jamais active | période i18n sans année commune avec la célébration et sa chaîne |
+| entrée jamais active | période i18n sans année commune avec la célébration et sa chaîne ; non émis lorsque seul un `exclude` en est la cause |
 
 ## 9. Liste de contrôle
 

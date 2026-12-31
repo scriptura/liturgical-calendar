@@ -861,3 +861,47 @@ fn a_segment_exclusion_only_silences_the_entries_it_hides() {
         .collect();
     assert_eq!(reported, vec![(1969, 1979)]);
 }
+
+/// Identité exclue par une conférence puis réintroduite par une source plus
+/// spécifique : la fusion résout ses libellés sur les seuls segments effectifs,
+/// l'exclusion ne signale rien et l'anomalie étrangère au segment exclu reste.
+#[test]
+fn a_reintroduction_by_a_more_specific_source_follows_the_effective_segments() {
+    let r = Rite::new("excluded_then_reintroduced");
+    r.feast("generale", "alpha", 7, 10, 1980)
+        .i18n(
+            "generale",
+            "la",
+            "alpha",
+            "  - from: 1969\n    to: 1979\n    label: \"Alpha ante\"\n  - from: 1980\n    label: \"Alpha generalis\"\n",
+        )
+        .write(
+            "conferentiarum/c/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n    to: 1979\n  - from: 1980\n    exclude:\n      - alpha\n",
+        )
+        .write(
+            "dioecesana/d/composition.yaml",
+            "version: 1\nhistory:\n  - from: 1969\n    include: conferentiarum/c\n",
+        )
+        .feast("dioecesana/d", "alpha", 7, 12, 2000)
+        .i18n(
+            "dioecesana/d",
+            "la",
+            "alpha",
+            "  - from: 2000\n    label: \"Alpha d\"\n",
+        );
+    let (t, _, d) = run(&r, "dioecesana/d").unwrap();
+    let ids = ids_for(&r, "dioecesana/d");
+    assert_eq!(slices(&t, &ids, "alpha", "la"), vec![(2000, 2399)]);
+    assert_eq!(at(&t, &ids, "alpha", "la", 2000).0, "Alpha d");
+    // 1969–1979 précède l'existence héritée ; l'entrée générale ouverte en 1980,
+    // masquée par l'exclusion puis surchargée par `d`, n'est pas signalée.
+    let reported: Vec<(u16, u16)> = d
+        .iter()
+        .filter_map(|x| match x {
+            I18nDiagnostic::InactiveEntry { from, to, .. } => Some((*from, *to)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reported, vec![(1969, 1979)]);
+}

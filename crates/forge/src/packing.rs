@@ -1,4 +1,4 @@
-//! Étape 6 — Binary Packing : sérialisation `.kald` v7.
+//! Étape 6 — Binary Packing : sérialisation `.kald` v8.
 //!
 //! `build_kald` et `write_kald` prennent les données PRÉ-CALCULÉES par `forge/lib.rs` :
 //!   - `all_entries`    : `years.year_count()` × [TimelineEntry; 366] — après vespers_lookahead_pass
@@ -36,7 +36,7 @@ const SLOTS_PER_YEAR: u32 = 366;
 
 // ─── build_kald ───────────────────────────────────────────────────────────────
 
-/// Sérialise le corpus en buffer binaire `.kald` v7 — sans I/O.
+/// Sérialise le corpus en buffer binaire `.kald` v8 — sans I/O.
 ///
 /// Paramètres pré-calculés par `forge/lib.rs` :
 /// - `years`          : plage sérialisée ; fournit `epoch`, `range`, `entry_count`.
@@ -166,7 +166,7 @@ pub(crate) fn build_kald(
 
 // ─── write_kald ───────────────────────────────────────────────────────────────
 
-/// Produit le fichier `.kald` v7 sur disque et retourne le SHA-256.
+/// Produit le fichier `.kald` v8 sur disque et retourne le SHA-256.
 ///
 /// Même pré-conditions que `build_kald` : vespers_lookahead_pass déjà appliquée.
 pub(crate) fn write_kald(

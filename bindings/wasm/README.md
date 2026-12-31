@@ -46,7 +46,7 @@ Le bridge nécessite deux fichiers produits par `liturgical-calendar-forge` :
 
 Les cibles et locales de la démo sont celles déclarées dans `www/app.js` : `generale`, `conferentiarum/galliae` et `dioecesana/sancti_stephani` (noms `romanus_generale`, `romanus_conferentiarum_galliae`, `romanus_dioecesana_sancti_stephani`), en `la`, `fr_FR` et `en_EN`.
 
-Les artefacts compilés sont centralisés dans `./artifacts/` à la racine du projet (sortie par défaut de `kal-forge`). Ils ne sont plus dupliqués dans `www/`. Voir « État transitoire de `www/` » ci-dessous.
+Les artefacts ne sont pas versionnés. Leur emplacement dépend de l'usage : voir « Démonstration `www/` » ci-dessous.
 
 ---
 
@@ -99,43 +99,65 @@ Le binaire WASM et les artefacts `.kald` / `.lits` se régénèrent **ensemble**
 ```sh
 cargo build-wasm
 cp target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wasm www/
-
-# Artefacts : sortie par défaut `./artifacts/`, un `.lits` par locale.
-cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
-    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
 ```
 
-Seul le binaire `.wasm` est copié dans `www/`. Les artefacts restent dans `./artifacts/`.
+---
 
-### Test d'intégration `www/` (Node)
+## Démonstration `www/`
 
-Prérequis : les artefacts (non versionnés) doivent avoir été générés par la Forge dans `./artifacts/`. Sans eux, le test échoue en le signalant. La CI exécute la même séquence (job `wasm32-unknown-unknown`), depuis la racine du dépôt :
+`www/app.js` charge les artefacts depuis `artifacts/`, relativement à sa propre URL. Quatre contextes distincts :
+
+| Contexte | Artefacts lus | Ce qui est vérifié |
+| -------- | ------------- | ------------------ |
+| Tests Node (CI) | `www/artifacts/` | WASM, KALD et LITS ; ni HTTP ni DOM |
+| `www/server.py` | `./artifacts/` (racine du dépôt), servi sous `/artifacts/` | démonstration locale, dans un navigateur |
+| Navigateur | ceux du serveur utilisé | rendu et navigation ; aucun test automatisé dans le dépôt |
+| GitHub Pages | hors de ce dépôt | non vérifié : aucun workflow de déploiement n'est présent ici |
+
+### Tests Node
+
+Depuis la racine du dépôt, comme le job CI `wasm32-unknown-unknown` :
 
 ```sh
-# 1. Artefacts depuis le corpus réel (Forge hôte, jamais wasm32)
-cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
-    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
-
-# 2. Binaire WASM livré dans www/
-node --test bindings/wasm/tests/www_integration.test.mjs
-
-# 3. Binaire fraîchement compilé (détecte un www/ périmé)
 cargo build-wasm
+node --test bindings/wasm/tests/lifecycle.test.mjs
+
+# Artefacts depuis le corpus réel (Forge hôte, jamais wasm32)
+cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
+    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani \
+    --out www/artifacts
+
+# Binaire livré dans www/
+node --test bindings/wasm/tests/www_integration.test.mjs
+# Binaire fraîchement compilé (détecte un www/ périmé)
 KAL_WASM=target/wasm32-unknown-unknown/wasm-release/liturgical_calendar_wasm.wasm \
     node --test bindings/wasm/tests/www_integration.test.mjs
 ```
 
-### État transitoire de `www/`
+`www/artifacts/` n'est pas couvert par `.gitignore` : ne pas le commiter.
 
-> **État transitoire, pas le comportement cible.** La démonstration `www/` n'est actuellement **pas fonctionnelle**.
+### Démonstration locale
 
-- Les artefacts `.kald` et `.lits` sont présents dans `./artifacts/` à la racine du projet. L'ancienne duplication dans `www/`, conservée temporairement pour distribuer la démo de façon autonome, a été supprimée.
-- `www/app.js` n'est pas encore raccordé à cet emplacement. Il construit ses URL d'artefacts à partir de `../artifacts/` relativement à la page, alors que `www/server.py` ne sert que le contenu de `www/` : ces URL ne résolvent vers aucun fichier.
-- Lancer le serveur HTTP seul (voir « Lancement ») ne suffit donc pas à obtenir une démo opérationnelle.
-- Ne pas recopier ni régénérer les artefacts dans `www/` pour contourner cet état : ce n'est pas le fonctionnement visé.
-- Le test `bindings/wasm/tests/www_integration.test.mjs` lit le binaire WASM dans `www/` (ou celui désigné par `KAL_WASM`) et les artefacts dans `./artifacts/`, chemin extrait de `ARTIFACTS_ROOT` dans `www/app.js`. Il ne sert aucun HTTP : il ne valide ni `www/server.py` ni le déploiement GitHub Pages, et ne prouve donc pas que la démo est de nouveau opérationnelle.
+```sh
+# Artefacts : sortie par défaut `./artifacts/`
+cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
+    -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
 
-Le raccordement de la démo à `./artifacts/` fera l'objet d'un chantier séparé.
+python3 www/server.py          # port 8080 par défaut
+python3 www/server.py 9000     # port personnalisé
+```
+
+`server.py` sert `index_local.html` pour la racine et pour tout chemin qui n'est pas un fichier (réécriture SPA).
+
+| URL                              | Vue          |
+| -------------------------------- | ------------ |
+| `http://127.0.0.1:8080/`         | Jour courant |
+| `http://127.0.0.1:8080/2026`     | Année        |
+| `http://127.0.0.1:8080/2026/12/25` | Jour       |
+
+Les routes par fragment (`#2026`) ne sont pas interprétées par `app.js`. Sur un hébergement statique, `404.html` mémorise le chemin demandé et `app.js` le restaure.
+
+---
 
 ### Publication sur crates.io
 
@@ -147,41 +169,14 @@ cargo publish-wasm
 
 ---
 
-## Lancement
-
-Le serveur de développement `www/server.py` gère la réécriture SPA (toute requête vers un chemin non-fichier sert `index.html`) et silencieux sur les ressources statiques.
-
-```sh
-python3 www/server.py          # port 8080 par défaut
-python3 www/server.py 9000     # port personnalisé
-```
-
-> **État transitoire :** ce serveur ne sert que `www/`, où les artefacts ne se trouvent plus. Le lancer seul ne donne pas une démo opérationnelle (voir « État transitoire de `www/` »).
-
-### Routes supportées
-
-| URL                               | Vue                                             |
-| --------------------------------- | ----------------------------------------------- |
-| `http://0.0.0.0:8080/`            | Jour courant                                    |
-| `http://0.0.0.0:8080/2026`        | Tableau annuel — 366 jours                      |
-| `http://0.0.0.0:8080/2026/12/25`  | Détail journalier — tous les champs             |
-| `http://0.0.0.0:8080/#2026`       | Idem année — compatible tout hébergeur statique |
-| `http://0.0.0.0:8080/#2026/12/25` | Idem jour — compatible tout hébergeur statique  |
-
-Le routage par hash (`#`) ne requiert aucune configuration serveur et fonctionne sur tout hébergeur de fichiers statiques (GitHub Pages, Netlify, S3…). Le routage par chemin requiert la réécriture SPA de `server.py` en développement, ou un fichier `_redirects` / `vercel.json` en production.
-
-> `python3 -m http.server` ne suffit pas : il ne gère pas la réécriture SPA et bloque `fetch()` depuis `file://`.
-
----
-
 ## Layout binaire `.kald` — convention doy
 
 La Forge réserve **366 créneaux fixes par année**, quelle que soit la bissextilité. Le slot 59 est toujours celui du 29 février :
 
-- **Année non bissextile** : Padding Entry pur (`primary_index = 0`, tous les champs nuls).
-- **Année bissextile** : entrée réelle si une fête tombe ce jour, sinon Padding Entry portant les primitives temporelles (`liturgical_period`, `liturgical_week`).
+- **Année non bissextile** : Padding Entry entièrement nulle.
+- **Année bissextile** : date civile ordinaire.
 
-Tous les jours à partir du 1er mars ont donc un `doy` constant d'une année à l'autre.
+Dans les artefacts de la Forge, chaque date civile porte une célébration principale, férie comprise. Tous les jours à partir du 1er mars ont un `doy` constant d'une année à l'autre.
 
 | Date        | doy |
 | ----------- | --: |
@@ -338,11 +333,13 @@ Décodage de `FeastEntry.flags` :
 | ------- | ---------------- | ----------------------------------- |
 | [3:0]   | `Precedence`     | 0–12                                |
 | [7:4]   | `Color`          | 0–5 (Albus, Rubeus, Viridis…)       |
-| [9:8]   | `Disposition`    | 0–3 (Celebranda, Alternativa…)      |
+| [9:8]   | `Disposition`    | 0 Celebranda, 1 Alternativa, 2 Commemorabilis, 3 Omissa |
 | [10]    | réservé          | nul                                 |
 | [13:11] | `Nature`         | 0–5 (Sollemnitas, Festum…, Feria)   |
 | [14]    | `has_vigil_mass` | 1 = Messe de Vigile propre (corpus) |
 | [15]    | réservé          | nul                                 |
+
+> `Disposition` est indépendante de la nature et de la préséance ; elle décrit le statut de l'occurrence ce jour-là ([ADR-006](../../docs/architecture/adr/ADR-006-binary-layout-and-vesperal-projection.md)).
 
 > `LiturgicalPeriod` n'est pas dans `FeastEntry` — lire via `kal_wasm_entry_liturgical_period()` ou `occurrence_flags[4:2]`.
 
@@ -522,13 +519,9 @@ if (secondaryCount > 0) {
   }
 }
 
-// — Jour sans fête (Padding Entry) — primitives temporelles disponibles —
-exports.kal_wasm_read_day(2026, 183); // lundi ordinaire
-if (exports.kal_wasm_entry_is_padding()) {
-  const period = exports.kal_wasm_entry_liturgical_period(); // ex: 0 = TempusOrdinarium
-  const week = exports.kal_wasm_entry_liturgical_week(); // ex: 13
-  // Construire le label côté JS : "Feria II, Hebdomada XIII per annum"
-}
+// — Padding Entry — 29 février d'une année non bissextile —
+exports.kal_wasm_read_day(2026, 59);
+exports.kal_wasm_entry_is_padding(); // 1
 ```
 
 Tous les labels sont décodés zero-copy : `TextDecoder` opère directement sur `WebAssembly.Memory` sans copie intermédiaire.
@@ -558,7 +551,7 @@ bindings/wasm/
 │   └── lib.rs     — bridge complet
 └── tests/         — cycle de vie et intégration de www/ (Node)
 
-www/                                 — état transitoire : démo non raccordée à ./artifacts/
+www/                                 — démonstration (voir « Démonstration www/ »)
 ├── index_local.html                 — page hôte locale (vues annuelle + journalière)
 ├── index.html                       — page hôte pour l'hébergement du site (charge /app/liturgical-calendar/app.js)
 ├── 404.html                         — redirection SPA (hébergement statique)
@@ -567,5 +560,5 @@ www/                                 — état transitoire : démo non raccordé
 ├── liturgical_calendar_wasm.wasm    — binaire compilé (copié depuis target/)
 └── fonts/, styles/                  — ressources statiques
 
-artifacts/                           — artefacts Forge (.kald v8 / .lits v2), non versionnés
+artifacts/                           — artefacts de la démonstration locale (.kald v8 / .lits v2), non versionnés
 ```

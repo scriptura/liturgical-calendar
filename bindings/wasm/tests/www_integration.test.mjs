@@ -1,12 +1,13 @@
 // Intégration de `www/` : le binaire WASM livré dans `www/` et les artefacts
-// générés par la Forge dans `./artifacts/` forment un ensemble cohérent.
+// générés par la Forge dans `www/artifacts/` forment un ensemble cohérent.
 // Aucune dépendance : node:test + exports bruts.
 //
 //   cargo run --release -p liturgical-calendar-forge --bin kal-forge -- \
-//     -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani
+//     -t generale -t conferentiarum/galliae -t dioecesana/sancti_stephani \
+//     --out www/artifacts
 //   node --test bindings/wasm/tests/www_integration.test.mjs
 //
-// Prérequis : les artefacts (non versionnés) doivent exister dans `./artifacts/`.
+// Prérequis : les artefacts (non versionnés) doivent exister dans `www/artifacts/`.
 // Leur emplacement n'est pas une constante de ce test : il est extrait de
 // `ARTIFACTS_ROOT` dans `www/app.js`, pour ne pas diverger silencieusement.
 //
@@ -47,7 +48,7 @@ const LOCALES = ["la", "fr_FR", "en_EN"];
 const DECODER = new TextDecoder("utf-8", { fatal: true });
 
 // Calendriers déclarés par `app.js` (noms entre guillemets), sans liste en dur ;
-// leur présence effective dans `./artifacts/` est vérifiée par les tests.
+// leur présence effective dans `www/artifacts/` est vérifiée par les tests.
 const DECLARED = [...APP.matchAll(/"([^"/]+\.(?:kald|lits))"/g)].map((m) => m[1]);
 const KALDS = DECLARED.filter((f) => f.endsWith(".kald")).sort();
 const PRESENT = readdirSync(ARTIFACTS).filter((f) => /\.(kald|lits)$/.test(f));
@@ -106,7 +107,7 @@ test("app.js déclare les trois calendriers attendus, produits par la Forge, en 
 test("chaque .kald a un .lits par locale, et app.js les déclare tous", () => {
 	for (const kald of KALDS) {
 		for (const file of [kald, ...LOCALES.map((l) => litsName(kald, l))]) {
-			assert.ok(PRESENT.includes(file), `fichier absent de ./artifacts/ : ${file}`);
+			assert.ok(PRESENT.includes(file), `fichier absent de www/artifacts/ : ${file}`);
 			assert.ok(DECLARED.includes(file), `app.js ne déclare pas ${file}`);
 		}
 	}
@@ -114,7 +115,7 @@ test("chaque .kald a un .lits par locale, et app.js les déclare tous", () => {
 	for (const file of DECLARED) {
 		assert.ok(PRESENT.includes(file), `déclaré mais non produit : ${file}`);
 	}
-	// Aucun artefact orphelin d'un calendrier déclaré : `./artifacts/` peut
+	// Aucun artefact orphelin d'un calendrier déclaré : `www/artifacts/` peut
 	// contenir d'autres cibles (usage local), jamais une variante non déclarée
 	// d'un calendrier que `app.js` charge.
 	for (const file of PRESENT) {

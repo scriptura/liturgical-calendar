@@ -144,11 +144,11 @@ africae_septentrionalis/
 ├── composition.yaml
 ├── sanctorale/
 │   ├── cornelii.yaml
-│   └── cypriani_carthaginensis.yaml
+│   └── cypriani.yaml
 └── i18n/
     └── la/
         ├── cornelii.yaml
-        └── cypriani_carthaginensis.yaml
+        └── cypriani.yaml
 ```
 
 Résultat attendu :

@@ -35,17 +35,6 @@
 //!
 //! # Cas différés
 //!
-//! **Corneille et Cyprien en Afrique du Nord** (1 → 0 + 2). Historique —
-//! application documentée par l'AELF (16 et 18 septembre 2025), concordance
-//! contrôlée. Fondement : instruction *Calendaria particularia*, 24 juin 1970,
-//! n° 26. Le propre retire la mémoire collective `cornelii_et_cypriani` du
-//! calendrier général et la remplace par deux célébrations d'identité propre :
-//! Cyprien le 16 septembre (solennité), Corneille le 18 (mémoire). L'entrée
-//! générale n'est pas réutilisée sous un sens modifié. Différé : la source
-//! `conferentiarum/africae_septentrionalis` est marquée `DRAFT` et, sans ce
-//! marqueur, échoue sur `MissingTemporality` (`arcadii_mauretaniae`) ;
-//! `cypriani_carthaginensis` n'a pas non plus de temporalité.
-//!
 //! **Saint Jean-Baptiste à Montréal** (exception patronale). Historique —
 //! application documentée par une source diocésaine : *Synaxis*, archidiocèse
 //! de Montréal, juin–juillet 2022, p. 8. Là où saint Jean-Baptiste est patron,
@@ -697,42 +686,6 @@ fn holy_family_falls_on_sunday_december_31_in_2023() {
 // calendrier général comme dans tous les propres : aucune célébration propre ne
 // s'y substitue.
 //
-// Motivation technique : la célébration du 1er janvier SUIVANT est ainsi connue
-// d'avance, sans ambiguïté. La Forge peut donc décider des premières vêpres (et
-// de la vigile) du dernier 31 décembre compilé sans compiler l'année suivante
-// comme année de garde (ADR-018). Seule l'identité est fixée : les propriétés
-// sont lues dans le registre effectif de la cible, et la compilation échoue
-// (`BoundaryProbeInvalid`) si l'invariant y est rompu.
-//
-// `year_range.rs` contrôle déjà la préséance de ce jour ; ce test ajoute
-// l'identité et la nature.
-#[test]
-fn every_published_calendar_keeps_mary_mother_of_god_on_january_first() {
-    let all = calendars();
-    for expected in [
-        GENERAL,
-        "conferentiarum/galliae",
-        "dioecesana/sancti_stephani",
-        "dioecesana/anicien",
-        "dioecesana/lugdunen",
-        "dioecesana/parisien",
-        "dioecesana/tolosan",
-    ] {
-        assert!(all.contains_key(expected), "cible absente : {expected}");
-    }
-    for (target, calendar) in all {
-        for year in FIRST_YEAR..=LAST_YEAR {
-            let date = (year, 1, 1);
-            assert_eq!(calendar.primary(date), MOTHER_OF_GOD, "{target} {year}");
-            assert_eq!(
-                calendar.primary_nature(date),
-                Nature::Sollemnitas,
-                "{target} {year}"
-            );
-        }
-    }
-}
-
 // Prospectif — déduit du corpus et du Missel romain latin (2002), qui ne donne
 // pas de messe de la veille propre à la solennité du 1er janvier.
 //
@@ -777,6 +730,23 @@ fn december_31_2026_opens_first_vespers_without_vigil_mass() {
     for doy in 0..366 {
         assert_eq!(day(narrow, doy), day(wide, doy), "emplacement {doy}");
     }
+}
+
+// Historique — application documentée par l'AELF (16 et 18 septembre 2025),
+// concordance contrôlée. Fondement : instruction *Calendaria particularia*,
+// 24 juin 1970, n° 26. Le propre d'Afrique septentrionale exclut la mémoire
+// collective `cornelii_et_cypriani` et déclare deux célébrations d'identité
+// propre : Cyprien le 16 septembre (solennité), Corneille le 18 (mémoire).
+#[test]
+fn north_africa_celebrates_cyprian_and_cornelius_separately_in_2025() {
+    const COLLECTIVE: &str = "cornelii_et_cypriani";
+    let africa = &calendars()["conferentiarum/africae_septentrionalis"];
+    africa.assert_celebrated_only_on("cypriani", (2025, 9, 16));
+    africa.assert_celebrated_only_on("cornelii", (2025, 9, 18));
+    assert_eq!(africa.primary_nature((2025, 9, 16)), Nature::Sollemnitas);
+    assert_eq!(africa.primary_nature((2025, 9, 18)), Nature::Memoria);
+    assert!(!africa.ids.contains_key(COLLECTIVE));
+    general().assert_celebrated_only_on(COLLECTIVE, (2025, 9, 16));
 }
 
 // ── Jours privilégiés ────────────────────────────────────────────────────────
@@ -922,24 +892,50 @@ fn immaculate_heart_coincidences_make_both_memorials_optional() {
     }
 }
 
-// Invariant : le 1er janvier, sainte Marie Mère de Dieu est toujours la
-// célébration principale, dans le calendrier général comme dans chaque propre
-// publié. La plage commence en 1970 : le calendrier réformé entre en vigueur au
-// premier dimanche de l'Avent 1969, et non au 1er janvier 1969.
+// Invariant : de 1970 à 2399, soit 430 années, sainte Marie Mère de Dieu est la
+// célébration principale du 1er janvier, solennité célébrée, dans le calendrier
+// général comme dans chaque propre publié.
+//
+// 1969 est exclue : le calendrier réformé entre en vigueur au premier dimanche de
+// l'Avent 1969, le 1er janvier 1969 n'en est pas une occurrence.
+//
+// Motivation technique : la sonde de bord identifie le 1er janvier qui suit la
+// plage compilée par cet invariant (ADR-018) ; la compilation échoue
+// (`BoundaryProbeInvalid`) s'il est rompu.
 #[test]
 fn january_first_is_always_the_mother_of_god() {
-    for (name, calendar) in calendars() {
+    let all = calendars();
+    // Les cibles sont découvertes ; cette liste garde seulement contre une
+    // découverte qui en perdrait une.
+    for expected in [
+        GENERAL,
+        "conferentiarum/africae_septentrionalis",
+        "conferentiarum/galliae",
+        "dioecesana/anicien",
+        "dioecesana/lugdunen",
+        "dioecesana/parisien",
+        "dioecesana/sancti_stephani",
+        "dioecesana/tolosan",
+    ] {
+        assert!(all.contains_key(expected), "cible absente : {expected}");
+    }
+    for (target, calendar) in all {
         for year in 1970..=LAST_YEAR {
             let e = calendar.on((year, 1, 1));
             let primary = calendar.feast(e.primary_index);
             assert_eq!(
                 primary.feast_id, calendar.ids[MOTHER_OF_GOD],
-                "{name} {year}"
+                "{target} {year}"
+            );
+            assert_eq!(
+                primary.nature().unwrap(),
+                Nature::Sollemnitas,
+                "{target} {year}"
             );
             assert_eq!(
                 primary.disposition(),
                 Disposition::Celebranda,
-                "{name} {year}"
+                "{target} {year}"
             );
         }
     }
