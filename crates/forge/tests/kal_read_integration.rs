@@ -172,15 +172,18 @@ fn day_by_date_uses_the_conventional_defaults() {
     // Pâques 2025 ; répertoire courant : parent de `./artifacts`.
     let s = ok(&["day", "2025-04-20"]);
     assert!(s.starts_with("2025-04-20 · "), "{s}");
-    assert!(s.contains("libellé    : Dominica Resurrectionis"), "{s}");
-    assert!(s.contains("rang       : SollemnitatesMaiores"), "{s}");
+    assert!(s.contains("label       : Dominica Resurrectionis"), "{s}");
+    assert!(s.contains("precedence  : SollemnitatesMaiores"), "{s}");
     assert!(!s.contains("annotation"), "{s}");
+    let color = s.find("color       :").unwrap();
+    let disposition = s.find("disposition :").unwrap();
+    assert!(color < disposition, "{s}");
 }
 
 #[test]
 fn day_shows_the_annotation() {
     let s = ok(&["day", "2025-04-27"]);
-    assert!(s.contains("annotation : *In albis*"), "{s}");
+    assert!(s.contains("annotation  : *In albis*"), "{s}");
 }
 
 #[test]
@@ -258,7 +261,7 @@ fn padding_slot_holding_data_is_reported() {
         path(&kald),
     ]);
     assert!(s.contains("ANOMALIE"), "{s}");
-    assert!(s.contains("principale"), "{s}");
+    assert!(s.contains("\nprimary\n"), "{s}");
 }
 
 #[test]
@@ -335,8 +338,8 @@ fn explicit_files_may_be_renamed_and_moved() {
 fn kald_alone_reads_structure_without_looking_for_a_lits() {
     let kald = artifacts().join(KALD);
     let s = ok(&["day", "2025-04-20", "--kald", path(&kald)]);
-    assert!(s.contains("principale"), "{s}");
-    assert!(!s.contains("libellé"), "{s}");
+    assert!(s.contains("\nprimary\n"), "{s}");
+    assert!(!s.contains("  label       :"), "{s}");
     assert_eq!(s, ok(&["day", "2025-04-20", "--no-labels"]));
 }
 

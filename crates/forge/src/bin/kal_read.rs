@@ -798,29 +798,29 @@ fn run_day(args: &DayArgs) -> Result<String, Failure> {
     for c in celebrations.iter().filter(|c| keep(args.view.role, c)) {
         shown += 1;
         let role = if c.primary {
-            "principale"
+            "primary"
         } else {
-            "secondaire"
+            "secondary"
         };
         let _ = writeln!(out, "\n{role}");
         if provider.is_some() {
             match label(provider.as_ref(), c, year)? {
                 Some(text) => {
-                    let _ = writeln!(out, "  libellé    : {}", text.label);
+                    let _ = writeln!(out, "  label       : {}", text.label);
                     if let Some(annotation) = text.annotation {
-                        let _ = writeln!(out, "  annotation : {annotation}");
+                        let _ = writeln!(out, "  annotation  : {annotation}");
                     }
                 }
-                None => out.push_str("  libellé    : (libellé absent)\n"),
+                None => out.push_str("  label       : (missing)\n"),
             }
         }
-        let _ = writeln!(out, "  statut     : {:?}", c.feast.disposition());
-        let _ = writeln!(out, "  nature     : {}", name(c.feast.nature()));
-        let _ = writeln!(out, "  rang       : {}", name(c.feast.precedence()));
-        let _ = writeln!(out, "  couleur    : {}", name(c.feast.color()));
+        let _ = writeln!(out, "  nature      : {}", name(c.feast.nature()));
+        let _ = writeln!(out, "  precedence  : {}", name(c.feast.precedence()));
+        let _ = writeln!(out, "  color       : {}", name(c.feast.color()));
         if c.feast.has_vigil_mass() {
-            out.push_str("  messe de la veille : oui\n");
+            out.push_str("  vigil_mass  : yes\n");
         }
+        let _ = writeln!(out, "  disposition : {:?}", c.feast.disposition());
     }
     if shown == 0 && date.is_some() {
         out.push_str(if celebrations.is_empty() {

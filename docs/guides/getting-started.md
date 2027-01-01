@@ -278,12 +278,12 @@ Les artefacts compilés sans `--from-year` ni `--to-year` couvrent les années 1
 ```text
 2026-12-25 · TempusNativitatis · semaine 1
 
-principale
-  libellé    : In Nativitate Domini
-  statut     : Celebranda
-  nature     : Sollemnitas
-  rang       : SollemnitatesMaiores
-  couleur    : Albus
+primary
+  label       : In Nativitate Domini
+  nature      : Sollemnitas
+  precedence  : SollemnitatesMaiores
+  color       : Albus
+  disposition : Celebranda
 ```
 
 La première ligne donne la date, le temps liturgique et la semaine. La date s'écrit toujours `AAAA-MM-JJ`.
@@ -297,20 +297,20 @@ Une journée peut porter des célébrations **secondaires** :
 ```text
 2026-03-08 · TempusQuadragesimae · semaine 3
 
-principale
-  libellé    : Dominica III Quadragesimæ
-  annotation : *Oculi*
-  statut     : Celebranda
-  nature     : Dominica
-  rang       : SollemnitatesMaiores
-  couleur    : Violaceus
+primary
+  label       : Dominica III Quadragesimæ
+  annotation  : *Oculi*
+  nature      : Dominica
+  precedence  : SollemnitatesMaiores
+  color       : Violaceus
+  disposition : Celebranda
 
-secondaire
-  libellé    : S. Ioannis a Deo, religiosi
-  statut     : Omissa
-  nature     : Memoria
-  rang       : MemoriaeAdLibitum
-  couleur    : Albus
+secondary
+  label       : S. Ioannis a Deo, religiosi
+  nature      : Memoria
+  precedence  : MemoriaeAdLibitum
+  color       : Albus
+  disposition : Omissa
 ```
 
 La ligne `statut` indique ce que la célébration devient ce jour-là :
@@ -343,13 +343,12 @@ Le format prévoit aussi le signalement d'une messe propre de la veille. Aucune 
 ```text
 2026-12-26 · TempusNativitatis · semaine 1
 
-principale
-  libellé    : Saint Étienne, premier martyr, patron principal du diocèse
-  annotation : Solennité à Saint-Étienne, fête hors de la ville
-  statut     : Celebranda
-  nature     : Festum
-  rang       : FestaPropria
-  couleur    : Rubeus
+primary
+  label       : S. Stephani, protomartyris
+  nature      : Festum
+  precedence  : FestaBMVEtSanctorumGenerales
+  color       : Rubeus
+  disposition : Celebranda
 
 soir : premières vêpres du lendemain
 ```
@@ -367,12 +366,12 @@ Toute date civile porte une célébration principale. Sans fête ni mémoire ret
 ```text
 2026-02-09 · TempusOrdinarium · semaine 5
 
-principale
-  libellé    : Feria II Hebdomadæ V per annum
-  statut     : Celebranda
-  nature     : Feria
-  rang       : FeriaePerAnnum
-  couleur    : Viridis
+primary
+  label       : Feria II Hebdomadæ V per annum
+  nature      : Feria
+  precedence  : FeriaePerAnnum
+  color       : Viridis
+  disposition : Celebranda
 ```
 
 ### Inspecter une position : `--year` et `--doy`
@@ -409,12 +408,12 @@ La même position en année bissextile est une vraie date :
 ```text
 2024-02-29 · TempusQuadragesimae · semaine 2
 
-principale
-  libellé    : Feria V Hebdomadæ II Quadragesimæ
-  statut     : Celebranda
-  nature     : Feria
-  rang       : FeriaePrivilegiatae
-  couleur    : Violaceus
+primary
+  label       : Feria V Hebdomadæ II Quadragesimæ
+  nature      : Feria
+  precedence  : FeriaePrivilegiatae
+  color       : Violaceus
+  disposition : Celebranda
 ```
 
 `--year` et `--doy` vont toujours ensemble, et remplacent la date.

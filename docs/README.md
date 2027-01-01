@@ -124,12 +124,13 @@ cargo run -q -p liturgical-calendar-forge --bin kal-read -- day 2026-12-20
 ```
 2026-12-20 · TempusAdventus · semaine 4
 
-principale
-  libellé    : Dominica IV Adventus
-  annotation : *Rorate cæli*
-  nature     : Dominica
-  rang       : SollemnitatesMaiores
-  couleur    : Violaceus
+primary
+  label       : Dominica IV Adventus
+  annotation  : *Rorate cæli*
+  nature      : Dominica
+  precedence  : SollemnitatesMaiores
+  color       : Violaceus
+  disposition : Celebranda
 ```
 
 `kal-read list 2026` liste les célébrations d'une année.

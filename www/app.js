@@ -765,27 +765,56 @@ function renderYear(year, exports, memory) {
         </tr>`;
 	}
 
+	const MIN_YEAR = 1969;
+	const MAX_YEAR = 2399;
+
+	const clampYear = (value) => {
+		if (!Number.isInteger(value)) return null;
+		return value < MIN_YEAR ? MIN_YEAR : value > MAX_YEAR ? MAX_YEAR : value;
+	};
+
 	yearContent.innerHTML = `
-    <nav class="liturgical-calendar-navigation flex gap gap-bottom text-center">
-        <a class="button" href="${APP_ROOT}${year - 50}">Année ${year - 50} (-50 ans)</a>
-        <a class="button" href="${APP_ROOT}${year - 10}">Année ${year - 10} (-10 ans)</a>
-        <a class="button" href="${APP_ROOT}${year - 1}">Année ${year - 1} (-1 ans)</a>
-        <a class="button" href="${APP_ROOT}${year + 1}">Année ${year + 1} (+1 ans)</a>
-        <a class="button" href="${APP_ROOT}${year + 10}">Année ${year + 10} (+10 ans)</a>
-        <a class="button" href="${APP_ROOT}${year + 50}">Année ${year + 50} (+50 ans)</a>
-    </nav>
-    <div>
-      <table class="table liturgical-calendar">
-        <thead>
-          <tr>
-            <th>Doy</th>
-            <th>Date</th>
-            <th>Celebrationes</th>
-          </tr>
-        </thead>
-        <tbody class="table">${rowsHtml}</tbody>
-      </table>
-    </div>`;
+	<nav class="liturgical-calendar-navigation flex gap gap-bottom text-center">
+		<div class="input">
+		<label class="sr-only" for="year-picker">Année</label>
+		<input
+			id="year-picker"
+			type="number"
+			min="${MIN_YEAR}"
+			max="${MAX_YEAR}"
+			step="1"
+			value="${year}"
+			inputmode="numeric"
+		/>
+		</div>
+	</nav>
+	<div>
+		<table class="table liturgical-calendar">
+		<thead>
+			<tr>
+			<th>Doy</th>
+			<th>Date</th>
+			<th>Celebrationes</th>
+			</tr>
+		</thead>
+		<tbody class="table">${rowsHtml}</tbody>
+		</table>
+	</div>`;
+
+	const yearPicker = yearContent.querySelector("#year-picker");
+	const navigateToYear = () => {
+		const nextYear = clampYear(yearPicker.valueAsNumber);
+		if (nextYear === null || nextYear === year) return;
+		window.location.assign(`${APP_ROOT}${nextYear}`);
+	};
+
+	yearPicker.addEventListener("change", navigateToYear);
+	yearPicker.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			navigateToYear();
+		}
+	});
 
 	yearContent.hidden = false;
 }
@@ -863,17 +892,17 @@ function renderDay(year, month, day, exports, memory) {
 		html += `</caption>`;
 		html += `<tbody>`;
 		html += `<tr><td>Feast ID</td><td>0x${feastId.toString(16).toUpperCase().padStart(4, "0")}</td></tr>
-        <tr><td>Précédence</td><td>${PRECEDENCE[precedence] ?? precedence} (${precedence + 1})</td></tr>
+        <tr><td>Precedence</td><td>${PRECEDENCE[precedence] ?? precedence} (${precedence + 1})</td></tr>
         <tr><td>Statut</td><td>${DISPOSITION[disposition]}</td></tr>
         <tr><td>Nature</td><td>${NATURE[nature] ?? nature}</td></tr>
-        <tr><td>Couleur</td><td>${COLOR[color] ?? color}</td></tr>`;
+        <tr><td>Color</td><td>${COLOR[color] ?? color}</td></tr>`;
 
 		if (hasVigil)
 			html += `<tr><td>Vigile propre</td><td>oui (invariant)</td></tr>`;
 		if (hasVesperaeI) html += `<tr><td>Vêpres I</td><td>ce soir</td></tr>`;
 		if (hasVigilia) html += `<tr><td>Vigile</td><td>ce soir</td></tr>`;
 
-		html += `<tr><td>Période</td><td>${PERIOD[period] ?? period}</td></tr>`;
+		html += `<tr><td>Period</td><td>${PERIOD[period] ?? period}</td></tr>`;
 		html += `</tbody>`;
 		html += `</table>`;
 		html += `</div>`;
@@ -888,7 +917,7 @@ function renderDay(year, month, day, exports, memory) {
 				secCount * 2,
 			);
 
-			html += `<h2 class="h3">Célébrations secondaires du jour</h2>`;
+			html += `<h2 class="h3">Célébrations secondaires ou omises</h2>`;
 			html += `<div class="grid3 gap">`;
 
 			for (let i = 0; i < secCount; i++) {
@@ -910,10 +939,10 @@ function renderDay(year, month, day, exports, memory) {
 				html += `</caption>`;
 				html += `<tbody>`;
 				html += `<tr><td>Feast ID</td><td>0x${resSec.feastId.toString(16).toUpperCase().padStart(4, "0")}</td></tr>`;
-				html += `<tr><td>Précédence</td><td>${PRECEDENCE[sf.precedence] ?? sf.precedence} (${sf.precedence + 1})</td></tr>`;
-				html += `<tr><td>Statut</td><td>${DISPOSITION[sf.disposition]}</td></tr>`;
+				html += `<tr><td>Precedence</td><td>${PRECEDENCE[sf.precedence] ?? sf.precedence} (${sf.precedence + 1})</td></tr>`;
 				html += `<tr><td>Nature</td><td>${NATURE[sf.nature] ?? sf.nature}</td></tr>`;
-				html += `<tr><td>Couleur</td><td>${COLOR[sf.color] ?? sf.color}</td></tr>`;
+				html += `<tr><td>Color</td><td>${COLOR[sf.color] ?? sf.color}</td></tr>`;
+				html += `<tr><td>Disposition</td><td>${DISPOSITION[sf.disposition]}</td></tr>`;
 				html += `</tbody>`;
 				html += `</table>`;
 				html += `</div>`;
