@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2026-12-31 22:51:28
+**Généré le:** 2027-01-01 08:23:25
 
 ## Racine du Workspace
 
@@ -155,6 +155,34 @@
 │   ├── country-ranking-dead-end-fix.md
 │   └── declarative-yaml-migration.md
 ├── resources
+│   ├── conferentiarum
+│   │   └── galliae
+│   │       ├── 00-DECEMBRE-2025.pdf
+│   │       ├── 01-JANVIER-2026-Annee-A.pdf
+│   │       ├── 01-JANVIER-2027.pdf
+│   │       ├── 02-FEVRIER-2026-Annee-A.pdf
+│   │       ├── 02-FEVRIER-2027.pdf
+│   │       ├── 03-MARS-2026-Annee-A.pdf
+│   │       ├── 03-MARS-2027.pdf
+│   │       ├── 04-AVRIL-2026.pdf
+│   │       ├── 04-AVRIL-2027.pdf
+│   │       ├── 04_TABLEAU_ANNEE_LITURGIQUE_le_5_janvier.pdf
+│   │       ├── 05-MAI-2026-Annee-A.pdf
+│   │       ├── 05-MAI-2027.pdf
+│   │       ├── 06-JUIN-2026-Annee-A.pdf
+│   │       ├── 06-JUIN-2027.pdf
+│   │       ├── 07-JUILLET-2026-Annee-A.pdf
+│   │       ├── 07-JUILLET-2027.pdf
+│   │       ├── 08-AOUT-2026-Annee-A.pdf
+│   │       ├── 08-AOUT-2027.pdf
+│   │       ├── 09-SEPTEMBRE-2026-Annee-A.pdf
+│   │       ├── 09-SEPTEMBRE-2027.pdf
+│   │       ├── 10-OCTOBRE-2026-Annee-A.pdf
+│   │       ├── 10-OCTOBRE-2027-1.pdf
+│   │       ├── 11-NOVEMBRE-2026-Annee-A.pdf
+│   │       ├── 11-NOVEMBRE-2027.pdf
+│   │       ├── 34-ORDO-2026-2027-ANNEE-B.pdf
+│   │       └── README.md
 │   ├── decretum
 │   │   ├── Beatæ Mariæ Virginis Ecclesiæ Matris.pdf
 │   │   ├── Beatæ Mariæ Virginis de Guadalupe.pdf
@@ -208,6 +236,6 @@
 │       └── README.md
 └── README.md
 
-14 directories, 68 files
+16 directories, 94 files
 ```
 

@@ -1,5 +1,5 @@
 version: 1
 history:
-- date: # Date spécifique à l'Afrique du Nord (distincte du reste du monde).
-    month: 5
-    day: 1
+  - date: # Afrique du Nord : date distincte du reste du monde.
+      month: 5
+      day: 1
