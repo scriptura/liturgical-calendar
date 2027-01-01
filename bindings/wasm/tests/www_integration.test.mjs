@@ -365,7 +365,10 @@ async function startSelector(corrupt) {
 test("sélecteur : un select natif étiqueté, quatre options, actif sélectionné", async () => {
 	const { elements, select } = await startSelector();
 	const html = elements["calendar-switcher"].innerHTML;
-	assert.match(html, /<label for="calendar-select">Calendrier<\/label>/);
+	assert.match(
+		html,
+		/<label\b(?=[^>]*\bfor="calendar-select")[^>]*>Calendrier<\/label>/,
+	);
 	assert.equal(html.match(/<select id="calendar-select">/g).length, 1);
 	assert.doesNotMatch(html, /<button|aria-pressed/);
 	assert.deepEqual(

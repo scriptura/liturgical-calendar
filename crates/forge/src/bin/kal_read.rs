@@ -797,11 +797,7 @@ fn run_day(args: &DayArgs) -> Result<String, Failure> {
     let mut shown = 0;
     for c in celebrations.iter().filter(|c| keep(args.view.role, c)) {
         shown += 1;
-        let role = if c.primary {
-            "primary"
-        } else {
-            "secondary"
-        };
+        let role = if c.primary { "primary" } else { "secondary" };
         let _ = writeln!(out, "\n{role}");
         if provider.is_some() {
             match label(provider.as_ref(), c, year)? {

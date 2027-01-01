@@ -3,7 +3,7 @@
 server.py — Serveur de développement local pour liturgical-calendar-wasm.
 
 Réécriture SPA : toute requête vers un chemin non-fichier est servie par
-index_local.html. Permet le routage par chemin (/2026/12/25) sans configuration
+index.html. Permet le routage par chemin (/2026/12/25) sans configuration
 supplémentaire.
 
 Les artefacts .kald et .lits sont servis depuis ../artifacts/, sans duplication
@@ -24,6 +24,31 @@ from urllib.parse import unquote
 WWW_DIR = os.path.dirname(os.path.abspath(__file__))
 ARTIFACTS_DIR = os.path.normpath(
     os.path.join(WWW_DIR, os.pardir, "artifacts")
+)
+
+# Extensions d'assets techniques : si un fichier portant l'une de ces extensions
+# est manquant, on renvoie une 404 — JAMAIS un fallback vers index.html (sinon
+# le navigateur recevrait du HTML là où il attend du JS/CSS/WASM/fonte/etc.).
+ASSET_EXTENSIONS = (
+    ".wasm",
+    ".kald",
+    ".lits",
+    ".js",
+    ".css",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".svg",
+    ".ico",
+    ".webmanifest",
+    ".json",
+    ".html",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".otf",
+    ".map",
 )
 
 
@@ -133,30 +158,16 @@ class SpaHandler(SimpleHTTPRequestHandler):
             super().do_GET()
             return
 
-        # Si on demande la racine, on sert la version locale dédiée.
-        if path_clean in ("/", "/index.html"):
-            self.path = "/index_local.html"
-            super().do_GET()
-            return
-
         # Résolution du chemin physique pour le routage SPA.
         candidate = os.path.join(WWW_DIR, path_clean.lstrip("/"))
 
-        # Routage SPA : si la ressource n'existe pas ou est un dossier.
+        # Routage SPA : si la ressource n'existe pas ou est un dossier
+        # (cas de `/` → WWW_DIR lui-même, et `/2019` → n'existe pas),
+        # on sert index.html ; app.js lira window.location.pathname pour router.
         if not os.path.exists(candidate) or os.path.isdir(candidate):
-            # Ne jamais servir index_local.html pour un asset technique manquant.
-            ext = os.path.splitext(path_clean)[1]
-            if ext not in (
-                ".wasm",
-                ".kald",
-                ".lits",
-                ".js",
-                ".css",
-                ".png",
-                ".ico",
-                ".woff2",
-            ):
-                self.path = "/index_local.html"
+            ext = os.path.splitext(path_clean)[1].lower()
+            if ext not in ASSET_EXTENSIONS:
+                self.path = "/index.html"
 
         super().do_GET()
 
