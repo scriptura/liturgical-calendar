@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Scriptura . Calendarium Liturgicum</title>
+    <meta name="description" content="Un framework front-end permettant de créer des applications web." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#333" />
+    <link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials" />
+    <link rel="shortcut icon" href="/favicons/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/favicons/favicon.svg" />
+    <link rel="icon" type="image/png" href="favicons/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="favicons/apple-touch-icon.png" />
+    <link rel="mask-icon" href="favicons/safari-pinned-tab.svg" color="#5bbad5" />
+    <link rel="stylesheet" href="/styles/main.css" media="screen" />
+    <link rel="stylesheet" href="/styles/liturgical-calendar.css" media="screen" />
+    <link rel="preload" href="/fonts/notoSans-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/notoSerif-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class="type-index">
+    <a class="sr-only" href="#main">Aller au contenu</a>
+    <main id="main">
+    <!-- Page dédiée au serveur Python -->
+    <article>
+      <header>
+        <h1 class="main-heading" id="h1">Calendarium Romanum Generale</h1>
+      </header>
+      <p id="status">Chargement…</p>
+      <nav class="flex gap gap-bottom" aria-label="Contrôles du calendrier">
+        <div id="lang-switcher" class="flex gap" role="group" aria-label="Langue"></div>
+        <div id="calendar-switcher" role="group" aria-label="Calendrier"></div>
+        <div id="year-picker-slot" role="group" aria-label="Année"></div>
+      </nav>
+      <div id="year-view" hidden>
+        <div id="year-table"></div>
+      </div>
+      <div id="day-view" hidden>
+        <div id="day-nav"></div>
+        <div id="day-primary"></div>
+        <div id="day-secondary"></div>
+      </div>
+      <div id="error-view" hidden></div>
+    </article>
+    </main>
+    <footer class="footer" role="contentinfo">
+      <div class="wrap">
+        <div>
+          <p>liturgical-calendar</p>
+        </div>
+        <p>Created by <a class="author" href="https://www.linkedin.com/in/olivier-chavarin/">Olivier Chavarin</a></p>
+        <p>Since 2026</p>
+      </div>
+    </footer>
+    <div class="alert">
+      <noscript>
+        <div class="wrap">
+          <div class="mm" role="alert">
+            <svg  class="icon" aria-hidden="true">
+              <use href="sprites/util.svg#warning"></use>
+            </svg>
+            <p>
+              Javascript est désactivé dans votre navigateur. Afin de bénéficier de toutes les fonctionnalités du site, réactivez cette
+              option dans vos paramètres.
+            </p>
+          </div>
+        </div>
+      </noscript>
+    </div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

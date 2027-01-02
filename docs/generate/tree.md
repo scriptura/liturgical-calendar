@@ -1,6 +1,6 @@
 # Structure du Projet
 
-**Généré le:** 2027-01-01 08:23:25
+**Généré le:** 2027-01-02 01:19:37
 
 ## Racine du Workspace
 
@@ -155,34 +155,41 @@
 │   ├── country-ranking-dead-end-fix.md
 │   └── declarative-yaml-migration.md
 ├── resources
+│   ├── alia
+│   │   ├── praedicatorum
+│   │   │   ├── CAL-00-01-Calendarium-OP-2019.pdf
+│   │   │   └── CAL-00-02-Index-Sanctorum-OP-2019.pdf
+│   │   ├── propre-de-la-compagnie-de-jesus.pdf
+│   │   └── propre-marianiste.doc
 │   ├── conferentiarum
-│   │   └── galliae
-│   │       ├── 00-DECEMBRE-2025.pdf
-│   │       ├── 01-JANVIER-2026-Annee-A.pdf
-│   │       ├── 01-JANVIER-2027.pdf
-│   │       ├── 02-FEVRIER-2026-Annee-A.pdf
-│   │       ├── 02-FEVRIER-2027.pdf
-│   │       ├── 03-MARS-2026-Annee-A.pdf
-│   │       ├── 03-MARS-2027.pdf
-│   │       ├── 04-AVRIL-2026.pdf
-│   │       ├── 04-AVRIL-2027.pdf
-│   │       ├── 04_TABLEAU_ANNEE_LITURGIQUE_le_5_janvier.pdf
-│   │       ├── 05-MAI-2026-Annee-A.pdf
-│   │       ├── 05-MAI-2027.pdf
-│   │       ├── 06-JUIN-2026-Annee-A.pdf
-│   │       ├── 06-JUIN-2027.pdf
-│   │       ├── 07-JUILLET-2026-Annee-A.pdf
-│   │       ├── 07-JUILLET-2027.pdf
-│   │       ├── 08-AOUT-2026-Annee-A.pdf
-│   │       ├── 08-AOUT-2027.pdf
-│   │       ├── 09-SEPTEMBRE-2026-Annee-A.pdf
-│   │       ├── 09-SEPTEMBRE-2027.pdf
-│   │       ├── 10-OCTOBRE-2026-Annee-A.pdf
-│   │       ├── 10-OCTOBRE-2027-1.pdf
-│   │       ├── 11-NOVEMBRE-2026-Annee-A.pdf
-│   │       ├── 11-NOVEMBRE-2027.pdf
-│   │       ├── 34-ORDO-2026-2027-ANNEE-B.pdf
-│   │       └── README.md
+│   │   ├── galliae
+│   │   │   ├── 00-DECEMBRE-2025.pdf
+│   │   │   ├── 01-JANVIER-2026-Annee-A.pdf
+│   │   │   ├── 01-JANVIER-2027.pdf
+│   │   │   ├── 02-FEVRIER-2026-Annee-A.pdf
+│   │   │   ├── 02-FEVRIER-2027.pdf
+│   │   │   ├── 03-MARS-2026-Annee-A.pdf
+│   │   │   ├── 03-MARS-2027.pdf
+│   │   │   ├── 04-AVRIL-2026.pdf
+│   │   │   ├── 04-AVRIL-2027.pdf
+│   │   │   ├── 04_TABLEAU_ANNEE_LITURGIQUE_le_5_janvier.pdf
+│   │   │   ├── 05-MAI-2026-Annee-A.pdf
+│   │   │   ├── 05-MAI-2027.pdf
+│   │   │   ├── 06-JUIN-2026-Annee-A.pdf
+│   │   │   ├── 06-JUIN-2027.pdf
+│   │   │   ├── 07-JUILLET-2026-Annee-A.pdf
+│   │   │   ├── 07-JUILLET-2027.pdf
+│   │   │   ├── 08-AOUT-2026-Annee-A.pdf
+│   │   │   ├── 08-AOUT-2027.pdf
+│   │   │   ├── 09-SEPTEMBRE-2026-Annee-A.pdf
+│   │   │   ├── 09-SEPTEMBRE-2027.pdf
+│   │   │   ├── 10-OCTOBRE-2026-Annee-A.pdf
+│   │   │   ├── 10-OCTOBRE-2027-1.pdf
+│   │   │   ├── 11-NOVEMBRE-2026-Annee-A.pdf
+│   │   │   ├── 11-NOVEMBRE-2027.pdf
+│   │   │   ├── 34-ORDO-2026-2027-ANNEE-B.pdf
+│   │   │   └── README.md
+│   │   └── Strasbourg.txt
 │   ├── decretum
 │   │   ├── Beatæ Mariæ Virginis Ecclesiæ Matris.pdf
 │   │   ├── Beatæ Mariæ Virginis de Guadalupe.pdf
@@ -223,6 +230,7 @@
 │   ├── notitiae
 │   │   ├── notitiae-597-NS-005-2020-pp-248-249-transfert-from-june-24-to-june-23-2022.pdf
 │   │   └── notitiae-597-NS-005-2020.pdf
+│   ├── Calendaria-Particularia-ENG.pdf
 │   ├── hollidays-were-modified-after-1969.md
 │   └── table-of-precedence.md
 ├── workflows
@@ -236,6 +244,6 @@
 │       └── README.md
 └── README.md
 
-16 directories, 94 files
+18 directories, 100 files
 ```
 
